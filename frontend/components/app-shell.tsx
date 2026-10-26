@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { getSession, onSessionChange, signOut } from '@/lib/auth'
 import {
   AlertCircle,
   ArrowDown,
@@ -15,16 +17,20 @@ import {
   ChevronRight,
   CircleDollarSign,
   ClipboardCheck,
+  Eye,
   FileCheck2,
   FileText,
   GraduationCap,
   LayoutDashboard,
+  LogOut,
   Menu,
   MoreHorizontal,
+  Pencil,
   Plus,
   Search,
   Settings,
   SlidersHorizontal,
+  Trash2,
   Users,
   UserCircle,
   WalletCards,
@@ -59,18 +65,29 @@ function Badge({ children, tone = 'neutral' }: { children: React.ReactNode; tone
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-function Sidebar({ page, setPage, open, setOpen }: { page: string; setPage: (value: string) => void; open: boolean; setOpen: (value: boolean) => void }) {
+function Sidebar({ page, setPage, open, setOpen, onLogout }: { page: string; setPage: (value: string) => void; open: boolean; setOpen: (value: boolean) => void; onLogout: () => void }) {
+  const [menuOpen, setMenuOpen] = useState(false)
   return <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
     <div className="brand"><div className="brand-mark"><GraduationCap /></div><div><strong>University ERP</strong><span>Admissions & Registration</span></div><button className="mobile-close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button></div>
     <div className="sidebar-scroll">
       {navGroups.map((group) => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(([label, Icon]) => <button key={label} onClick={() => { setPage(label); setOpen(false) }} className={`nav-item ${page === label ? 'active' : ''}`}><Icon /><span>{label}</span></button>)}</div>)}
     </div>
-    <button className="sidebar-footer" onClick={() => { setPage('Profile'); setOpen(false) }} aria-label="Open Sarah Admin profile"><div className="avatar">SA</div><div><strong>Sarah Admin</strong><span>Super Administrator</span></div><MoreHorizontal className="more" /></button>
+    <div className="sidebar-footer-wrap">
+      <button className="sidebar-footer" onClick={() => setMenuOpen((value) => !value)} aria-expanded={menuOpen} aria-label="Open user menu"><div className="avatar">SA</div><div><strong>Sarah Admin</strong><span>Super Administrator</span></div><ChevronDown className={`more ${menuOpen ? 'rotated' : ''}`} /></button>
+      {menuOpen && <>
+        <button className="user-menu-backdrop" aria-label="Close user menu" onClick={() => setMenuOpen(false)} />
+        <div className="user-menu" role="menu">
+          <button onClick={() => { setMenuOpen(false); setPage('Profile'); setOpen(false) }}><UserCircle /> My profile</button>
+          <div className="user-menu-divider" />
+          <button className="user-menu-logout" onClick={() => { setMenuOpen(false); onLogout() }}><LogOut /> Sign out</button>
+        </div>
+      </>}
+    </div>
   </aside>
 }
 
-function Header({ page, onMenu }: { page: string; onMenu: () => void }) {
-  return <header className="topbar"><button className="menu-button" onClick={onMenu} aria-label="Open navigation"><Menu /></button><div><div className="breadcrumb">Admissions <span>/</span> {page}</div><h1>{page}</h1></div><div className="header-actions"><button className="icon-button" aria-label="Notifications"><Bell /><i /></button><div className="header-user"><div className="avatar small">SA</div><div><strong>Sarah Admin</strong><span>Administrator</span></div><ChevronDown /></div></div></header>
+function Header({ page, onMenu, onLogout }: { page: string; onMenu: () => void; onLogout: () => void }) {
+  return <header className="topbar"><button className="menu-button" onClick={onMenu} aria-label="Open navigation"><Menu /></button><div><div className="breadcrumb">Admissions <span>/</span> {page}</div><h1>{page}</h1></div><div className="header-actions"><button className="icon-button" aria-label="Notifications"><Bell /><i /></button><button className="icon-button logout-button" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut /></button><div className="header-user"><div className="avatar small">SA</div><div><strong>Sarah Admin</strong><span>Administrator</span></div><ChevronDown /></div></div></header>
 }
 
 function StatCard({ label, value, note, icon: Icon, tone }: { label: string; value: string; note: string; icon: typeof Users; tone: string }) {
@@ -84,15 +101,81 @@ function Dashboard({ setPage }: { setPage: (value: string) => void }) {
     <div className="content-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Applications overview</h3><p className="muted">Application volume by month</p></div><button className="select-button">This year <ChevronDown /></button></div><div className="chart"><div className="chart-y"><span>400</span><span>300</span><span>200</span><span>100</span><span>0</span></div><div className="chart-area"><div className="grid-lines"><i /><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none" aria-label="Applications trend chart"><path d="M0 170 C45 140, 65 160, 105 125 S165 150, 205 100 S270 132, 310 85 S370 120, 410 72 S470 105, 510 50 S570 80, 610 35 S665 62, 700 20" fill="none" stroke="#008f6b" strokeWidth="3" /><path d="M0 180 C45 170, 65 174, 105 155 S165 170, 205 130 S270 160, 310 118 S370 150, 410 105 S470 133, 510 90 S570 113, 610 80 S665 93, 700 70" fill="none" stroke="#c5a24b" strokeWidth="2" strokeDasharray="6 5" /></svg><div className="chart-x"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div></div></div><div className="legend"><span><i className="dot green" />Applications</span><span><i className="dot gold" />Approved</span></div></section><section className="panel"><div className="panel-heading"><div><h3>Application status</h3><p className="muted">Current academic year</p></div><button className="more-button"><MoreHorizontal /></button></div><div className="donut-wrap"><div className="donut"><div><strong>1,284</strong><span>Total</span></div></div><div className="donut-legend"><span><i className="dot green" />Approved <b>75%</b></span><span><i className="dot gold" />Pending <b>12%</b></span><span><i className="dot green" />Under review <b>8%</b></span><span><i className="dot gray" />Rejected <b>5%</b></span></div></div></section></div>
     <div className="content-grid bottom-grid"><section className="panel table-panel"><div className="panel-heading"><div><h3>Recent applications</h3><p className="muted">Latest submissions requiring attention</p></div><button className="link-button" onClick={() => setPage('Applications')}>View all <ArrowUp /></button></div><DataTable rows={applications.slice(0, 4)} type="applications" onView={() => setPage('Application Details')} /></section><section className="panel approvals"><div className="panel-heading"><div><h3>Pending approvals</h3><p className="muted">Your action is required</p></div><Badge tone="amber">12 pending</Badge></div>{applications.filter((a) => a.status !== 'Approved').slice(0, 3).map((a) => <div className="approval-row" key={a.no}><div className="avatar applicant">{a.name.split(' ').map((n) => n[0]).join('')}</div><div><strong>{a.name}</strong><span>{a.program}</span></div><button className="view-button" onClick={() => setPage('Application Details')}>Review</button></div>)}</section></div>
   </>
+}const pageSizes = [10, 25, 50, 100]
+
+function rowKey(row: Record<string, unknown>, type: string, index: number) {
+  return String(row.no ?? row.admission ?? `${type}-${index}`)
 }
 
 function DataTable({ rows, type, onView }: { rows: any[]; type: 'applications' | 'students'; onView: () => void }) {
-  const [page, setPage] = useState(1)
-  const pageSize = 4
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
-  const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
-  return <div className="table-scroll"><table><thead><tr>{type === 'applications' ? <><th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee status</th><th>Approval</th><th /></> : <><th>Admission no.</th><th>Student</th><th>Program</th><th>Academic year</th><th>Admission date</th><th>Status</th><th /></>}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.no || row.admission}><td><strong>{row.no || row.admission}</strong><span className="cell-sub">{row.date}</span></td><td><div className="person-cell"><div className="avatar applicant">{row.name.split(' ').map((n: string) => n[0]).join('')}</div><div><strong>{row.name}</strong><span>{row.gender}</span></div></div></td><td>{row.program}</td>{type === 'applications' ? <><td>{row.intake}<span className="cell-sub">{row.year}</span></td><td><Badge tone={row.fee === 'Paid' ? 'green' : 'amber'}>{row.fee}</Badge></td><td><Badge tone={row.status === 'Approved' ? 'green' : row.status === 'Under Review' ? 'green' : 'amber'}>{row.status}</Badge></td></> : <><td>{row.year}</td><td>{row.date}</td><td><Badge tone="green">{row.status}</Badge></td></>}<td><button className="row-action" onClick={onView} aria-label="View details"><MoreHorizontal /></button></td></tr>)}</tbody></table><div className="pagination"><span>Page {currentPage} of {totalPages}</span><div><button className="pagination-button" disabled={currentPage === 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Previous page"><ChevronLeft /></button><button className="pagination-button" disabled={currentPage === totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} aria-label="Next page"><ChevronRight /></button></div></div></div>
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+
+  // Deleted rows disappear from this session's paging and numbering.
+  const data = useMemo(() => rows.filter((row, index) => !hidden.has(rowKey(row, type, index))), [rows, hidden, type])
+
+  const totalPages = Math.max(1, Math.ceil(data.length / pageSize))
+  const currentPage = Math.min(Math.max(1, pageNum), totalPages)
+  const start = (currentPage - 1) * pageSize
+  const visibleRows = data.slice(start, start + pageSize)
+
+  // Keep the page marker in range when filtering shrinks the dataset.
+  useEffect(() => { if (pageNum !== currentPage) setPageNum(currentPage) }, [pageNum, currentPage])
+
+  const deleteRow = (key: string) => {
+    if (!window.confirm('Delete this record? This action cannot be undone.')) return
+    setHidden((prev) => new Set(prev).add(key))
+  }
+
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th className="num-col">#</th>
+            {type === 'applications' ? <><th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee status</th><th>Approval</th></> : <><th>Admission no.</th><th>Student</th><th>Program</th><th>Academic year</th><th>Admission date</th><th>Status</th></>}
+            <th className="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleRows.length === 0 && <tr><td colSpan={8} className="table-empty">No records found. Adjust your filters to see more results.</td></tr>}
+          {visibleRows.map((row, index) => {
+            const key = rowKey(row, type, rows.indexOf(row))
+            return (
+              <tr key={key}>
+                <td className="num-col"><span className="row-number">{start + index + 1}</span></td>
+                <td><strong>{row.no || row.admission}</strong><span className="cell-sub">{row.date}</span></td>
+                <td><div className="person-cell"><div className="avatar applicant">{row.name.split(' ').map((n: string) => n[0]).join('')}</div><div><strong>{row.name}</strong><span>{row.gender}</span></div></div></td>
+                <td>{row.program}</td>
+                {type === 'applications' ? <><td>{row.intake}<span className="cell-sub">{row.year}</span></td><td><Badge tone={row.fee === 'Paid' ? 'green' : 'amber'}>{row.fee}</Badge></td><td><Badge tone={row.status === 'Approved' ? 'green' : row.status === 'Under Review' ? 'green' : 'amber'}>{row.status}</Badge></td></> : <><td>{row.year}</td><td>{row.date}</td><td><Badge tone="green">{row.status}</Badge></td></>}
+                <td className="actions-col">
+                  <div className="action-buttons">
+                    <button className="row-action" title="View details" onClick={onView} aria-label="View details"><Eye /></button>
+                    <button className="row-action" title="Edit record" onClick={onView} aria-label="Edit record"><Pencil /></button>
+                    <button className="row-action danger" title="Delete record" onClick={() => deleteRow(key)} aria-label="Delete record"><Trash2 /></button>
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <div className="pagination">
+        <span>Showing {data.length === 0 ? 0 : start + 1}–{Math.min(start + pageSize, data.length)} of {data.length}</span>
+        <div className="pagination-controls">
+          <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPageNum(1) }} aria-label="Rows per page">
+            {pageSizes.map((size) => <option key={size} value={size}>{size} / page</option>)}
+          </select>
+          <div className="pagination-pager">
+            <button className="pagination-button" disabled={currentPage === 1} onClick={() => setPageNum(currentPage - 1)} aria-label="Previous page"><ChevronLeft /></button>
+            <span className="pagination-label">Page {currentPage} of {totalPages}</span>
+            <button className="pagination-button" disabled={currentPage === totalPages} onClick={() => setPageNum(currentPage + 1)} aria-label="Next page"><ChevronRight /></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function Applications({ setPage }: { setPage: (value: string) => void }) {
@@ -111,4 +194,34 @@ function Profile() {
 
 function GenericPage({ page, setPage }: { page: string; setPage: (value: string) => void }) { const isStudents = page === 'Admitted Students'; const rows = isStudents ? students : applications; return <><div className="page-heading"><div><p className="eyebrow">{isStudents ? 'Admissions' : 'Academic administration'}</p><h2>{page}</h2><p className="muted">{isStudents ? 'View and manage admitted student records.' : 'Manage university records and operational settings.'}</p></div><button className="button primary" onClick={() => setPage(isStudents ? 'New Application' : 'New Application')}><Plus /> {isStudents ? 'Register student' : 'Add new record'}</button></div><section className="panel table-panel full-panel"><div className="toolbar"><div className="search"><Search /><input placeholder={`Search ${page.toLowerCase()}...`} /></div><button className="button outline"><SlidersHorizontal /> Filters</button><button className="button outline">Export</button></div>{isStudents ? <DataTable rows={rows} type="students" onView={() => setPage('Student Details')} /> : <div className="empty-state"><div className="empty-icon"><BookOpen /></div><h3>{page} workspace</h3><p>Manage {page.toLowerCase()} using the controls above. Records will be available when connected to the university API.</p><button className="button outline">Configure {page}</button></div>}</section></> }
 
-export default function AppShell() { const [page, setPage] = useState('Dashboard'); const [open, setOpen] = useState(false); const content = page === 'Dashboard' ? <Dashboard setPage={setPage} /> : page === 'Applications' ? <Applications setPage={setPage} /> : page === 'New Application' ? <NewApplication setPage={setPage} /> : page === 'Application Details' ? <ApplicationDetails setPage={setPage} /> : page === 'Profile' ? <Profile /> : <GenericPage page={page} setPage={setPage} />; return <div className="app-shell"><Sidebar page={page} setPage={setPage} open={open} setOpen={setOpen} /><div className="main-shell"><Header page={page} onMenu={() => setOpen(true)} /><main className="main-content">{content}</main><footer className="footer">University ERP <span>•</span> Admissions & Registration System <span>•</span> v1.0.0</footer></div></div> }
+export default function AppShell() {
+  const router = useRouter()
+  const [page, setPage] = useState('Dashboard')
+  const [open, setOpen] = useState(false)
+  const [authState, setAuthState] = useState<'checking' | 'in'>('checking')
+
+  // Protected workspace: kick unauthenticated visitors to the sign-in page.
+  useEffect(() => {
+    const check = () => {
+      if (!getSession()) {
+        setAuthState('checking')
+        router.replace('/login')
+      } else {
+        setAuthState('in')
+      }
+    }
+    check()
+    return onSessionChange(check)
+  }, [router])
+
+  const handleLogout = async () => {
+    await signOut()
+    router.replace('/login')
+  }
+
+  if (authState !== 'in') return null
+
+  const content = page === 'Dashboard' ? <Dashboard setPage={setPage} /> : page === 'Applications' ? <Applications setPage={setPage} /> : page === 'New Application' ? <NewApplication setPage={setPage} /> : page === 'Application Details' ? <ApplicationDetails setPage={setPage} /> : page === 'Profile' ? <Profile /> : <GenericPage page={page} setPage={setPage} />
+
+  return <div className="app-shell"><Sidebar page={page} setPage={setPage} open={open} setOpen={setOpen} onLogout={handleLogout} /><div className="main-shell"><Header page={page} onMenu={() => setOpen(true)} onLogout={handleLogout} /><main className="main-content">{content}</main><footer className="footer">University ERP <span>•</span> Admissions & Registration System <span>•</span> v1.0.0</footer></div></div>
+}
