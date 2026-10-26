@@ -3,7 +3,7 @@
 @import "shadcn/tailwind.css";
 
 @theme {
-    --font-sans: Roboto, sans-serif;
+    --font-sans: 'Inter', sans-serif;
 }
 
 :root {
@@ -25,7 +25,7 @@ body {
     margin: 0;
     background: var(--bg);
     color: var(--ink);
-    font-family: Roboto, sans-serif;
+    font-family: 'Inter', sans-serif;
     font-size: 13px;
 }
 button,
@@ -1776,32 +1776,131 @@ td.actions-col {
     color: #d3ebe1;
     font-size: 11px;
     margin: 40px 0 0;
-}
+}@media (max-width:1100px) { .auth-visual { display:none; }.auth-page { grid-template-columns:1fr; }.auth-form-panel { padding:48px 32px; } }
+@media (max-width:760px) { .auth-form-panel { padding:32px 20px; }.auth-visual { padding:36px 28px; }.auth-stats { gap:26px; flex-wrap:wrap; }.user-menu { left:8px; right:8px; } }
 
-@media (max-width: 1100px) {
-    .auth-visual {
-        display: none;
-    }
-    .auth-page {
-        grid-template-columns: 1fr;
-    }
-    .auth-form-panel {
-        padding: 48px 32px;
-    }
-}
-@media (max-width: 760px) {
-    .auth-form-panel {
-        padding: 32px 20px;
-    }
-    .auth-visual {
-        padding: 36px 28px;
-    }
-    .auth-stats {
-        gap: 26px;
-        flex-wrap: wrap;
-    }
-    .user-menu {
-        left: 8px;
-        right: 8px;
-    }
-}
+/* ------------------------------------------------------------------ */
+/* Role dashboards, user management & registration states               */
+/* ------------------------------------------------------------------ */
+.stat-grid-4 { grid-template-columns:repeat(4,1fr); }
+.stat-grid-4 .stat-card > strong { font-size:22px; }
+.shortcut-list { display:flex; flex-direction:column; gap:8px; }
+.shortcut-list button { display:flex; align-items:center; gap:10px; width:100%; border:1px solid var(--line); background:#fff; border-radius:8px; padding:11px 12px; font-size:12px; font-weight:700; color:var(--ink); text-align:left; }
+.shortcut-list button svg { width:15px; height:15px; color:var(--green); }
+.shortcut-list button:hover { background:#f3fbf7; border-color:#c5e9dd; }
+.shortcut-list .badge { margin-left:auto; }
+.activity-feed { display:flex; flex-direction:column; }
+.approval-row:last-child { border-bottom:0; }
+.status-summary { display:flex; flex-direction:column; gap:14px; }
+.status-summary > div { display:flex; align-items:center; gap:10px; padding:12px 14px; background:#fafcfd; border:1px solid var(--line); border-radius:8px; }
+.status-summary strong { margin-left:auto; font-size:16px; }
+.status-summary span { color:var(--muted); font-size:10.5px; width:100%; }
+.panel-footer-link { border-top:1px solid var(--line); margin-top:16px; padding-top:14px; }
+.course-meta { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.state-preview { height:30px; border:1px solid #d6dee7; border-radius:6px; padding:0 8px; font-size:11px; color:var(--ink); background:#fff; }
+.student-side { display:flex; flex-direction:column; gap:20px; }
+.student-side .panel { flex-shrink:0; }
+
+/* Status banners (pending / approved / rejected) */
+.status-banner { display:flex; gap:12px; align-items:flex-start; padding:16px; border-radius:10px; border:1px solid; }
+.status-banner svg { width:20px; height:20px; flex-shrink:0; margin-top:2px; }
+.status-banner strong { display:block; font-size:13px; }
+.status-banner p { margin:6px 0 0; font-size:11.5px; line-height:1.6; }
+.status-banner.pending { background:#fffaf0; border-color:#f0dfae; color:#8a6410; }
+.status-banner.pending svg { color:#c5a24b; }
+.status-banner.approved { background:#f2fcf7; border-color:#c4eadb; color:#087354; }
+.status-banner.approved svg { color:var(--green); }
+.status-banner.rejected { background:#fff5f4; border-color:#f0cfcb; color:#9d3a30; }
+.status-banner.rejected svg { color:#b84035; }
+.status-banner.standalone { margin:18px 0 6px; }
+.status-actions { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+.status-actions .button { padding:8px 14px; font-size:11.5px; text-decoration:none; }
+
+/* Registration confirmation */
+.reg-confirmation { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; padding-top:8px; }
+.reg-confirmation .auth-title { margin-top:14px; }
+.reg-confirmation .auth-submit { margin-top:14px; max-width:240px; }
+.pending-icon { background:#fdf6e3; color:#a8842a !important; width:52px; height:52px; }
+.pending-icon svg { width:24px !important; }
+
+/* User management tabs & inline banner */
+.tab-row { display:flex; gap:4px; padding:0 20px; border-bottom:1px solid var(--line); }
+.tab-chip { border:0; background:none; padding:6px 12px 13px; font-size:12px; font-weight:700; color:var(--muted); display:flex; align-items:center; gap:7px; position:relative; top:1px; border-bottom:2px solid transparent; }
+.tab-chip:hover { color:var(--ink); }
+.tab-chip.active { color:var(--green-dark); border-bottom-color:var(--green); }
+.tab-chip .badge { padding:2px 7px; font-size:9px; }
+.inline-banner { margin:14px 20px 0; }
+
+/* User / registration modals */
+.modal-card.wide { max-width:470px; }
+.modal-card .form-grid.two { grid-template-columns:repeat(2,1fr); gap:12px; }
+.modal-card .form-grid label { color:#43556d; font-size:11px; font-weight:700; display:flex; flex-direction:column; gap:6px; }
+.modal-card .form-grid input,
+.modal-card .form-grid select { height:36px; border:1px solid #d6dee7; border-radius:8px; padding:0 10px; font-weight:400; color:var(--ink); background:#fff; outline:none; }
+.modal-card .form-grid input:disabled, .modal-card .form-grid select:disabled { background:#f6f8fb; color:#687c74; }
+.modal-card .form-grid input:focus, .modal-card .form-grid select:focus { border-color:#6dbda7; outline:2px solid #d8f0e8; }
+.modal-card .form-grid .invalid { border-color:#c26d60; }
+.modal-card .detail-list { gap:14px; margin:14px 0 4px; }
+.modal-card .field-error { font-size:10px; }
+.view-button.approve { color:#007556; background:#e4f8f0; border-color:#c4eadb; }
+.view-button.reject { color:#a63b32; background:#fff0ee; border-color:#f0cfcb; }
+
+/* User menu extras */
+.user-menu-head { display:flex; align-items:center; gap:10px; padding:8px 10px 2px; }
+.user-menu-head strong { font-size:12px; color:var(--ink); display:block; }
+.user-menu-head span { font-size:10px; color:var(--muted); display:block; margin-top:2px; }
+.role-switcher { padding:4px 10px 8px; }
+.role-switcher small { display:block; font-size:9.5px; text-transform:uppercase; letter-spacing:.07em; color:#8391a1; font-weight:700; margin-bottom:6px; }
+.role-switcher select { width:100%; height:34px; border:1px solid var(--line); border-radius:6px; padding:0 8px; font-size:12px; color:var(--ink); background:#fff; }
+
+@media (max-width:1100px) { .stat-grid-4 { grid-template-columns:repeat(2,1fr); } }
+@media (max-width:760px) { .stat-grid-4 { grid-template-columns:repeat(2,1fr); }.tab-row { padding:0 12px; flex-wrap:wrap; }.toolbar select { flex:1; }.modal-card .form-grid.two { grid-template-columns:1fr; }.status-actions { width:100%; }.status-actions .button { flex:1; } }
+
+/* --------------------------------- */
+/* Multi-step registration wizard      */
+/* --------------------------- */
+.auth-page-wide { grid-template-columns:minmax(480px,640px) 1fr; }
+.wizard-progress { position:relative; height:4px; border-radius:999px; background:#e4eef2; margin:18px 0 12px; overflow:hidden; }
+.wizard-progress-fill { height:100%; min-width:6px; background:linear-gradient(90deg, var(--green), #55cba5); border-radius:999px; transition:width .25s ease; }
+.wizard-steps { list-style:none; display:flex; gap:6px; margin:0 0 16px; padding:0; }
+.wizard-steps li { display:flex; align-items:center; gap:6px; min-width:0; padding:5px 7px; border-radius:999px; color:#8391a1; font-size:10.5px; font-weight:700; }
+.wizard-steps li.current { color:var(--ink); background:#eef9f4; }
+.wizard-steps li.done { color:var(--green-dark); }
+.wizard-step-dot { width:21px; height:21px; border-radius:50%; border:1px solid #d6dee7; background:#fff; color:#8391a1; display:grid; place-items:center; font-size:9.5px; flex-shrink:0; }
+.wizard-steps li.current .wizard-step-dot { border-color:var(--green); background:var(--green); color:#fff; }
+.wizard-steps li.done .wizard-step-dot { border-color:#b3e5d3; background:#e4f8f0; color:var(--green-dark); }
+.wizard-step-dot svg { width:11px; height:11px; }
+.wizard-step-title { white-space:nowrap; }
+.wizard-panel { display:flex; flex-direction:column; gap:12px; }
+.wizard-panel h3 { margin:6px 0 0; font-size:15px; }
+.wizard-panel > .muted { margin:0; font-size:11.5px; }
+.wizard-panel .form-grid { gap:12px; }
+.wizard-panel .form-grid label { display:flex; flex-direction:column; gap:6px; color:#43556d; font-size:11px; font-weight:700; }
+.wizard-panel .form-grid input,
+.wizard-panel .form-grid select,
+.wizard-panel .form-grid textarea { height:38px; border:1px solid #d6dee7; border-radius:8px; padding:0 12px; font-weight:400; font-size:12.5px; color:var(--ink); background:#fff; outline:none; resize:vertical; font-family:inherit; }
+.wizard-panel .form-grid textarea { padding:10px 12px; }
+.wizard-panel .form-grid input:focus,
+.wizard-panel .form-grid select:focus,
+.wizard-panel .form-grid textarea:focus { border-color:#6dbda7; outline:2px solid #d8f0e8; }
+.wizard-panel .form-grid input:disabled { background:#f6f8fb; color:#687c74; }
+.wizard-panel .form-grid .invalid { border-color:#c26d60 !important; }
+.wizard-panel .form-grid .wide { grid-column:1/-1; }
+.wizard-panel .upload-box { min-height:110px; }
+.wizard-nav { display:flex; justify-content:space-between; gap:10px; margin-top:16px; position:sticky; bottom:0; padding:12px 0; background:#fff; }
+.wizard-nav .button { min-width:108px; }
+.wizard-nav .button:disabled { opacity:.45; cursor:not-allowed; }
+.review-group { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.review-group-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+.review-group-head strong { font-size:12.5px; }
+.review-group .link-button:after { content:'Edit'; }
+.review-list { grid-template-columns:repeat(3,1fr); gap:12px 14px; }
+.review-list span { font-size:9.5px; }
+.review-list strong { font-size:11px; font-weight:600; }
+.review-empty { color:#a63b32; font-style:normal; font-weight:700; }
+.form-field { display:flex; flex-direction:column; }
+
+@media (max-width:1100px) { .auth-page-wide { grid-template-columns:1fr; } }
+@media (max-width:760px) { .wizard-steps { flex-wrap:wrap; gap:4px; }.wizard-step-title { display:none; }.wizard-steps li { padding:4px 6px; }.wizard-panel .form-grid.three,
+.wizard-panel .form-grid.two,
+.review-list { grid-template-columns:1fr 1fr; }.wizard-nav { flex-wrap:wrap; }.wizard-nav .button { flex:1; } }

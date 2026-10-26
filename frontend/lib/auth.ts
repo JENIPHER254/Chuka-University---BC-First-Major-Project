@@ -1,16 +1,15 @@
 'use client'
 
 /**
- * Frontend-first authentication layer.
+ * UI-only session layer for the frontend prototype.
  *
- * All persistence happens here so the app never touches storage directly.
- * When the real backend is ready, replace each function's implementation
- * with an API call (e.g. fetch('/api/auth/login')) — the rest of the app
- * keeps working because every page only talks to these functions.
+ * There is NO real authentication and NO registration persistence here:
+ * sign-in opens a local session so the role dashboards are reachable, and
+ * everything else is plain in-memory UI state. When the backend is ready,
+ * replace these bodies with API calls — the pages only talk to this module.
  */
 
 const SESSION_KEY = 'erp.session'
-const USERS_KEY = 'erp.users'
 const REMEMBER_KEY = 'erp.remember'
 
 export type Session = {
@@ -18,8 +17,6 @@ export type Session = {
   email: string
   role: string
 }
-
-type StoredUser = Session & { password: string }
 
 /* ------------------------------------------------------------------ */
 /* Session access                                                       */
@@ -64,24 +61,7 @@ export function onSessionChange(callback: () => void): () => void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Local account store (placeholder for the backend's user table)       */
-/* ------------------------------------------------------------------ */
-
-function readUsers(): StoredUser[] {
-  try {
-    const raw = localStorage.getItem(USERS_KEY)
-    return raw ? (JSON.parse(raw) as StoredUser[]) : []
-  } catch {
-    return []
-  }
-}
-
-function writeUsers(users: StoredUser[]) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users))
-}
-
-/* ------------------------------------------------------------------ */
-/* Validation helpers                                                    */
+/* Validation helpers                                                   */
 /* ------------------------------------------------------------------ */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -99,36 +79,30 @@ export function validatePassword(value: string): string | null {
 }
 
 /* ------------------------------------------------------------------ */
-/* Actions (swap bodies with fetch() calls when the backend exists)     */
+/* DEMO sign-in (UI only — any password works)                           */
+/* The email prefix picks which dashboard opens:                          */
+/*   admin… → Administrator, admissions… → Admissions Officer,            */
+/*   registrar… → Registrar,  finance… → Finance Officer,                 */
+/*   lecturer… → Lecturer,    student… → Student.                         */
 /* ------------------------------------------------------------------ */
 
-/**
- * TEMPORARY DEV-MODE SIGN-IN (UI-only flow).
- *
- * Accepts any credentials entered on the login form and opens a session —
- * no validation against stored accounts. When the real authentication API
- * is ready, restore this body to validate credentials and return a session
- * from the backend.
- */
+const DEMO_ROLE_BY_EMAIL: [RegExp, string][] = [
+  [/admission/i, 'Admissions Officer'],
+  [/registrar/i, 'Registrar'],
+  [/finance/i, 'Finance Officer'],
+  [/lecturer/i, 'Lecturer'],
+  [/student/i, 'Student'],
+  [/admin/i, 'System Administrator'],
+]
+
 export async function signIn(email: string, password: string): Promise<Session> {
   await new Promise((r) => setTimeout(r, 250))
-  const clean = email.trim().toLowerCase()
-  const account = readUsers().find((u) => u.email === clean)
-  const name = account?.name ?? (clean
+  const clean = email.trim()
+  const name = clean
     ? clean.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-    : 'Demo User')
-  const session: Session = { name: name || 'Demo User', email: clean || 'demo.user@university.edu', role: account?.role ?? 'Administrator' }
-  setSession(session)
-  return session
-}
-
-export async function signUp(input: { name: string; email: string; password: string; role: string }): Promise<Session> {
-  await new Promise((r) => setTimeout(r, 350))
-  const email = input.email.trim().toLowerCase()
-  if (readUsers().some((u) => u.email === email)) throw new Error('An account with this email already exists.')
-  const user: StoredUser = { ...input, email }
-  writeUsers([...readUsers(), user])
-  const session: Session = { name: user.name, email: user.email, role: user.role }
+    : 'Demo User'
+  const role = DEMO_ROLE_BY_EMAIL.find(([pattern]) => pattern.test(clean))?.[1] ?? 'System Administrator'
+  const session: Session = { name: (name || 'Demo User').trim(), email: clean || 'admin@chuka.ac.ke', role }
   setSession(session)
   return session
 }
@@ -140,10 +114,9 @@ export async function signOut(): Promise<void> {
   setSession(null)
 }
 
-/** Sends account reset instructions. Returns true once accepted. */
+/** Provides the reset dialog UI. Returns true when the request completes. */
 export async function requestPasswordReset(email: string): Promise<boolean> {
   await new Promise((r) => setTimeout(r, 350))
   // When the backend exists this should POST /api/auth/reset-password.
-  const known = readUsers().some((u) => u.email === email.trim().toLowerCase())
-  return known || true
+  return true
 }

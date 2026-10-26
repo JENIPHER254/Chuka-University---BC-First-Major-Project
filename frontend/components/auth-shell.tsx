@@ -16,13 +16,13 @@ const stats = [
 ]
 
 /** Split-screen frame shared by the sign-in and registration pages. */
-export function AuthShell({ children }: { children: ReactNode }) {
+export function AuthShell({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="auth-page">
+    <div className={`auth-page ${wide ? 'auth-page-wide' : ''}`}>
       <main className="auth-form-panel">{children}</main>
       <aside className="auth-visual" aria-hidden="true">
         <div className="auth-visual-body">
-          <h2>Admissions &amp; Registration Hub</h2>
+          <h2>Chuka Registration Hub</h2>
           <p>
             Manage student applications, approvals, semester registration
             and fee balances in one secure workspace.
@@ -47,7 +47,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             ))}
           </div>
         </div>
-        <p className="auth-visual-footer">Trusted by registry, faculty, finance and administration teams</p>
+        <p className="auth-visual-footer">Trusted across Chuka University's registry, faculty, finance and administration teams</p>
       </aside>
     </div>
   )
@@ -58,8 +58,8 @@ export function AuthBrand() {
     <div className="brand auth-brand">
       <div className="brand-mark"><GraduationCap /></div>
       <div>
-        <strong>University ERP</strong>
-        <span>Admissions &amp; Registration</span>
+        <strong>Chuka University</strong>
+        <span>Student Admissions &amp; Registration</span>
       </div>
     </div>
   )

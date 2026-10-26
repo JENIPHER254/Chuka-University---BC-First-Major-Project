@@ -74,7 +74,7 @@ export default function LoginPage() {
       <AuthBrand />
       <h1 className="auth-title">Admissions Portal</h1>
       <p className="auth-subtitle">
-        Sign in to manage applications, approvals, student registration and fee records.
+        Sign in to manage applications, approvals, student registration and fee records for Chuka University.
       </p>
 
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
