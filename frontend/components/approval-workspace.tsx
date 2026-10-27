@@ -28,7 +28,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
-import { Badge } from '@/components/shared'
+import { Badge, Pagination, useTablePagination } from '@/components/shared'
 import {
   admissionLetters,
   deanFaculty,
@@ -121,35 +121,40 @@ function HistoryList({ events }: { events: ApprovalEvent[] }) {
 /* Shared application table (HOD + Dean views)                          */
 /* ------------------------------------------------------------------ */
 
-function ApplicationTable({ rows, onOpen, emptyLabel }: { rows: WorkflowApplication[]; onOpen: (app: WorkflowApplication) => void; emptyLabel: string }) {
+export function ApplicationTable({ rows, onOpen, emptyLabel }: { rows: WorkflowApplication[]; onOpen: (app: WorkflowApplication) => void; emptyLabel: string }) {
+  const paging = useTablePagination(rows.length)
+  const visible = paging.slice(rows)
   return (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee</th><th>Status</th><th className="actions-col">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && <tr><td colSpan={7} className="table-empty">{emptyLabel}</td></tr>}
-          {rows.map((app) => (
-            <tr key={app.no}>
-              <td><strong>{app.no}</strong><span className="cell-sub">{app.submitted}</span></td>
-              <td><div className="person-cell"><div className="avatar applicant">{initials(app.name)}</div><div><strong>{app.name}</strong><span>{app.gender}</span></div></div></td>
-              <td>{app.program}</td>
-              <td>{app.intake}<span className="cell-sub">{app.year}</span></td>
-              <td><Badge tone={app.fee === 'Paid' ? 'green' : 'amber'}>{app.fee}</Badge></td>
-              <td><Badge tone={workflowStatusTone(app.status)}>{app.status}</Badge></td>
-              <td className="actions-col"><button className="row-action" title="Review application" aria-label="Review application" onClick={() => onOpen(app)}><Eye /></button></td>
+    <>
+      <div className="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee</th><th>Status</th><th className="actions-col">Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {visible.length === 0 && <tr><td colSpan={7} className="table-empty">{emptyLabel}</td></tr>}
+            {visible.map((app) => (
+              <tr key={app.no}>
+                <td><strong>{app.no}</strong><span className="cell-sub">{app.submitted}</span></td>
+                <td><div className="person-cell"><div className="avatar applicant">{initials(app.name)}</div><div><strong>{app.name}</strong><span>{app.gender}</span></div></div></td>
+                <td>{app.program}</td>
+                <td>{app.intake}<span className="cell-sub">{app.year}</span></td>
+                <td><Badge tone={app.fee === 'Paid' ? 'green' : 'amber'}>{app.fee}</Badge></td>
+                <td><Badge tone={workflowStatusTone(app.status)}>{app.status}</Badge></td>
+                <td className="actions-col"><button className="row-action" title="Review application" aria-label="Review application" onClick={() => onOpen(app)}><Eye /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Pagination total={rows.length} current={paging.currentPage} totalPages={paging.totalPages} pageSize={paging.pageSize} onPage={paging.setPageNum} onPageSize={paging.setPageSize} unit="applications" />
+    </>
   )
 }
 
-function useAppFilter(apps: WorkflowApplication[]) {
+export function useAppFilter(apps: WorkflowApplication[]) {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('All statuses')
   const filtered = useMemo(
@@ -159,7 +164,7 @@ function useAppFilter(apps: WorkflowApplication[]) {
   return { query, setQuery, statusFilter, setStatusFilter, filtered }
 }
 
-function Toolbar({ placeholder, query, setQuery, statusFilter, setStatusFilter }: { placeholder: string; query: string; setQuery: (v: string) => void; statusFilter: string; setStatusFilter: (v: string) => void }) {
+export function Toolbar({ placeholder, query, setQuery, statusFilter, setStatusFilter }: { placeholder: string; query: string; setQuery: (v: string) => void; statusFilter: string; setStatusFilter: (v: string) => void }) {
   return (
     <div className="toolbar">
       <div className="search">
@@ -328,7 +333,7 @@ export function DeanWorkspace({ userName }: { setPage: PageSetter; userName: str
 
 type ReviewAction = 'idle' | 'approve' | 'reject' | 'return'
 
-function ReviewDetailModal({ app, stage, onClose, onAct }: {
+export function ReviewDetailModal({ app, stage, onClose, onAct }: {
   app: WorkflowApplication
   stage: 'HOD' | 'Dean'
   onClose: () => void

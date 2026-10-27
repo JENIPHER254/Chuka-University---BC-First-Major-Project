@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Eye,
   Pencil,
@@ -18,11 +18,9 @@ import {
   X,
 } from 'lucide-react'
 
-import { Badge } from '@/components/shared'
+import { Badge, Pagination, useTablePagination } from '@/components/shared'
 import { validateEmail } from '@/lib/auth'
 import { seedRegistrations, staffRoles, staffUsers, type StaffUser, type StudentRegistration } from '@/lib/mock-data'
-
-const PAGE_SIZES = [10, 25, 50, 100]
 
 const initials = (name: string) => name.split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)
 
@@ -35,8 +33,6 @@ export function UserManagement() {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState('All roles')
   const [statusFilter, setStatusFilter] = useState('All statuses')
-  const [pageNum, setPageNum] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
   const [modal, setModal] = useState<Modal>(null)
   const [banner, setBanner] = useState<string | null>(null)
 
@@ -52,11 +48,9 @@ export function UserManagement() {
   ), [regs, query, statusFilter])
 
   const rows = tab === 'users' ? filteredUsers : filteredRegs
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
-  const currentPage = Math.min(Math.max(1, pageNum), totalPages)
-  const start = (currentPage - 1) * pageSize
-  const visible = rows.slice(start, start + pageSize)
-  useEffect(() => { if (pageNum !== currentPage) setPageNum(currentPage) }, [pageNum, currentPage])
+  const paging = useTablePagination(rows.length)
+  const start = paging.start
+  const visible = rows.slice(start, start + paging.pageSize)
 
   const pendingCount = regs.filter((r) => r.status === 'Pending').length
 
@@ -103,8 +97,8 @@ export function UserManagement() {
 
       <section className="panel table-panel full-panel">
         <div className="tab-row">
-          <button className={`tab-chip ${tab === 'users' ? 'active' : ''}`} onClick={() => { setTab('users'); setPageNum(1) }}><Users /> Staff users</button>
-          <button className={`tab-chip ${tab === 'registrations' ? 'active' : ''}`} onClick={() => { setTab('registrations'); setPageNum(1) }}>Student registrations {pendingCount > 0 && <Badge tone="amber">{pendingCount}</Badge>}</button>
+          <button className={`tab-chip ${tab === 'users' ? 'active' : ''}`} onClick={() => { setTab('users'); paging.resetToFirst() }}><Users /> Staff users</button>
+          <button className={`tab-chip ${tab === 'registrations' ? 'active' : ''}`} onClick={() => { setTab('registrations'); paging.resetToFirst() }}>Student registrations {pendingCount > 0 && <Badge tone="amber">{pendingCount}</Badge>}</button>
         </div>
 
         {banner && <div className="success-banner inline-banner"><Users /> {banner}</div>}
@@ -115,16 +109,16 @@ export function UserManagement() {
             <input
               placeholder={tab === 'users' ? 'Search users by name, email, role or department…' : 'Search registrations by name, email or program…'}
               value={query}
-              onChange={(e) => { setQuery(e.target.value); setPageNum(1) }}
+              onChange={(e) => { setQuery(e.target.value); paging.resetToFirst() }}
             />
           </div>
           {tab === 'users' && (
-            <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPageNum(1) }}>
+            <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); paging.resetToFirst() }}>
               <option>All roles</option>
               {staffRoles.map((r) => <option key={r}>{r}</option>)}
             </select>
           )}
-          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPageNum(1) }}>
+          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); paging.resetToFirst() }}>
             <option>All statuses</option>
             {tab === 'users'
               ? <><option>Active</option><option>Inactive</option></>
@@ -182,19 +176,7 @@ export function UserManagement() {
           </table>
         </div>
 
-        <div className="pagination">
-          <span>Showing {rows.length === 0 ? 0 : start + 1}–{Math.min(start + pageSize, rows.length)} of {rows.length}</span>
-          <div className="pagination-controls">
-            <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPageNum(1) }} aria-label="Rows per page">
-              {PAGE_SIZES.map((size) => <option key={size} value={size}>{size} / page</option>)}
-            </select>
-            <div className="pagination-pager">
-              <button className="pagination-button" disabled={currentPage === 1} onClick={() => setPageNum(currentPage - 1)} aria-label="Previous page">‹</button>
-              <span className="pagination-label">Page {currentPage} of {totalPages}</span>
-              <button className="pagination-button" disabled={currentPage === totalPages} onClick={() => setPageNum(currentPage + 1)} aria-label="Next page">›</button>
-            </div>
-          </div>
-        </div>
+        <Pagination total={rows.length} current={paging.currentPage} totalPages={paging.totalPages} pageSize={paging.pageSize} onPage={paging.setPageNum} onPageSize={paging.setPageSize} unit={tab === 'users' ? 'users' : 'registrations'} />
       </section>
 
       {modal && (

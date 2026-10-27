@@ -4,6 +4,8 @@
  * dashboard and navigation are displayed; it performs no real authorization.
  */
 
+import { deanFaculty, hodDepartment } from '@/lib/mock-data'
+
 export const ROLES = [
   'System Administrator',
   'Admissions Officer',
@@ -17,6 +19,35 @@ export const ROLES = [
 ] as const
 
 export type Role = (typeof ROLES)[number]
+
+/**
+ * Data scope kept in the frontend so demo records are filtered to what each
+ * role should see. Replace with server-side authorization when the API exists.
+ */
+export type RoleScope = {
+  department?: string
+  faculty?: string
+  /** Self-scope for the student demo record. */
+  selfName?: string
+}
+
+export function scopeForRole(role: Role): RoleScope {
+  switch (role) {
+    case 'Head of Department': return { department: hodDepartment }
+    case 'Dean': return { faculty: deanFaculty }
+    case 'Lecturer': return { department: hodDepartment }
+    case 'Student': return { selfName: 'Amina Wanjiku' }
+    default: return {}
+  }
+}
+
+/** True when a scoped role sees nothing for this dataset (empty workspaces). */
+export function scopeLabel(role: Role): string {
+  const scope = scopeForRole(role)
+  if (scope.department) return scope.department
+  if (scope.faculty) return scope.faculty
+  return ''
+}
 
 /** Sidebar pages each role may see. `null` means every page. */
 export const roleNav: Record<Role, readonly string[] | null> = {
@@ -41,11 +72,33 @@ export const roleNav: Record<Role, readonly string[] | null> = {
     'Registration Report',
   ],
   'Finance Officer': ['Student Charges', 'Fee Payments', 'Fee Balances', 'Fee Reports'],
-  Lecturer: ['Programs', 'Program Units', 'Academic Years', 'Semesters', 'Registration Report'],
+  Lecturer: ['Programs', 'Program Units', 'Academic Years', 'Semesters', 'Unit Registration', 'Registration Report'],
   Student: ['Applications', 'Semester Registration', 'Unit Registration', 'Fee Payments'],
-  'Vice-Chancellor': ['VC Signatures'],
-  'Head of Department': ['HOD Review'],
-  Dean: ['Dean Approval'],
+  'Vice-Chancellor': ['VC Signatures', 'Applications Register', 'Approval Status', 'Admissions Report'],
+  'Head of Department': [
+    'Department Workspace',
+    'HOD Review',
+    'Applications',
+    'Admitted Students',
+    'Programs',
+    'Program Units',
+    'Academic Years',
+    'Semesters',
+    'Semester Registration',
+    'Unit Registration',
+    'Registration Report',
+  ],
+  Dean: [
+    'Department Workspace',
+    'Dean Approval',
+    'Applications',
+    'Admitted Students',
+    'Programs',
+    'Program Units',
+    'Semester Registration',
+    'Unit Registration',
+    'Registration Report',
+  ],
 }
 
 /** Maps any stored role string to a supported preview role. */

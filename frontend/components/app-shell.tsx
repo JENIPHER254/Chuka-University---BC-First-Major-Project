@@ -6,8 +6,31 @@ import { getSession, onSessionChange, signOut } from '@/lib/auth'
 import { Badge, DataTable, StatCard } from '@/components/shared'
 import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard, StudentDashboard } from '@/components/dashboards'
 import { DeanWorkspace, HodWorkspace, VcWorkspace } from '@/components/approval-workspace'
+import { DepartmentWorkspace } from '@/components/department-workspace'
 import { UserManagement } from '@/components/user-management'
-import { applications, students } from '@/lib/mock-data'
+import {
+  AcademicYearsPage,
+  AdmissionLettersPage,
+  ApplicationsRegisterPage,
+  ApprovalStatusPage,
+  BalancesPage,
+  ChargesPage,
+  PaymentsPage,
+  ProgramsPage,
+  PlaceholderPage,
+  RegistrationReportPage,
+  SemesterRegistrationsPage,
+  SemestersPage,
+  StudentsPage,
+  LecturersPage,
+  UnitsPage,
+  UnitRegistrationsPage,
+  AdmissionsReportPage,
+  FeeReportsPage,
+  SystemSettingsPage,
+  scopeRows,
+} from '@/components/records-pages'
+import { applications, programToDepartment } from '@/lib/mock-data'
 import { ROLES, roleLabel, roleNav, toRole, type Role } from '@/lib/roles'
 import {
   AlertCircle,
@@ -15,6 +38,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Building,
   CalendarDays,
   Check,
   ChevronDown,
@@ -39,8 +63,9 @@ import {
 } from 'lucide-react'
 
 const navGroups = [
+  { label: 'Department', items: [['Department Workspace', Building]] },
   { label: 'Admissions', items: [['Dashboard', LayoutDashboard], ['Applications', FileText], ['Application Approvals', ClipboardCheck], ['Admitted Students', GraduationCap], ['Admission Letters', FileCheck2]] },
-  { label: 'Academic Setup', items: [['Programs', BookOpen], ['Program Units', SlidersHorizontal], ['Academic Years', CalendarDays], ['Semesters', CalendarDays]] },
+  { label: 'Academic Setup', items: [['Programs', BookOpen], ['Program Units', SlidersHorizontal], ['Lecturers', Users], ['Academic Years', CalendarDays], ['Semesters', CalendarDays]] },
   { label: 'Registration', items: [['Semester Registration', ClipboardCheck], ['Unit Registration', BookOpen]] },
   { label: 'Approval Workflow', items: [['HOD Review', ClipboardCheck], ['Dean Approval', Check], ['VC Signatures', FileSignature]] },
   { label: 'Finance', items: [['Student Charges', CircleDollarSign], ['Fee Payments', WalletCards], ['Fee Balances', CircleDollarSign]] },
@@ -68,13 +93,13 @@ function Sidebar({ page, setPage, open, setOpen, onLogout, role, onRoleChange, u
         <button className="user-menu-backdrop" aria-label="Close user menu" onClick={() => setMenuOpen(false)} />
         <div className="user-menu" role="menu">
           <div className="user-menu-head"><div className="avatar">{initials(userName)}</div><div><strong>{userName}</strong><span>Signed-in session</span></div></div>
-          {/* <div className="user-menu-divider" />
+          <div className="user-menu-divider" />
           <div className="role-switcher">
             <small>Preview dashboards as (UI only)</small>
             <select value={role} onChange={(e) => onRoleChange(e.target.value as Role)} aria-label="Preview role">
               {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
             </select>
-          </div> */}
+          </div>
           <div className="user-menu-divider" />
           <button onClick={() => { setMenuOpen(false); setPage('Profile'); setOpen(false) }}><UserCircle /> My profile</button>
           <button className="user-menu-logout" onClick={() => { setMenuOpen(false); onLogout() }}><LogOut /> Sign out</button>
@@ -88,7 +113,9 @@ function Header({ page, onMenu, onLogout, role, userName }: { page: string; onMe
   return <header className="topbar"><button className="menu-button" onClick={onMenu} aria-label="Open navigation"><Menu /></button><div><div className="breadcrumb">Chuka University <span>/</span> {page}</div><h1>{page}</h1></div><div className="header-actions"><button className="icon-button" aria-label="Notifications"><Bell /><i /></button><button className="icon-button logout-button" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut /></button><div className="header-user"><div className="avatar small">{initials(userName)}</div><div><strong>{userName}</strong><span>{roleLabel(role)} (UI preview)</span></div><ChevronDown /></div></div></header>
 }
 
-function Dashboard({ setPage }: { setPage: (value: string) => void }) {
+function Dashboard({ setPage, role }: { setPage: (value: string) => void; role: Role }) {
+  // Dean / HOD will typically land here only via preview; render the scoped view.
+  if (role === 'Head of Department' || role === 'Dean') return <DepartmentWorkspace role={role} userName="" setPage={setPage} />
   return <>
 
     <div className="page-heading"><div><p className="eyebrow">Monday, 24 August 2026</p><h2>Admissions overview</h2><p className="muted">Here&apos;s what&apos;s happening across admissions today.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div>
@@ -99,10 +126,12 @@ function Dashboard({ setPage }: { setPage: (value: string) => void }) {
   </>
 }
 
-function Applications({ setPage }: { setPage: (value: string) => void }) {
+function Applications({ setPage, role }: { setPage: (value: string) => void; role: Role }) {
   const [query, setQuery] = useState(''); const [filter, setFilter] = useState('All applications')
-  const filtered = useMemo(() => applications.filter((a) => (a.name + a.no + a.program).toLowerCase().includes(query.toLowerCase()) && (filter === 'All applications' || a.status === filter)), [query, filter])
-  return <><div className="page-heading"><div><p className="eyebrow">Admissions</p><h2>Applications</h2><p className="muted">Manage and review student applications for 2026/27.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div><section className="panel table-panel full-panel"><div className="toolbar"><div className="search"><Search /><input placeholder="Search by name, application no. or program" value={query} onChange={(e) => setQuery(e.target.value)} /></div><select value={filter} onChange={(e) => setFilter(e.target.value)}><option>All applications</option><option>Pending</option><option>Approved</option><option>Under Review</option></select><button className="button outline"><SlidersHorizontal /> Filters</button><button className="button outline">Export</button></div><div className="table-summary"><strong>{filtered.length} applications</strong><span>Updated just now</span></div><DataTable rows={filtered} type="applications" onView={() => setPage('Application Details')} /></section></>
+  const scoped = useMemo(() => scopeRows(applications.map((a) => ({ ...a, department: programToDepartment(a.program) })), role, true), [role])
+  const filtered = useMemo(() => scoped.filter((a) => (a.name + a.no + a.program).toLowerCase().includes(query.toLowerCase()) && (filter === 'All applications' || a.status === filter)), [scoped, query, filter])
+  const scopeHint = filtered.length < applications.length ? ' · scoped to your department or faculty' : ''
+  return <><div className="page-heading"><div><p className="eyebrow">Admissions</p><h2>Applications</h2><p className="muted">Manage and review student applications for 2026/27.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div><section className="panel table-panel full-panel"><div className="toolbar"><div className="search"><Search /><input placeholder="Search by name, application no. or program" value={query} onChange={(e) => setQuery(e.target.value)} /></div><select value={filter} onChange={(e) => setFilter(e.target.value)}><option>All applications</option><option>Pending</option><option>Approved</option><option>Under Review</option><option>Rejected</option></select><button className="button outline" onClick={() => setPage('Application Approvals')}><ClipboardCheck /> Approval status</button></div><div className="table-summary"><strong>{filtered.length} applications</strong><span>{scopeHint || 'Search, filters and paging are preserved while you navigate'}</span></div><DataTable rows={filtered} type="applications" onView={() => setPage('Application Details')} /></section></>
 }
 
 function NewApplication({ setPage }: { setPage: (value: string) => void }) { const [submitted, setSubmitted] = useState(false); return <><div className="page-heading"><div><p className="eyebrow">Admissions / Applications</p><h2>New application</h2><p className="muted">Create a new student admission application.</p></div><button className="button outline" onClick={() => setPage('Applications')}>Cancel</button></div><div className="form-layout"><div className="form-main">{submitted && <div className="success-banner"><Check /> Application saved as draft. You can continue editing or submit it for review.</div>}<section className="panel form-panel"><div className="form-section"><h3>Personal information</h3><p className="muted">Enter the applicant&apos;s legal details as they appear on official documents.</p><div className="form-grid three"><label>First name *<input placeholder="Enter first name" /></label><label>Middle name<input placeholder="Enter middle name" /></label><label>Last name *<input placeholder="Enter last name" /></label><label>Date of birth *<input type="date" /></label><label>Gender *<select><option>Select gender</option><option>Female</option><option>Male</option></select></label><label>Nationality *<select><option>Kenyan</option><option>Ugandan</option><option>Tanzanian</option></select></label><label>National ID / Passport *<input placeholder="Enter ID number" /></label></div></div><div className="form-section"><h3>Contact information</h3><div className="form-grid two"><label>Email address *<input type="email" placeholder="applicant@example.com" /></label><label>Phone number *<input placeholder="+254 700 000 000" /></label><label className="wide">Physical address<textarea placeholder="Enter residential address" rows={3} /></label></div></div><div className="form-section"><h3>Program selection</h3><div className="form-grid two"><label>Program *<select><option>Select a program</option><option>BSc. Computer Science</option><option>BCom. Finance</option><option>BSc. Agriculture</option><option>BSc. Nursing</option><option>LLB. Law</option></select></label><label>Intake *<select><option>September 2026</option><option>January 2027</option></select></label><label>Academic year *<select><option>2026/27</option></select></label></div></div><div className="form-section"><h3>Supporting documents</h3><p className="muted">Upload clear PDF or image copies. Maximum file size is 5MB per document.</p><div className="upload-box"><FileText /><strong>Drop files here or <span>browse</span></strong><small>National ID, academic certificates and passport photo</small></div></div><div className="form-actions"><button className="button outline" onClick={() => setSubmitted(true)}>Save as draft</button><button className="button primary" onClick={() => { setSubmitted(true); setPage('Application Details') }}>Submit application <ArrowUp /></button></div></section></div><aside className="form-aside"><div className="panel progress-panel"><h3>Application progress</h3>{['Personal information', 'Contact information', 'Program selection', 'Supporting documents', 'Review & submit'].map((item, i) => <div className={`progress-item ${i === 0 ? 'current' : ''}`} key={item}><span>{i < 1 ? <Check /> : i + 1}</span>{item}</div>)}</div><div className="panel info-panel"><AlertCircle /><div><strong>Required information</strong><p>Fields marked with an asterisk (*) are required before submission.</p></div></div></aside></div></> }
@@ -113,18 +142,16 @@ function Profile() {
   return <><div className="page-heading"><div><p className="eyebrow">Administration</p><h2>My profile</h2><p className="muted">Manage your account and access details.</p></div><button className="button primary"><Check /> Save changes</button></div><div className="profile-grid"><section className="panel profile-card"><div className="profile-identity"><div className="avatar profile-avatar">SA</div><div><h3>Sarah Admin</h3><p className="muted">System Administrator</p><Badge tone="green">Active account</Badge></div></div><div className="profile-fields"><label>Full name<input defaultValue="Sarah Admin" /></label><label>Email address<input type="email" defaultValue="sarah.admin@chuka.ac.ke" /></label><label>Phone number<input defaultValue="+254 700 123 456" /></label><label>Department<input defaultValue="ICT Directorate · Chuka University" /></label></div></section><section className="panel profile-card"><div className="panel-heading"><div><h3>Access & security</h3><p className="muted">Your current account permissions.</p></div><UserCircle /></div><div className="security-list"><div><span>Role</span><strong>System Administrator</strong></div><div><span>Last sign in</span><strong>Today, 08:42 AM</strong></div><div><span>Two-factor authentication</span><Badge tone="green">Enabled</Badge></div></div><button className="button outline">Change password</button></section></div></>
 }
 
-function GenericPage({ page, setPage }: { page: string; setPage: (value: string) => void }) { const isStudents = page === 'Admitted Students'; const rows = isStudents ? students : applications; return <><div className="page-heading"><div><p className="eyebrow">{isStudents ? 'Admissions' : 'Academic administration'}</p><h2>{page}</h2><p className="muted">{isStudents ? 'View and manage admitted student records.' : 'Manage university records and operational settings.'}</p></div><button className="button primary" onClick={() => setPage(isStudents ? 'New Application' : 'New Application')}><Plus /> {isStudents ? 'Register student' : 'Add new record'}</button></div><section className="panel table-panel full-panel"><div className="toolbar"><div className="search"><Search /><input placeholder={`Search ${page.toLowerCase()}...`} /></div><button className="button outline"><SlidersHorizontal /> Filters</button><button className="button outline">Export</button></div>{isStudents ? <DataTable rows={rows} type="students" onView={() => setPage('Admitted Students')} /> : <div className="empty-state"><div className="empty-icon"><BookOpen /></div><h3>{page} workspace</h3><p>Manage {page.toLowerCase()} using the controls above. Records will be available when connected to the university API.</p><button className="button outline">Configure {page}</button></div>}</section></> }
-
 function renderRoleDashboard(role: Role, setPage: (v: string) => void, userName: string) {
   switch (role) {
     case 'System Administrator': return <AdminDashboard setPage={setPage} />
-    case 'Admissions Officer': return <Dashboard setPage={setPage} />
+    case 'Admissions Officer': return <Dashboard setPage={setPage} role={role} />
     case 'Registrar': return <RegistrarDashboard setPage={setPage} />
     case 'Finance Officer': return <FinanceDashboard setPage={setPage} />
     case 'Lecturer': return <LecturerDashboard setPage={setPage} />
     case 'Vice-Chancellor': return <VcWorkspace setPage={setPage} userName={userName} />
-    case 'Head of Department': return <HodWorkspace setPage={setPage} userName={userName} />
-    case 'Dean': return <DeanWorkspace setPage={setPage} userName={userName} />
+    case 'Head of Department': return <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
+    case 'Dean': return <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
     default: return <StudentDashboard name={userName} setPage={setPage} />
   }
 }
@@ -162,15 +189,34 @@ export default function AppShell() {
   if (authState !== 'in') return null
 
   const content = page === 'Dashboard' ? renderRoleDashboard(role, setPage, userName)
+    : page === 'Department Workspace' ? <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
     : page === 'User Management' ? <UserManagement />
-    : page === 'Applications' ? <Applications setPage={setPage} />
+    : page === 'Applications' ? <Applications setPage={setPage} role={role} />
+    : page === 'Application Approvals' ? <ApprovalStatusPage role={role} setPage={setPage} />
     : page === 'New Application' ? <NewApplication setPage={setPage} />
     : page === 'Application Details' ? <ApplicationDetails setPage={setPage} />
     : page === 'HOD Review' ? <HodWorkspace setPage={setPage} userName={userName} />
     : page === 'Dean Approval' ? <DeanWorkspace setPage={setPage} userName={userName} />
     : page === 'VC Signatures' ? <VcWorkspace setPage={setPage} userName={userName} />
-    : page === 'Profile' ? <Profile />
-    : <GenericPage page={page} setPage={setPage} />
+    : page === 'Admitted Students' ? <StudentsPage role={role} setPage={setPage} />
+    : page === 'Lecturers' ? <LecturersPage role={role} setPage={setPage} />
+    : page === 'Programs' ? <ProgramsPage role={role} setPage={setPage} />
+    : page === 'Program Units' ? <UnitsPage role={role} setPage={setPage} />
+    : page === 'Academic Years' ? <AcademicYearsPage />
+    : page === 'Semesters' ? <SemestersPage />
+    : page === 'Semester Registration' ? <SemesterRegistrationsPage role={role} setPage={setPage} />
+    : page === 'Unit Registration' ? <UnitRegistrationsPage role={role} setPage={setPage} />
+    : page === 'Student Charges' ? <ChargesPage role={role} setPage={setPage} />
+    : page === 'Fee Payments' ? <PaymentsPage role={role} setPage={setPage} />
+    : page === 'Fee Balances' ? <BalancesPage role={role} setPage={setPage} />
+    : page === 'Applications Register' ? <ApplicationsRegisterPage role={role} setPage={setPage} />
+    : page === 'Approval Status' ? <ApprovalStatusPage role={role} setPage={setPage} />
+    : page === 'Admissions Report' ? <AdmissionsReportPage role={role} setPage={setPage} />
+    : page === 'Registration Report' ? <RegistrationReportPage role={role} setPage={setPage} />
+    : page === 'Fee Reports' ? <FeeReportsPage role={role} setPage={setPage} />
+    : page === 'Admission Letters' ? <AdmissionLettersPage role={role} setPage={setPage} />
+    : page === 'System Settings' ? <SystemSettingsPage />
+    : <PlaceholderPage page={page} setPage={setPage} />
 
   return <div className="app-shell"><Sidebar page={page} setPage={setPage} open={open} setOpen={setOpen} onLogout={handleLogout} role={role} onRoleChange={setRole} userName={userName} /><div className="main-shell"><Header page={page} onMenu={() => setOpen(true)} onLogout={handleLogout} role={role} userName={userName} /><main className="main-content">{content}</main><footer className="footer">Chuka University <span>•</span> Student Admissions & Registration System <span>•</span> v1.0.0</footer></div></div>
 }
