@@ -11,6 +11,9 @@ export const ROLES = [
   'Finance Officer',
   'Lecturer',
   'Student',
+  'Vice-Chancellor',
+  'Head of Department',
+  'Dean',
 ] as const
 
 export type Role = (typeof ROLES)[number]
@@ -40,6 +43,9 @@ export const roleNav: Record<Role, readonly string[] | null> = {
   'Finance Officer': ['Student Charges', 'Fee Payments', 'Fee Balances', 'Fee Reports'],
   Lecturer: ['Programs', 'Program Units', 'Academic Years', 'Semesters', 'Registration Report'],
   Student: ['Applications', 'Semester Registration', 'Unit Registration', 'Fee Payments'],
+  'Vice-Chancellor': ['VC Signatures'],
+  'Head of Department': ['HOD Review'],
+  Dean: ['Dean Approval'],
 }
 
 /** Maps any stored role string to a supported preview role. */

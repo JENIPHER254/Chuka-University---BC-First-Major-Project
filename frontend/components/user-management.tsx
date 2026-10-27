@@ -41,7 +41,7 @@ export function UserManagement() {
   const [banner, setBanner] = useState<string | null>(null)
 
   const filteredUsers = useMemo(() => users.filter((u) =>
-    (u.name + u.email + u.role + u.department).toLowerCase().includes(query.toLowerCase()) &&
+    (u.name + u.email + u.role + u.department + (u.faculty ?? '')).toLowerCase().includes(query.toLowerCase()) &&
     (roleFilter === 'All roles' || u.role === roleFilter) &&
     (statusFilter === 'All statuses' || u.status === statusFilter)
   ), [users, query, roleFilter, statusFilter])
@@ -139,7 +139,7 @@ export function UserManagement() {
               <tr>
                 <th className="num-col">#</th>
                 {tab === 'users'
-                  ? <><th>User</th><th>Role</th><th>Department</th><th>Status</th><th>Created</th><th className="actions-col">Actions</th></>
+                  ? <><th>User</th><th>Role</th><th>Department / Faculty</th><th>Status</th><th>Created</th><th className="actions-col">Actions</th></>
                   : <><th>Student</th><th>Program</th><th>Intake</th><th>Submitted</th><th>Status</th><th className="actions-col">Actions</th></>}
               </tr>
             </thead>
@@ -150,7 +150,7 @@ export function UserManagement() {
                   <td className="num-col"><span className="row-number">{start + i + 1}</span></td>
                   <td><div className="person-cell"><div className="avatar applicant">{initials(user.name)}</div><div><strong>{user.name}</strong><span>{user.email}</span></div></div></td>
                   <td>{user.role}</td>
-                  <td>{user.department}</td>
+                  <td>{user.role === 'Dean' ? user.faculty || '—' : user.department}</td>
                   <td><Badge tone={user.status === 'Active' ? 'green' : 'neutral'}>{user.status}</Badge></td>
                   <td>{user.created}</td>
                   <td className="actions-col">
@@ -212,7 +212,7 @@ export function UserManagement() {
 }
 
 function emptyUser(): StaffUser {
-  return { id: '', name: '', email: '', role: '', department: '', phone: '', status: 'Active', created: '26 Oct 2026' }
+  return { id: '', name: '', email: '', role: '', department: '', faculty: '', phone: '', status: 'Active', created: '26 Oct 2026' }
 }
 
 function UserModal({ modal, users, onClose, onSave, onReview, onSwitchToEdit }:
@@ -237,12 +237,18 @@ function UserModal({ modal, users, onClose, onSave, onReview, onSwitchToEdit }:
     setErrors((p) => ({ ...p, [field]: undefined }))
   }
 
+  const isDean = form.role === 'Dean'
+  const isHod = form.role === 'Head of Department'
+
   const submit = () => {
     const next: Record<string, string | undefined> = {
       name: form.name.trim().length < 2 ? 'Enter the full name.' : undefined,
       email: validateEmail(form.email) ?? undefined,
       role: form.role ? undefined : 'Assign a role.',
-      department: form.department.trim() ? undefined : 'Enter a department.',
+      // Department is mandatory for HOD users (and kept for the other roles
+      // that already require it) while Deans instead must have a faculty.
+      department: isDean ? undefined : form.department.trim() ? undefined : 'Enter a department.',
+      faculty: isDean && !form.faculty?.trim() ? 'Assign a faculty.' : undefined,
     }
     setErrors(next)
     if (Object.values(next).some(Boolean)) return
@@ -281,12 +287,13 @@ function UserModal({ modal, users, onClose, onSave, onReview, onSwitchToEdit }:
           <>
             {isView && <p>Account details for this staff member.</p>}
             {isEdit && <p>Update the account details. Changes apply once saved (UI demo).</p>}
-            {modal.mode === 'add' && <p>Create a new staff account. Students register themselves from the public portal.</p>}
+            {modal.mode === 'add' && <p>Create a new staff account. Students register themselves from the public portal.{form.role === 'Head of Department' && ' HOD accounts are assigned to a department.'}{form.role === 'Dean' && ' Dean accounts are assigned to a faculty.'}</p>}
             <div className="form-grid two">
               <label className={isView ? 'read-only-field' : ''}>Full name *<input disabled={isView} value={form.name} onChange={(e) => setField('name', e.target.value)} placeholder="e.g. Faith Chepkemoi" />{errors.name && <span className="field-error">{errors.name}</span>}</label>
               <label className={isView ? 'read-only-field' : ''}>Email address *<input disabled={isView} type="email" value={form.email} onChange={(e) => setField('email', e.target.value)} placeholder="name@chuka.ac.ke" />{errors.email && <span className="field-error">{errors.email}</span>}</label>
               <label className={isView ? 'read-only-field' : ''}>Assigned role *<select disabled={isView} value={form.role} onChange={(e) => setField('role', e.target.value)}><option value="">Select role</option>{staffRoles.map((r) => <option key={r}>{r}</option>)}</select>{errors.role && <span className="field-error">{errors.role}</span>}</label>
-              <label className={isView ? 'read-only-field' : ''}>Department<input disabled={isView} value={form.department} onChange={(e) => setField('department', e.target.value)} placeholder="e.g. Registry & Admissions" />{errors.department && <span className="field-error">{errors.department}</span>}</label>
+              {!isDean && <label className={isView ? 'read-only-field' : ''}>Department{isHod ? ' *' : ''}<input disabled={isView} value={form.department} onChange={(e) => setField('department', e.target.value)} placeholder={isHod ? 'e.g. School of Computing' : 'e.g. Registry & Admissions'} />{errors.department && <span className="field-error">{errors.department}</span>}</label>}
+              {isDean && <label className={isView ? 'read-only-field' : ''}>Faculty *<input disabled={isView} value={form.faculty ?? ''} onChange={(e) => setField('faculty', e.target.value)} placeholder="e.g. Faculty of Science, Engineering & Technology" />{errors.faculty && <span className="field-error">{errors.faculty}</span>}</label>}
               <label className={isView ? 'read-only-field' : ''}>Phone number<input disabled={isView} value={form.phone} onChange={(e) => setField('phone', e.target.value)} placeholder="+254 700 000 000" /></label>
               <label className={isView ? 'read-only-field' : ''}>Account status<select disabled={isView} value={form.status} onChange={(e) => setField('status', e.target.value)}><option>Active</option><option>Inactive</option></select></label>
             </div>

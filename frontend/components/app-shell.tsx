@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { getSession, onSessionChange, signOut } from '@/lib/auth'
 import { Badge, DataTable, StatCard } from '@/components/shared'
 import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard, StudentDashboard } from '@/components/dashboards'
+import { DeanWorkspace, HodWorkspace, VcWorkspace } from '@/components/approval-workspace'
 import { UserManagement } from '@/components/user-management'
 import { applications, students } from '@/lib/mock-data'
 import { ROLES, roleLabel, roleNav, toRole, type Role } from '@/lib/roles'
@@ -20,6 +21,7 @@ import {
   CircleDollarSign,
   ClipboardCheck,
   FileCheck2,
+  FileSignature,
   FileText,
   GraduationCap,
   LayoutDashboard,
@@ -40,6 +42,7 @@ const navGroups = [
   { label: 'Admissions', items: [['Dashboard', LayoutDashboard], ['Applications', FileText], ['Application Approvals', ClipboardCheck], ['Admitted Students', GraduationCap], ['Admission Letters', FileCheck2]] },
   { label: 'Academic Setup', items: [['Programs', BookOpen], ['Program Units', SlidersHorizontal], ['Academic Years', CalendarDays], ['Semesters', CalendarDays]] },
   { label: 'Registration', items: [['Semester Registration', ClipboardCheck], ['Unit Registration', BookOpen]] },
+  { label: 'Approval Workflow', items: [['HOD Review', ClipboardCheck], ['Dean Approval', Check], ['VC Signatures', FileSignature]] },
   { label: 'Finance', items: [['Student Charges', CircleDollarSign], ['Fee Payments', WalletCards], ['Fee Balances', CircleDollarSign]] },
   { label: 'Reports', items: [['Applications Register', BarChart3], ['Approval Status', BarChart3], ['Admissions Report', BarChart3], ['Registration Report', BarChart3], ['Fee Reports', BarChart3]] },
   { label: 'Administration', items: [['User Management', Users], ['System Settings', Settings]] },
@@ -119,6 +122,9 @@ function renderRoleDashboard(role: Role, setPage: (v: string) => void, userName:
     case 'Registrar': return <RegistrarDashboard setPage={setPage} />
     case 'Finance Officer': return <FinanceDashboard setPage={setPage} />
     case 'Lecturer': return <LecturerDashboard setPage={setPage} />
+    case 'Vice-Chancellor': return <VcWorkspace setPage={setPage} userName={userName} />
+    case 'Head of Department': return <HodWorkspace setPage={setPage} userName={userName} />
+    case 'Dean': return <DeanWorkspace setPage={setPage} userName={userName} />
     default: return <StudentDashboard name={userName} setPage={setPage} />
   }
 }
@@ -160,6 +166,9 @@ export default function AppShell() {
     : page === 'Applications' ? <Applications setPage={setPage} />
     : page === 'New Application' ? <NewApplication setPage={setPage} />
     : page === 'Application Details' ? <ApplicationDetails setPage={setPage} />
+    : page === 'HOD Review' ? <HodWorkspace setPage={setPage} userName={userName} />
+    : page === 'Dean Approval' ? <DeanWorkspace setPage={setPage} userName={userName} />
+    : page === 'VC Signatures' ? <VcWorkspace setPage={setPage} userName={userName} />
     : page === 'Profile' ? <Profile />
     : <GenericPage page={page} setPage={setPage} />
 

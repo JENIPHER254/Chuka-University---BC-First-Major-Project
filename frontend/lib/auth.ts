@@ -83,10 +83,15 @@ export function validatePassword(value: string): string | null {
 /* The email prefix picks which dashboard opens:                          */
 /*   admin… → Administrator, admissions… → Admissions Officer,            */
 /*   registrar… → Registrar,  finance… → Finance Officer,                 */
-/*   lecturer… → Lecturer,    student… → Student.                         */
+/*   lecturer… → Lecturer,    student… → Student,                         */
+/*   vc… → Vice-Chancellor,   hod… → Head of Department,                  */
+/*   dean… → Dean.                                                       */
 /* ------------------------------------------------------------------ */
 
 const DEMO_ROLE_BY_EMAIL: [RegExp, string][] = [
+  [/vc|chancellor/i, 'Vice-Chancellor'],
+  [/hod|department/i, 'Head of Department'],
+  [/dean/i, 'Dean'],
   [/admission/i, 'Admissions Officer'],
   [/registrar/i, 'Registrar'],
   [/finance/i, 'Finance Officer'],
