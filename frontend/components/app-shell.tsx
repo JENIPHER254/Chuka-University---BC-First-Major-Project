@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getSession, onSessionChange, signOut } from '@/lib/auth'
+import { changePassword, getSession, onSessionChange, signOut } from '@/lib/auth'
 import { Badge, DataTable, StatCard } from '@/components/shared'
+import { ApiStatus } from '@/components/api-status'
 import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard, StudentDashboard } from '@/components/dashboards'
 import { DeanWorkspace, HodWorkspace, VcWorkspace } from '@/components/approval-workspace'
 import { DepartmentWorkspace } from '@/components/department-workspace'
@@ -31,7 +32,10 @@ import {
   scopeRows,
 } from '@/components/records-pages'
 import { applications, programToDepartment } from '@/lib/mock-data'
-import { ROLES, roleLabel, roleNav, toRole, type Role } from '@/lib/roles'
+import { apiErrorMessage } from '@/lib/api/client'
+import { api } from '@/lib/api/endpoints'
+import { useApi } from '@/lib/api/hooks'
+import { roleLabel, roleNav, toRole, type Role } from '@/lib/roles'
 import {
   AlertCircle,
   ArrowUp,
@@ -75,7 +79,7 @@ const navGroups = [
 
 const initials = (name: string) => name.split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)
 
-function Sidebar({ page, setPage, open, setOpen, onLogout, role, onRoleChange, userName }: { page: string; setPage: (value: string) => void; open: boolean; setOpen: (value: boolean) => void; onLogout: () => void; role: Role; onRoleChange: (role: Role) => void; userName: string }) {
+function Sidebar({ page, setPage, open, setOpen, onLogout, role, userName }: { page: string; setPage: (value: string) => void; open: boolean; setOpen: (value: boolean) => void; onLogout: () => void; role: Role; userName: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const allowed = roleNav[role]
   const groups = navGroups
@@ -87,19 +91,12 @@ function Sidebar({ page, setPage, open, setOpen, onLogout, role, onRoleChange, u
       {groups.map((group) => <div className="nav-group" key={group.label}><div className="nav-label">{group.label}</div>{group.items.map(([label, Icon]) => <button key={label} onClick={() => { setPage(label); setOpen(false) }} className={`nav-item ${page === label ? 'active' : ''}`}><Icon /><span>{label}</span></button>)}</div>)}
     </div>
     <div className="sidebar-footer-wrap">
-      <button className="sidebar-footer" onClick={() => setMenuOpen((value) => !value)} aria-expanded={menuOpen} aria-label="Open user menu"><div className="avatar">{initials(userName)}</div><div><strong>{userName}</strong><span>{roleLabel(role)} · preview</span></div><ChevronDown className={`more ${menuOpen ? 'rotated' : ''}`} /></button>
+      <button className="sidebar-footer" onClick={() => setMenuOpen((value) => !value)} aria-expanded={menuOpen} aria-label="Open user menu"><div className="avatar">{initials(userName)}</div><div><strong>{userName}</strong><span>{roleLabel(role)}</span></div><ChevronDown className={`more ${menuOpen ? 'rotated' : ''}`} /></button>
       {menuOpen && <>
 
         <button className="user-menu-backdrop" aria-label="Close user menu" onClick={() => setMenuOpen(false)} />
         <div className="user-menu" role="menu">
           <div className="user-menu-head"><div className="avatar">{initials(userName)}</div><div><strong>{userName}</strong><span>Signed-in session</span></div></div>
-          <div className="user-menu-divider" />
-          <div className="role-switcher">
-            <small>Preview dashboards as (UI only)</small>
-            <select value={role} onChange={(e) => onRoleChange(e.target.value as Role)} aria-label="Preview role">
-              {ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
-            </select>
-          </div>
           <div className="user-menu-divider" />
           <button onClick={() => { setMenuOpen(false); setPage('Profile'); setOpen(false) }}><UserCircle /> My profile</button>
           <button className="user-menu-logout" onClick={() => { setMenuOpen(false); onLogout() }}><LogOut /> Sign out</button>
@@ -110,18 +107,42 @@ function Sidebar({ page, setPage, open, setOpen, onLogout, role, onRoleChange, u
 }
 
 function Header({ page, onMenu, onLogout, role, userName }: { page: string; onMenu: () => void; onLogout: () => void; role: Role; userName: string }) {
-  return <header className="topbar"><button className="menu-button" onClick={onMenu} aria-label="Open navigation"><Menu /></button><div><div className="breadcrumb">Chuka University <span>/</span> {page}</div><h1>{page}</h1></div><div className="header-actions"><button className="icon-button" aria-label="Notifications"><Bell /><i /></button><button className="icon-button logout-button" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut /></button><div className="header-user"><div className="avatar small">{initials(userName)}</div><div><strong>{userName}</strong><span>{roleLabel(role)} (UI preview)</span></div><ChevronDown /></div></div></header>
+  return <header className="topbar"><button className="menu-button" onClick={onMenu} aria-label="Open navigation"><Menu /></button><div><div className="breadcrumb">Chuka University <span>/</span> {page}</div><h1>{page}</h1></div><div className="header-actions"><button className="icon-button" aria-label="Notifications"><Bell /><i /></button><button className="icon-button logout-button" onClick={onLogout} title="Sign out" aria-label="Sign out"><LogOut /></button><div className="header-user"><div className="avatar small">{initials(userName)}</div><div><strong>{userName}</strong><span>{roleLabel(role)}</span></div><ChevronDown /></div></div></header>
 }
 
 function Dashboard({ setPage, role }: { setPage: (value: string) => void; role: Role }) {
-  // Dean / HOD will typically land here only via preview; render the scoped view.
+  // Dean / HOD have a scoped department workspace instead of the admissions overview.
   if (role === 'Head of Department' || role === 'Dean') return <DepartmentWorkspace role={role} userName="" setPage={setPage} />
+  return <AdmissionsOverview setPage={setPage} />
+}
+
+/**
+ * Admissions overview, driven by `GET /api/v1/dashboard/summary`.
+ *
+ * The counts are real: they are the lengths of the application and student records
+ * Business Central returned. When a read hits BC's page cap the card says "at least",
+ * because presenting a lower bound as a total is exactly how a dashboard starts
+ * lying. The "Below Fee Threshold" card this screen used to show is gone: the
+ * qualifying percentage is computed inside AL codeunit 50148 and is not exposed, so
+ * there was no way to produce that number honestly.
+ */
+function AdmissionsOverview({ setPage }: { setPage: (value: string) => void }) {
+  const { status, error, data, reload } = useApi(() => api.dashboard.summary(), [])
+
+  const applicationCounts = data?.applications
+  const students = data?.students
+  const count = (value?: number) => (typeof value === 'number' ? value.toLocaleString('en-US') : '—')
+  // Percentages are derived from the same Business Central counts; no rate is invented.
+  const statusTotal = applicationCounts ? Object.values(applicationCounts.byStatus).reduce((a, b) => a + b, 0) : 0
+  const percentOf = (value?: number) => (statusTotal > 0 && typeof value === 'number' ? `${Math.round((value / statusTotal) * 100)}%` : '—')
+
   return <>
 
-    <div className="page-heading"><div><p className="eyebrow">Monday, 24 August 2026</p><h2>Admissions overview</h2><p className="muted">Here&apos;s what&apos;s happening across admissions today.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div>
-    <div className="stat-grid"><StatCard label="Total Applications" value="1,284" note="12.5% from last month" icon={FileText} tone="green" /><StatCard label="Pending Approvals" value="86" note="8.2% from last month" icon={ClipboardCheck} tone="amber" /><StatCard label="Approved Applications" value="964" note="18.4% from last month" icon={Check} tone="green" /><StatCard label="Admitted Students" value="742" note="10.1% from last month" icon={GraduationCap} tone="purple" /><StatCard label="Below Fee Threshold" value="118" note="3.4% from last month" icon={AlertCircle} tone="red" /></div>
-    <div className="content-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Applications overview</h3><p className="muted">Application volume by month</p></div><button className="select-button">This year <ChevronDown /></button></div><div className="chart"><div className="chart-y"><span>400</span><span>300</span><span>200</span><span>100</span><span>0</span></div><div className="chart-area"><div className="grid-lines"><i /><i /><i /><i /><i /></div><svg viewBox="0 0 700 220" preserveAspectRatio="none" aria-label="Applications trend chart"><path d="M0 170 C45 140, 65 160, 105 125 S165 150, 205 100 S270 132, 310 85 S370 120, 410 72 S470 105, 510 50 S570 80, 610 35 S665 62, 700 20" fill="none" stroke="#008f6b" strokeWidth="3" /><path d="M0 180 C45 170, 65 174, 105 155 S165 170, 205 130 S270 160, 310 118 S370 150, 410 105 S470 133, 510 90 S570 113, 610 80 S665 93, 700 70" fill="none" stroke="#c5a24b" strokeWidth="2" strokeDasharray="6 5" /></svg><div className="chart-x"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div></div></div><div className="legend"><span><i className="dot green" />Applications</span><span><i className="dot gold" />Approved</span></div></section><section className="panel"><div className="panel-heading"><div><h3>Application status</h3><p className="muted">Current academic year</p></div><button className="more-button"><MoreHorizontal /></button></div><div className="donut-wrap"><div className="donut"><div><strong>1,284</strong><span>Total</span></div></div><div className="donut-legend"><span><i className="dot green" />Approved <b>75%</b></span><span><i className="dot gold" />Pending <b>12%</b></span><span><i className="dot green" />Under review <b>8%</b></span><span><i className="dot gray" />Rejected <b>5%</b></span></div></div></section></div>
-    <div className="content-grid bottom-grid"><section className="panel table-panel"><div className="panel-heading"><div><h3>Recent applications</h3><p className="muted">Latest submissions requiring attention</p></div><button className="link-button" onClick={() => setPage('Applications')}>View all <ArrowUp /></button></div><DataTable rows={applications.slice(0, 4)} type="applications" onView={() => setPage('Application Details')} /></section><section className="panel approvals"><div className="panel-heading"><div><h3>Pending approvals</h3><p className="muted">Your action is required</p></div><Badge tone="amber">12 pending</Badge></div>{applications.filter((a) => a.status !== 'Approved').slice(0, 3).map((a) => <div className="approval-row" key={a.no}><div className="avatar applicant">{a.name.split(' ').map((n) => n[0]).join('')}</div><div><strong>{a.name}</strong><span>{a.program}</span></div><button className="view-button" onClick={() => setPage('Application Details')}>Review</button></div>)}</section></div>
+    <div className="page-heading"><div><p className="eyebrow">Admissions</p><h2>Admissions overview</h2><p className="muted">Here&apos;s what&apos;s happening across admissions today.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div>
+    {status === 'error' && <div className="form-error-banner" role="alert">{apiErrorMessage(error)} <button className="link-button" onClick={reload}>Retry</button></div>}
+    <div className="stat-grid"><StatCard label="Total Applications" value={count(applicationCounts?.total)} note={applicationCounts?.truncated ? 'at least — Business Central page cap reached' : 'in Business Central'} icon={FileText} tone="green" showTrend={false} /><StatCard label="Awaiting Review" value={count(applicationCounts?.awaitingReview)} note="submitted or with the Dean" icon={ClipboardCheck} tone="amber" showTrend={false} /><StatCard label="Approved Applications" value={count(applicationCounts?.byStatus.approved)} note="final approval recorded" icon={Check} tone="green" showTrend={false} /><StatCard label="Admitted Students" value={count(students?.total)} note={students?.truncated ? 'at least — Business Central page cap reached' : 'student records created'} icon={GraduationCap} tone="purple" showTrend={false} /></div>
+    <div className="content-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Applications overview</h3><p className="muted">Application volume by month</p></div><button className="select-button">This year <ChevronDown /></button></div><div className="table-empty">A monthly application trend is not available: Business Central reports current counts, not a time series.</div><div className="legend"><span><i className="dot green" />Applications</span><span><i className="dot gold" />Approved</span></div></section><section className="panel"><div className="panel-heading"><div><h3>Application status</h3><p className="muted">Current academic year</p></div><button className="more-button"><MoreHorizontal /></button></div><div className="donut-wrap"><div className="donut"><div><strong>{count(applicationCounts?.total)}</strong><span>Total</span></div></div><div className="donut-legend"><span><i className="dot green" />Approved <b>{percentOf(applicationCounts?.byStatus.approved)}</b></span><span><i className="dot gold" />Pending <b>{percentOf(applicationCounts?.byStatus.submitted)}</b></span><span><i className="dot green" />Under review <b>{percentOf(applicationCounts?.byStatus.hodApproved)}</b></span><span><i className="dot gray" />Rejected <b>{percentOf(applicationCounts?.byStatus.rejected)}</b></span></div></div></section></div>
+    <div className="content-grid bottom-grid"><section className="panel table-panel"><div className="panel-heading"><div><h3>Recent applications</h3><p className="muted">Latest submissions requiring attention</p></div><button className="link-button" onClick={() => setPage('Applications')}>View all <ArrowUp /></button></div><DataTable rows={applications.slice(0, 4)} type="applications" onView={() => setPage('Application Details')} /></section><section className="panel approvals"><div className="panel-heading"><div><h3>Pending approvals</h3><p className="muted">Your action is required</p></div><Badge tone="amber">{count(applicationCounts?.awaitingReview)} pending</Badge></div>{applications.filter((a) => a.status !== 'Approved').slice(0, 3).map((a) => <div className="approval-row" key={a.no}><div className="avatar applicant">{a.name.split(' ').map((n) => n[0]).join('')}</div><div><strong>{a.name}</strong><span>{a.program}</span></div><button className="view-button" onClick={() => setPage('Application Details')}>Review</button></div>)}</section></div>
 
   </>
 }
@@ -138,8 +159,128 @@ function NewApplication({ setPage }: { setPage: (value: string) => void }) { con
 
 function ApplicationDetails({ setPage }: { setPage: (value: string) => void }) { const [status, setStatus] = useState('Pending'); return <><div className="page-heading"><div><button className="back-button" onClick={() => setPage('Applications')}>← Back to applications</button><h2>Application details</h2><p className="muted">APP-2026-00417 · Submitted 18 Aug 2026</p></div><div className="heading-actions"><button className="button outline">Print</button><button className="button primary" onClick={() => setStatus('Approved')}><Check /> Approve application</button></div></div><section className="panel applicant-header"><div className="avatar large">DO</div><div><h3>Daniel Otieno</h3><p className="muted">BCom. Finance · September 2026 intake</p><div className="header-badges"><Badge tone={status === 'Approved' ? 'green' : 'amber'}>{status}</Badge><Badge tone="green">Application fee paid</Badge></div></div><button className="more-button"><MoreHorizontal /></button></section><div className="detail-grid"><section className="panel"><div className="panel-heading"><h3>Approval workflow</h3><Badge tone={status === 'Approved' ? 'green' : 'amber'}>{status}</Badge></div><div className="timeline">{[['Applicant submission', '18 Aug 2026, 10:42 AM', 'Application submitted successfully'], ['HOD review', 'Pending', 'Awaiting review by Head of Department'], ['Dean review', 'Pending', 'Will be available after HOD approval'], ['Final decision', status === 'Approved' ? 'Approved just now' : 'Pending', status === 'Approved' ? 'Application approved for admission' : 'Final admission decision']].map(([title, time, desc], i) => <div className={`timeline-item ${i === 0 || (i === 3 && status === 'Approved') ? 'done' : ''}`} key={title}><span>{i === 0 || (i === 3 && status === 'Approved') ? <Check /> : i + 1}</span><div><strong>{title}</strong><small>{time}</small><p>{desc}</p></div></div>)}</div>{status !== 'Approved' && <div className="workflow-actions"><button className="button outline" onClick={() => setStatus('Returned')}>Return for correction</button><button className="button danger" onClick={() => setStatus('Rejected')}>Reject</button></div>}</section><section className="panel"><div className="panel-heading"><h3>Applicant information</h3><button className="link-button">Edit</button></div><div className="detail-list"><div><span>Full name</span><strong>Daniel Otieno</strong></div><div><span>Gender</span><strong>Male</strong></div><div><span>Date of birth</span><strong>14 February 2005</strong></div><div><span>Nationality</span><strong>Kenyan</strong></div><div><span>Email address</span><strong>daniel.otieno@email.com</strong></div><div><span>Phone number</span><strong>+254 712 345 678</strong></div></div></section></div></> }
 
-function Profile() {
-  return <><div className="page-heading"><div><p className="eyebrow">Administration</p><h2>My profile</h2><p className="muted">Manage your account and access details.</p></div><button className="button primary"><Check /> Save changes</button></div><div className="profile-grid"><section className="panel profile-card"><div className="profile-identity"><div className="avatar profile-avatar">SA</div><div><h3>Sarah Admin</h3><p className="muted">System Administrator</p><Badge tone="green">Active account</Badge></div></div><div className="profile-fields"><label>Full name<input defaultValue="Sarah Admin" /></label><label>Email address<input type="email" defaultValue="sarah.admin@chuka.ac.ke" /></label><label>Phone number<input defaultValue="+254 700 123 456" /></label><label>Department<input defaultValue="ICT Directorate · Chuka University" /></label></div></section><section className="panel profile-card"><div className="panel-heading"><div><h3>Access & security</h3><p className="muted">Your current account permissions.</p></div><UserCircle /></div><div className="security-list"><div><span>Role</span><strong>System Administrator</strong></div><div><span>Last sign in</span><strong>Today, 08:42 AM</strong></div><div><span>Two-factor authentication</span><Badge tone="green">Enabled</Badge></div></div><button className="button outline">Change password</button></section></div></>
+function Profile({ name, email, role }: { name: string; email: string; role: Role }) {
+  // Displayed from the signed-in session, which came from the token Business Central
+  // issued the account. Nothing here is typed in as a sample person.
+  const [changing, setChanging] = useState(false)
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Administration</p>
+          <h2>My profile</h2>
+          <p className="muted">Manage your account and access details.</p>
+        </div>
+      </div>
+      <div className="profile-grid">
+        <section className="panel profile-card">
+          <div className="profile-identity">
+            <div className="avatar profile-avatar">{initials(name)}</div>
+            <div>
+              <h3>{name}</h3>
+              <p className="muted">{role}</p>
+              <Badge tone="green">Portal account</Badge>
+            </div>
+          </div>
+          <div className="profile-fields">
+            <label>Full name<input defaultValue={name} disabled /></label>
+            <label>Email address<input type="email" defaultValue={email} disabled /></label>
+            <label>Role<input defaultValue={role} disabled /></label>
+            <label>Account source<input defaultValue="Business Central · CHU Portal Users" disabled /></label>
+          </div>
+        </section>
+        <section className="panel profile-card">
+          <div className="panel-heading">
+            <div>
+              <h3>Access &amp; security</h3>
+              <p className="muted">Your account is managed in Business Central.</p>
+            </div>
+            <UserCircle />
+          </div>
+          <div className="security-list">
+            <div><span>Role</span><strong>{role}</strong></div>
+            <div><span>Password</span><strong>Stored as a scrypt hash in Business Central</strong></div>
+          </div>
+          <button className="button outline" onClick={() => setChanging(true)}>Change password</button>
+        </section>
+      </div>
+      {changing && <ChangePasswordModal onClose={() => setChanging(false)} />}
+    </>
+  )
+}
+
+/**
+ * Authenticated password change.
+ *
+ * The API verifies the current password, stores the new scrypt hash in Business
+ * Central and ends every other session for the account; the API client then keeps
+ * the freshly issued token so the user is not signed out by their own change.
+ */
+function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const [saving, setSaving] = useState(false)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+
+    if (newPassword.length < 12) return setError('The new password must be at least 12 characters.')
+    if (newPassword !== confirm) return setError('The two passwords do not match.')
+
+    setSaving(true)
+    try {
+      await changePassword(currentPassword, newPassword)
+      setDone(true)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirm('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The password could not be changed.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close"><X /></button>
+        <h2>Change password</h2>
+        {done ? (
+          <div className="form-success-banner" role="status">
+            <Check /> Password changed. Every other signed-in session for this account has ended.
+          </div>
+        ) : (
+          <form className="auth-form" onSubmit={submit} noValidate>
+            {error && <div className="form-error-banner" role="alert">{error}</div>}
+            <label className="field">
+              <span className="field-label">Current password</span>
+              <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+            </label>
+            <label className="field">
+              <span className="field-label">New password</span>
+              <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 12 characters" autoComplete="new-password" />
+            </label>
+            <label className="field">
+              <span className="field-label">Confirm new password</span>
+              <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+            </label>
+            <button type="submit" className="button primary" disabled={saving}>
+              {saving ? 'Saving…' : 'Change password'}
+            </button>
+          </form>
+        )}
+        <div className="status-actions">
+          <button className="button outline" onClick={onClose}>{done ? 'Close' : 'Cancel'}</button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function renderRoleDashboard(role: Role, setPage: (v: string) => void, userName: string) {
@@ -162,17 +303,25 @@ export default function AppShell() {
   const [open, setOpen] = useState(false)
   const [authState, setAuthState] = useState<'checking' | 'in'>('checking')
   const [userName, setUserName] = useState('')
+  const [userEmail, setUserEmail] = useState('')
   const [role, setRole] = useState<Role>('System Administrator')
 
   // Protected workspace: kick unauthenticated visitors to the sign-in page.
+  //
+  // The page they were on travels in `?next=` so signing in returns them here
+  // instead of dumping everyone on the dashboard. This is a UX courtesy only:
+  // the pages are static and the API rejects every unauthenticated request on
+  // its own, so hiding the shell protects nothing by itself.
   useEffect(() => {
     const check = () => {
       const session = getSession()
       if (!session) {
+        const here = `${window.location.pathname}${window.location.search}`
         setAuthState('checking')
-        router.replace('/login')
+        router.replace(here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`)
       } else {
         setUserName(session.name)
+        setUserEmail(session.email)
         setRole(toRole(session.role))
         setAuthState('in')
       }
@@ -191,6 +340,7 @@ export default function AppShell() {
   const content = page === 'Dashboard' ? renderRoleDashboard(role, setPage, userName)
     : page === 'Department Workspace' ? <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
     : page === 'User Management' ? <UserManagement />
+    : page === 'Profile' ? <Profile name={userName} email={userEmail} role={role} />
     : page === 'Applications' ? <Applications setPage={setPage} role={role} />
     : page === 'Application Approvals' ? <ApprovalStatusPage role={role} setPage={setPage} />
     : page === 'New Application' ? <NewApplication setPage={setPage} />
@@ -218,5 +368,5 @@ export default function AppShell() {
     : page === 'System Settings' ? <SystemSettingsPage />
     : <PlaceholderPage page={page} setPage={setPage} />
 
-  return <div className="app-shell"><Sidebar page={page} setPage={setPage} open={open} setOpen={setOpen} onLogout={handleLogout} role={role} onRoleChange={setRole} userName={userName} /><div className="main-shell"><Header page={page} onMenu={() => setOpen(true)} onLogout={handleLogout} role={role} userName={userName} /><main className="main-content">{content}</main><footer className="footer">Chuka University <span>•</span> Student Admissions & Registration System <span>•</span> v1.0.0</footer></div></div>
+  return <div className="app-shell"><Sidebar page={page} setPage={setPage} open={open} setOpen={setOpen} onLogout={handleLogout} role={role} userName={userName} /><div className="main-shell"><Header page={page} onMenu={() => setOpen(true)} onLogout={handleLogout} role={role} userName={userName} /><main className="main-content">{content}</main><footer className="footer">Chuka University <span>•</span> Student Admissions & Registration System <span>•</span> v1.0.0 <span>•</span> <ApiStatus /></footer></div></div>
 }

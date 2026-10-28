@@ -1,4 +1,5 @@
 import { sendSuccess } from '../../shared/responses/respond.js';
+import { validatedInput } from '../../shared/utils/validated-input.js';
 
 export function createRegistrationController({ service }) {
   function respond(res, payload, message, status = 200) {
@@ -18,27 +19,26 @@ export function createRegistrationController({ service }) {
     },
 
     async registerUnit(req, res) {
-      const result = await service.registerUnit({
-        registrationNo: req.validated.params.registrationNo,
-        ...req.validated.body,
-      });
+      const result = await service.registerUnit(req.validated.body);
       return respond(res, result, 'Unit registered successfully');
     },
 
     async commit(req, res) {
-      const result = await service.commit(req.validated.params.registrationNo);
+      const result = await service.commit(req.validated.body.registrationNo);
       return respond(res, result, 'Registration committed successfully');
     },
 
     async listUnits(req, res) {
       const result = await service.listUnits({
-        registrationNo: req.validated.params.registrationNo,
+        registrationNo: validatedInput(req).registrationNo,
       });
       return respond(res, result, 'Registered units retrieved successfully');
     },
 
     async listForStudent(req, res) {
-      const result = await service.listForStudent(req.validated.params.no);
+      // The service takes the validated input object (it defaults `top`), not a bare
+      // number — passing the string here silently built `studentNo eq undefined`.
+      const result = await service.listForStudent(validatedInput(req));
       return respond(res, result, 'Registrations retrieved successfully');
     },
   };

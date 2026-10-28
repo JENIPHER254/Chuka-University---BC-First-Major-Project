@@ -5,7 +5,11 @@ import { STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createProgrammesResource } from '../../../integrations/business-central/resources/programmes.resource.js';
 import { createProgrammesController } from './programmes.controller.js';
 import { createProgrammesService } from './programmes.service.js';
-import { listProgrammesQuerySchema, programmeCodeParamSchema } from './programmes.validation.js';
+import {
+  listProgrammesBodySchema,
+  listProgrammesQuerySchema,
+  programmeCodeBodySchema,
+} from './programmes.validation.js';
 
 /**
  * Programmes routes.
@@ -14,9 +18,9 @@ import { listProgrammesQuerySchema, programmeCodeParamSchema } from './programme
  * (resource → service → controller) is wired once here, which is what lets the
  * service and controller be tested without Express.
  *
- * Authentication will be attached here in Phase 7 — read access will require a
- * portal identity, and master-data writes will require the Administrator or
- * Registrar role.
+ * Authentication is enforced by the `/api/v1` router in app.js; each route adds
+ * its own role gate. Read access requires a staff role, and master-data writes
+ * will require the Administrator or Registrar role when they are added.
  *
  * @param {object} options
  * @param {ReturnType<import('../../../integrations/business-central/bc.client.js').createBcClient>} options.bc
@@ -28,6 +32,11 @@ export function createProgrammesRouter({ bc }) {
 
   // Programme master data is readable by every staff role; writes (Phase 6, still
   // to come) will be Administrator-only.
+  //
+  // GET is the portal's read contract: parameters travel in the URL, which is what
+  // browsers, caches, bookmarks and the Swagger "Try it out" panel expect. The
+  // POST forms below are kept as non-breaking aliases for existing callers. Both
+  // reach the same controller, so they cannot drift apart.
   router.get(
     '/',
     authorize(...STAFF_ROLES),
@@ -37,7 +46,21 @@ export function createProgrammesRouter({ bc }) {
   router.get(
     '/:code',
     authorize(...STAFF_ROLES),
-    validateRequest({ params: programmeCodeParamSchema }),
+    // Same rules as the body key, so the path key reuses that schema.
+    validateRequest({ params: programmeCodeBodySchema }),
+    controller.getByCode,
+  );
+
+  router.post(
+    '/list',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: listProgrammesBodySchema }),
+    controller.list,
+  );
+  router.post(
+    '/get',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: programmeCodeBodySchema }),
     controller.getByCode,
   );
 

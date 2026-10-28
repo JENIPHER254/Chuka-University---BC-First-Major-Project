@@ -18,8 +18,16 @@ export function Badge({ children, tone = 'neutral' }: { children: React.ReactNod
   return <span className={`badge badge-${tone}`}>{children}</span>
 }
 
-export function StatCard({ label, value, note, icon: Icon, tone }: { label: string; value: string; note: string; icon: typeof ArrowUp; tone: string }) {
-  return <div className={`stat-card ${tone}`}><div className="stat-top"><span>{label}</span><Icon /></div><strong>{value}</strong><div className="stat-note"><ArrowUp /> {note}</div></div>
+/**
+ * Statistic card.
+ *
+ * `showTrend` controls the upward arrow that sits before the note. It defaults to
+ * true for the cards whose note is a period-over-period comparison; a card whose
+ * note is a plain description passes `false`, because an arrow implies growth the
+ * data does not establish.
+ */
+export function StatCard({ label, value, note, icon: Icon, tone, showTrend = true }: { label: string; value: string; note: string; icon: typeof ArrowUp; tone: string; showTrend?: boolean }) {
+  return <div className={`stat-card ${tone}`}><div className="stat-top"><span>{label}</span><Icon /></div><strong>{value}</strong><div className="stat-note">{showTrend && <ArrowUp />} {note}</div></div>
 }
 
 /* ------------------------------------------------------------------ */

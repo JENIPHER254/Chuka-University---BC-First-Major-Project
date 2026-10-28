@@ -143,12 +143,13 @@ export default function RegisterPage() {
   }
 
   function handleSubmit() {
-    // UI-only: no backend, no persistence — just show the confirmation screen.
-    setSubmitting(true)
-    window.setTimeout(() => {
-      setSubmitting(false)
-      setSubmitted({ name: values.name.trim(), email: values.email.trim(), program: values.program, intake: values.intake })
-    }, 300)
+    // There is no public submission endpoint: `POST /api/v1/applications` requires an
+    // Admissions Officer or Administrator token, and a self-service endpoint has not
+    // been approved yet. Reporting "Application submitted" here would be a false
+    // success, so the form says what is actually true instead.
+    setStepError(
+      'Application submission is not available yet — the API has no public application endpoint. Ask the admissions office to create the application, or sign in as staff to create it from the Applications screen.',
+    )
   }
 
   const progress = useMemo(() => Math.round(((step + 1) / STEPS.length) * 100), [step])

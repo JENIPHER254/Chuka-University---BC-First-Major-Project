@@ -53,11 +53,11 @@ export function AdminDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Total Users" value="214" note="6.0% from last month" icon={Users} tone="green" />
-        <StatCard label="Student Registrations" value="1,284" note="12.5% from last month" icon={GraduationCap} tone="green" />
-        <StatCard label="Pending Approvals" value={String(pending)} note="awaiting admin review" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Applications (2026/27)" value="1,284" note="8.2% from last month" icon={FileText} tone="purple" />
-        <StatCard label="Inactive Accounts" value="4" note="review access regularly" icon={AlertCircle} tone="red" />
+        <StatCard label="Total Users" value="—" note="no Business Central source yet" icon={Users} tone="green" />
+        <StatCard label="Student Registrations" value="—" note="no Business Central source yet" icon={GraduationCap} tone="green" />
+        <StatCard label="Pending Approvals" value={String(pending)} note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Applications (2026/27)" value="—" note="no Business Central source yet" icon={FileText} tone="purple" />
+        <StatCard label="Inactive Accounts" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid">
@@ -105,11 +105,11 @@ export function RegistrarDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Registered Students" value="1,298" note="across all programmes" icon={GraduationCap} tone="green" />
-        <StatCard label="Semester Registrations" value="862" note="2026/27 · Sept intake" icon={ClipboardCheck} tone="green" />
-        <StatCard label="Pending Approvals" value="56" note="queue for registry review" icon={BookOpen} tone="amber" />
-        <StatCard label="Unit Registrations" value="9,431" note="this semester" icon={CalendarDays} tone="purple" />
-        <StatCard label="Deferred Students" value="14" note="require follow-up" icon={AlertCircle} tone="red" />
+        <StatCard label="Registered Students" value="—" note="no Business Central source yet" icon={GraduationCap} tone="green" />
+        <StatCard label="Semester Registrations" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="green" />
+        <StatCard label="Pending Approvals" value="—" note="no Business Central source yet" icon={BookOpen} tone="amber" />
+        <StatCard label="Unit Registrations" value="—" note="no Business Central source yet" icon={CalendarDays} tone="purple" />
+        <StatCard label="Deferred Students" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid bottom-grid">
@@ -151,11 +151,11 @@ export function FinanceDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Fees Collected (YTD)" value="KES 84.2M" note="14.6% from last month" icon={CircleDollarSign} tone="green" />
-        <StatCard label="Outstanding Balances" value="KES 12.6M" note="218 students below threshold" icon={WalletCards} tone="amber" />
-        <StatCard label="Payments Today" value="312" note="KES 2.4M collected today" icon={CheckCircle2} tone="green" />
-        <StatCard label="Fee Clearance Centre" value="86" note="awaiting clearance review" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Below Fee Threshold" value="118" note="3.4% from last month" icon={AlertCircle} tone="red" />
+        <StatCard label="Fees Collected (YTD)" value="—" note="no Business Central source yet" icon={CircleDollarSign} tone="green" />
+        <StatCard label="Outstanding Balances" value="—" note="no Business Central source yet" icon={WalletCards} tone="amber" />
+        <StatCard label="Payments Today" value="—" note="no Business Central source yet" icon={CheckCircle2} tone="green" />
+        <StatCard label="Fee Clearance Centre" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Below Fee Threshold" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid">
@@ -202,11 +202,11 @@ export function LecturerDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Assigned Courses" value="4" note="Sept 2026 semester" icon={BookOpen} tone="green" />
-        <StatCard label="Enrolled Students" value="312" note="across all courses" icon={Users} tone="green" />
-        <StatCard label="Pending Grading" value="18" note="3 assignments outstanding" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Classes This Week" value="9" note="next: CSC 3101 · Tue 11 AM" icon={CalendarDays} tone="purple" />
-        <StatCard label="Consultation Bookings" value="6" note="this week" icon={UserCircle} tone="red" />
+        <StatCard label="Assigned Courses" value="—" note="no Business Central source yet" icon={BookOpen} tone="green" />
+        <StatCard label="Enrolled Students" value="—" note="no Business Central source yet" icon={Users} tone="green" />
+        <StatCard label="Pending Grading" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Classes This Week" value="—" note="no Business Central source yet" icon={CalendarDays} tone="purple" />
+        <StatCard label="Consultation Bookings" value="—" note="no Business Central source yet" icon={UserCircle} tone="red" />
       </div>
 
       <div className="content-grid">
@@ -255,9 +255,9 @@ function RegistrationStatusPanel({ setPage }: { setPage: PageSetter }) {
           onChange={(e) => setStatus(e.target.value as typeof status)}
           aria-label="Preview registration status"
         >
-          <option value="Pending">Pending</option>
-          <option value="Approved">Approved</option>
-          <option value="Rejected">Rejected</option>
+          <option value="—">Pending</option>
+          <option value="—">Approved</option>
+          <option value="—">Rejected</option>
         </select>
       </div>
 
@@ -315,11 +315,11 @@ export function StudentDashboard({ name, setPage }: { name: string; setPage: Pag
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Application Status" value="Approved" note="APP-2026-00418" icon={FileText} tone="green" />
-        <StatCard label="Registration Status" value="Approved" note="registrar review complete" icon={ClipboardCheck} tone="green" />
-        <StatCard label="Current Semester" value="2026/27 · Sem 1" note="Sept 2026 intake" icon={CalendarDays} tone="purple" />
-        <StatCard label="Fee Balance" value="KES 23,400" note="due 30 Nov 2026" icon={CircleDollarSign} tone="amber" />
-        <StatCard label="Units Registered" value="8 of 8" note="semester registration complete" icon={BookOpen} tone="green" />
+        <StatCard label="Application Status" value="—" note="no Business Central source yet" icon={FileText} tone="green" />
+        <StatCard label="Registration Status" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="green" />
+        <StatCard label="Current Semester" value="—" note="no Business Central source yet" icon={CalendarDays} tone="purple" />
+        <StatCard label="Fee Balance" value="—" note="no Business Central source yet" icon={CircleDollarSign} tone="amber" />
+        <StatCard label="Units Registered" value="—" note="no Business Central source yet" icon={BookOpen} tone="green" />
       </div>
 
       <div className="content-grid bottom-grid">
@@ -329,17 +329,15 @@ export function StudentDashboard({ name, setPage }: { name: string; setPage: Pag
           <section className="panel">
             <div className="panel-heading"><div><h3>Recent notifications</h3><p className="muted">Updates from Chuka University</p></div><button className="more-button"><MoreHorizontal /></button></div>
             <div className="activity-feed">
-              <div className="approval-row"><div className="avatar applicant"><CheckCircle2 /></div><div><strong>Semester registration closes 30 Oct 2026</strong><span>Registry · 2 days ago</span></div></div>
-              <div className="approval-row"><div className="avatar applicant"><Check /></div><div><strong>Payment PAY-2026-1942 received</strong><span>Finance · KES 82,500 · 3 days ago</span></div></div>
-              <div className="approval-row"><div className="avatar applicant"><FileText /></div><div><strong>Provisional admission letter available</strong><span>Admissions · 1 week ago</span></div></div>
+              <div className="table-empty">No notifications yet. Notices will appear here once the API exposes them.</div>
             </div>
           </section>
           <section className="panel">
             <div className="panel-heading"><div><h3>Next steps</h3><p className="muted">Your remaining checklist</p></div></div>
             <div className="activity-feed">
-              <div className="approval-row"><div className="avatar applicant">1</div><div><strong>Confirm unit registration</strong><span>8 units selected · awaiting your confirmation</span></div><button className="view-button" onClick={() => setPage('Unit Registration')}>Open</button></div>
-              <div className="approval-row"><div className="avatar applicant">2</div><div><strong>Clear fee balance</strong><span>KES 23,400 outstanding</span></div><button className="view-button" onClick={() => setPage('Fee Payments')}>Pay</button></div>
-              <div className="approval-row"><div className="avatar applicant">3</div><div><strong>Collect student ID</strong><span>Ready at the registry office</span></div><button className="view-button" onClick={() => setPage('Semester Registration')}>Details</button></div>
+              <div className="table-empty">
+                Your registration and fee items will appear here once the student endpoints are connected.
+              </div>
             </div>
           </section>
         </div>

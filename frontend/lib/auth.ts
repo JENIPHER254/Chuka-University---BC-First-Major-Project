@@ -1,13 +1,23 @@
 'use client'
 
 /**
- * UI-only session layer for the frontend prototype.
+ * Portal sign-in and the UI session.
  *
- * There is NO real authentication and NO registration persistence here:
- * sign-in opens a local session so the role dashboards are reachable, and
- * everything else is plain in-memory UI state. When the backend is ready,
- * replace these bodies with API calls — the pages only talk to this module.
+ * Authentication is the API's job: `POST /api/v1/auth/login` verifies a scrypt
+ * hash server-side and returns a short-lived JWT. This module stores that token
+ * (see `lib/api/session.ts`) and a small UI session — a display name, an email and
+ * the role the sidebar navigates by — so pages never have to read the token or a
+ * JWT claim themselves.
+ *
+ * Two things are deliberately absent:
+ *  - No role may be chosen by the browser. The token's role claim is the only
+ *    authority; `role` here is a *view* of it, and the API re-checks every request.
+ *  - No simulated success. If the API is unreachable or rejects the credentials,
+ *    sign-in fails and says so.
  */
+
+import { getAccessToken, setAccessToken, clearAccessToken } from '@/lib/api/session'
+import { request } from '@/lib/api/client'
 
 const SESSION_KEY = 'erp.session'
 const REMEMBER_KEY = 'erp.remember'
@@ -15,15 +25,80 @@ const REMEMBER_KEY = 'erp.remember'
 export type Session = {
   name: string
   email: string
+  /** UI role label (see `lib/roles.ts`), derived from the token's role claim. */
   role: string
+}
+
+/** Response of `POST /api/v1/auth/login`. */
+type LoginResponse = {
+  accessToken: string
+  tokenType: string
+  expiresIn: number
+  user: { id: string; email: string; name: string; role: string }
+}
+
+/**
+ * API role → the label this app navigates by.
+ *
+ * The API roles are named after the AL permission sets (`ADMIN`, `HOD`, `DEAN`, …);
+ * the UI labels predate them. The mapping lives here, in one place, so a rename on
+ * either side is a one-line change instead of a hunt through components.
+ *
+ * `Vice-Chancellor` and `Lecturer` have no API role, so no real sign-in can reach
+ * them; they remain unreachable until AL gains those permission sets.
+ */
+const UI_ROLE_BY_API_ROLE: Record<string, string> = {
+  ADMIN: 'System Administrator',
+  ADMISSIONS_OFFICER: 'Admissions Officer',
+  REGISTRAR: 'Registrar',
+  FINANCE: 'Finance Officer',
+  HOD: 'Head of Department',
+  DEAN: 'Dean',
+  STUDENT: 'Student',
+}
+
+/** Unknown roles fall back to the least-privileged view, never to an admin one. */
+export function uiRoleForApiRole(apiRole: string | null | undefined): string {
+  if (!apiRole) return 'Student'
+  return UI_ROLE_BY_API_ROLE[apiRole] ?? 'Student'
 }
 
 /* ------------------------------------------------------------------ */
 /* Session access                                                       */
 /* ------------------------------------------------------------------ */
 
+export function rememberMeEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return localStorage.getItem(REMEMBER_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+export function setRememberMe(enabled: boolean): void {
+  try {
+    localStorage.setItem(REMEMBER_KEY, String(enabled))
+  } catch {
+    /* storage disabled — the session simply will not persist */
+  }
+}
+
+/**
+ * The signed-in session, or null.
+ *
+ * A session without a usable token is not a session: the API would reject every
+ * request with 401, so the user is treated as signed out and sent to /login. This
+ * is also what makes an expired token behave correctly on the next navigation.
+ */
 export function getSession(): Session | null {
   if (typeof window === 'undefined') return null
+
+  if (!getAccessToken()) {
+    clearStoredSession()
+    return null
+  }
+
   for (const store of [sessionStorage, localStorage]) {
     try {
       const raw = store.getItem(SESSION_KEY)
@@ -32,23 +107,33 @@ export function getSession(): Session | null {
       /* corrupted entry — treat as signed out */
     }
   }
+
   return null
 }
 
-function setSession(session: Session | null) {
-  if (session) {
-    const store = rememberMeEnabled() ? localStorage : sessionStorage
+function persistSession(session: Session, persist: boolean): void {
+  const store = persist ? localStorage : sessionStorage
+
+  clearStoredSession()
+  try {
     store.setItem(SESSION_KEY, JSON.stringify(session))
+  } catch {
+    /* storage disabled — the session lasts for this page load only */
   }
+}
+
+function clearStoredSession(): void {
+  for (const store of [sessionStorage, localStorage]) {
+    try {
+      store.removeItem(SESSION_KEY)
+    } catch {
+      /* nothing to clear */
+    }
+  }
+}
+
+function notify(): void {
   window.dispatchEvent(new Event('erp:session'))
-}
-
-export function rememberMeEnabled(): boolean {
-  return typeof window !== 'undefined' && localStorage.getItem(REMEMBER_KEY) === 'true'
-}
-
-export function setRememberMe(enabled: boolean) {
-  localStorage.setItem(REMEMBER_KEY, String(enabled))
 }
 
 export function onSessionChange(callback: () => void): () => void {
@@ -79,49 +164,117 @@ export function validatePassword(value: string): string | null {
 }
 
 /* ------------------------------------------------------------------ */
-/* DEMO sign-in (UI only — any password works)                           */
-/* The email prefix picks which dashboard opens:                          */
-/*   admin… → Administrator, admissions… → Admissions Officer,            */
-/*   registrar… → Registrar,  finance… → Finance Officer,                 */
-/*   lecturer… → Lecturer,    student… → Student,                         */
-/*   vc… → Vice-Chancellor,   hod… → Head of Department,                  */
-/*   dean… → Dean.                                                       */
+/* Sign in / out                                                        */
 /* ------------------------------------------------------------------ */
 
-const DEMO_ROLE_BY_EMAIL: [RegExp, string][] = [
-  [/vc|chancellor/i, 'Vice-Chancellor'],
-  [/hod|department/i, 'Head of Department'],
-  [/dean/i, 'Dean'],
-  [/admission/i, 'Admissions Officer'],
-  [/registrar/i, 'Registrar'],
-  [/finance/i, 'Finance Officer'],
-  [/lecturer/i, 'Lecturer'],
-  [/student/i, 'Student'],
-  [/admin/i, 'System Administrator'],
-]
-
+/**
+ * Signs in through the API and stores the token and session.
+ *
+ * Throws whatever the API rejected with (`Invalid email or password`, a network
+ * failure, a validation error) so the form can show the real reason. Note that
+ * the API deliberately returns the same message for a wrong password, an unknown
+ * email and a disabled account.
+ */
 export async function signIn(email: string, password: string): Promise<Session> {
-  await new Promise((r) => setTimeout(r, 250))
-  const clean = email.trim()
-  const name = clean
-    ? clean.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-    : 'Demo User'
-  const role = DEMO_ROLE_BY_EMAIL.find(([pattern]) => pattern.test(clean))?.[1] ?? 'System Administrator'
-  const session: Session = { name: (name || 'Demo User').trim(), email: clean || 'admin@chuka.ac.ke', role }
-  setSession(session)
+  const persist = rememberMeEnabled()
+
+  const { data } = await request<LoginResponse>('/api/v1/auth/login', {
+    method: 'POST',
+    body: { email: email.trim(), password },
+  })
+
+  // Token first: `getSession` refuses a session it cannot authenticate with.
+  setAccessToken(data.accessToken, data.expiresIn, persist)
+
+  const session: Session = {
+    name: data.user.name,
+    email: data.user.email,
+    role: uiRoleForApiRole(data.user.role),
+  }
+  persistSession(session, persist)
+  notify()
+
   return session
 }
 
-export async function signOut(): Promise<void> {
-  await new Promise((r) => setTimeout(r, 150))
-  sessionStorage.removeItem(SESSION_KEY)
-  localStorage.removeItem(SESSION_KEY)
-  setSession(null)
+/**
+ * Signs out: revokes the token server-side, then clears this browser.
+ *
+ * Order matters. The API needs the token that is still in storage to know which
+ * account to revoke, and it revokes *every* token for that account — so signing
+ * out here also ends the same user's other tabs and machines.
+ *
+ * Clearing happens even when the call fails. A network failure must not leave
+ * someone signed in on a shared machine; the caller learns from `revoked` that
+ * the server-side copy outlived the local one (it expires within 60 minutes).
+ */
+export async function signOut(): Promise<{ revoked: boolean }> {
+  let revoked = false
+
+  try {
+    await request('/api/v1/auth/logout', { method: 'POST' })
+    revoked = true
+  } catch {
+    // Offline, API down, or the token had already been revoked (401). Either way
+    // the local session ends below.
+  } finally {
+    clearAccessToken()
+    clearStoredSession()
+    notify()
+  }
+
+  return { revoked }
 }
 
-/** Provides the reset dialog UI. Returns true when the request completes. */
-export async function requestPasswordReset(email: string): Promise<boolean> {
-  await new Promise((r) => setTimeout(r, 350))
-  // When the backend exists this should POST /api/auth/reset-password.
-  return true
+/**
+ * A 401 from the API means this browser's token is no longer accepted: it
+ * expired, the account signed out elsewhere, a password was rotated, or the
+ * account was disabled. The token itself is dropped by the API client; the UI
+ * session is dropped here, once, so the shell sends the user to /login instead of
+ * every page inventing its own handling.
+ */
+if (typeof window !== 'undefined') {
+  window.addEventListener('erp:unauthorized', () => {
+    clearStoredSession()
+    notify()
+  })
+}
+
+/**
+ * Temporary development reset: an existing portal account can set a new password
+ * without OTP or prior sign-in.
+ *
+ * The API never says whether the account exists — the caller gets the same answer
+ * either way — so the UI must not promise that a specific inbox is registered. The
+ * new password is sent over the API connection and stored by the API as a scrypt
+ * hash in Business Central; it is never kept in the browser.
+ */
+export async function resetPassword(email: string, newPassword: string): Promise<void> {
+  await request('/api/v1/auth/password/reset', {
+    method: 'POST',
+    body: { email: email.trim(), newPassword },
+  })
+}
+
+/**
+ * Authenticated password change.
+ *
+ * Changing the password ends every other session for the account, including the
+ * token that made the request, so the API returns a fresh token and this stores it
+ * — otherwise the next click would 401 the user out of their own change.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const persist = rememberMeEnabled()
+
+  const { data } = await request<LoginResponse>('/api/v1/auth/password/change', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  })
+
+  setAccessToken(data.accessToken, data.expiresIn, persist)
+  persistSession(
+    { name: data.user.name, email: data.user.email, role: uiRoleForApiRole(data.user.role) },
+    persist,
+  )
+  notify()
 }

@@ -75,6 +75,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class TooManyRequestsError extends AppError {
+  constructor(message = 'Too many attempts. Try again later.') {
+    super({ message, code: 'RATE_LIMITED', status: 429 });
+    this.name = 'TooManyRequestsError';
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = 'You are not allowed to perform this operation') {
     super({ message, code: 'FORBIDDEN', status: 403 });

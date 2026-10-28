@@ -4,7 +4,11 @@ import { authorize } from '../../../middleware/authorize.js';
 import { STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createSemestersController } from './semesters.controller.js';
 import { createSemestersService } from './semesters.service.js';
-import { listSemestersQuerySchema, semesterCodeParamSchema } from './semesters.validation.js';
+import {
+  listSemestersBodySchema,
+  listSemestersQuerySchema,
+  semesterCodeBodySchema,
+} from './semesters.validation.js';
 
 export function createSemestersRouter({ academic }) {
   const router = Router();
@@ -12,6 +16,7 @@ export function createSemestersRouter({ academic }) {
     service: createSemestersService({ resource: academic }),
   });
 
+  // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(
     '/',
     authorize(...STAFF_ROLES),
@@ -21,7 +26,20 @@ export function createSemestersRouter({ academic }) {
   router.get(
     '/:code',
     authorize(...STAFF_ROLES),
-    validateRequest({ params: semesterCodeParamSchema }),
+    validateRequest({ params: semesterCodeBodySchema }),
+    controller.getByCode,
+  );
+
+  router.post(
+    '/list',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: listSemestersBodySchema }),
+    controller.list,
+  );
+  router.post(
+    '/get',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: semesterCodeBodySchema }),
     controller.getByCode,
   );
 

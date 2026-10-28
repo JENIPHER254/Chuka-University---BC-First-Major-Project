@@ -179,7 +179,7 @@ test('the create endpoint rejects a client-supplied status or fee status', async
 
 test('submitting an application calls AL and returns the stored status', async () => {
   await withApi(ROLES.ADMISSIONS_OFFICER, async ({ calls, post }) => {
-    const response = await post('/api/v1/applications/APP-0009/submit');
+    const response = await post('/api/v1/applications/submit', { applicationNo: 'APP-0009' });
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -191,7 +191,8 @@ test('submitting an application calls AL and returns the stored status', async (
 
 test('HOD and Dean decisions map to the correct AL operation', async () => {
   await withApi(ROLES.HOD, async ({ calls, post }) => {
-    const response = await post('/api/v1/applications/APP-0009/hod-decision', {
+    const response = await post('/api/v1/applications/hod-decision', {
+      applicationNo: 'APP-0009',
       decision: 'approve',
       comments: 'Good grades',
     });
@@ -207,7 +208,8 @@ test('HOD and Dean decisions map to the correct AL operation', async () => {
   });
 
   await withApi(ROLES.DEAN, async ({ calls, post }) => {
-    const response = await post('/api/v1/applications/APP-0009/dean-decision', {
+    const response = await post('/api/v1/applications/dean-decision', {
+      applicationNo: 'APP-0009',
       decision: 'approve',
     });
     const body = await response.json();
@@ -220,13 +222,15 @@ test('HOD and Dean decisions map to the correct AL operation', async () => {
 
 test('a rejection requires a reason and calls the reject operation', async () => {
   await withApi(ROLES.HOD, async ({ calls, post }) => {
-    const missingReason = await post('/api/v1/applications/APP-0009/hod-decision', {
+    const missingReason = await post('/api/v1/applications/hod-decision', {
+      applicationNo: 'APP-0009',
       decision: 'reject',
     });
     assert.equal(missingReason.status, 400);
     assert.equal(calls.length, 0);
 
-    const rejected = await post('/api/v1/applications/APP-0009/hod-decision', {
+    const rejected = await post('/api/v1/applications/hod-decision', {
+      applicationNo: 'APP-0009',
       decision: 'reject',
       comments: 'Entry requirements not met',
     });
@@ -249,7 +253,8 @@ test('a successful action with a failing read-back reports success plus a warnin
   await withApi(
     ROLES.DEAN,
     async ({ post }) => {
-      const response = await post('/api/v1/applications/APP-0009/dean-decision', {
+      const response = await post('/api/v1/applications/dean-decision', {
+        applicationNo: 'APP-0009',
         decision: 'approve',
       });
       const body = await response.json();
@@ -277,7 +282,8 @@ test('an AL business-rule failure is passed through with its message', async () 
   await withApi(
     ROLES.REGISTRAR,
     async ({ post }) => {
-      const response = await post('/api/v1/registrations/REG0001/units', {
+      const response = await post('/api/v1/registrations/units', {
+        registrationNo: 'REG0001',
         unitCode: 'COM102',
         stage: 1,
       });
@@ -300,7 +306,8 @@ test('registration is a three-step sequence, each step its own AL call', async (
     assert.equal(created.status, 201);
     assert.equal((await created.json()).data.registrationNo, 'REG0001');
 
-    const unit = await post('/api/v1/registrations/REG0001/units', {
+    const unit = await post('/api/v1/registrations/units', {
+      registrationNo: 'REG0001',
       unitCode: 'COM101',
       stage: 1,
     });
@@ -308,7 +315,7 @@ test('registration is a three-step sequence, each step its own AL call', async (
     assert.equal(unit.status, 200);
     assert.equal(unitBody.data.units.length, 2, 'the full line set is returned');
 
-    const committed = await post('/api/v1/registrations/REG0001/commit');
+    const committed = await post('/api/v1/registrations/commit', { registrationNo: 'REG0001' });
     assert.equal(committed.status, 200);
 
     assert.deepEqual(actionNames(calls), [
@@ -350,7 +357,8 @@ test('billing operations return the document numbers AL generated', async () => 
 
 test('write endpoints are closed to roles outside the workflow', async () => {
   await withApi(ROLES.FINANCE, async ({ calls, post }) => {
-    const response = await post('/api/v1/applications/APP-0009/hod-decision', {
+    const response = await post('/api/v1/applications/hod-decision', {
+      applicationNo: 'APP-0009',
       decision: 'approve',
     });
 
@@ -367,9 +375,9 @@ test('write endpoints are closed to roles outside the workflow', async () => {
   });
 });
 
-test('the admission-number lookup is a GET that uses the AL read operation', async () => {
-  await withApi(ROLES.REGISTRAR, async ({ calls, headers, baseUrl }) => {
-    const response = await fetch(`${baseUrl}/api/v1/applications/APP-0009/student`, { headers });
+test('the admission-number lookup uses the AL read operation', async () => {
+  await withApi(ROLES.REGISTRAR, async ({ calls, post }) => {
+    const response = await post('/api/v1/applications/student', { applicationNo: 'APP-0009' });
     const body = await response.json();
 
     assert.equal(response.status, 200);

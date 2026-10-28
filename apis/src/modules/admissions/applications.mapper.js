@@ -16,7 +16,8 @@ import {
  * application has neither.
  *
  * Applicants are people: this response contains names, dates of birth and ID
- * numbers. It must not be exposed without authentication (Phase 7).
+ * numbers. It is served behind the bearer-token requirement on `/api/v1`, and
+ * must stay on a trusted network.
  */
 const LABEL = 'student application';
 

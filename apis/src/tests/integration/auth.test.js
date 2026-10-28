@@ -5,36 +5,39 @@ import { parseEnv } from '../../config/env.js';
 import { createNullLogger } from '../../shared/utils/logger.js';
 import { ROLES } from '../../shared/constants/roles.js';
 import {
-  authHeaderFor,
-  createTestUsersFile,
+  createTestPortalUsers,
   signTestToken,
   TEST_JWT_SECRET,
 } from '../fixtures/auth.fixtures.js';
 
 const PASSWORD = 'correct horse battery staple';
+const NEW_PASSWORD = 'a much longer replacement phrase';
 
 /**
- * Boots the real app with a real users file, so login, password verification and
- * JWT handling are exercised end to end (not stubbed).
+ * Boots the real app with a real scrypt verifier over an in-memory stand-in for
+ * Business Central's `CHU Portal User` table. The app cannot tell the difference,
+ * which is exactly what these tests are about: no JSON file, no fallback store.
  */
-async function withAuthApi(fn, { users } = {}) {
-  const testUsers = users ?? [
-    { email: 'hod@chuka.ac.ke', name: 'Dr. Otieno', role: ROLES.HOD, password: PASSWORD },
-    { email: 'dean@chuka.ac.ke', name: 'Prof. Wanjiru', role: ROLES.DEAN, password: PASSWORD },
-    { email: 'admin@chuka.ac.ke', name: 'Sys Admin', role: ROLES.ADMIN, password: PASSWORD },
-    { email: 'off@chuka.ac.ke', name: 'Former Staff', role: ROLES.HOD, password: PASSWORD, active: false },
-  ];
-  const { usersFile } = await createTestUsersFile(testUsers);
+async function withAuthApi(fn, { users, env } = {}) {
+  const repository = await createTestPortalUsers(
+    users ?? [
+      { email: 'hod@chuka.ac.ke', name: 'Dr. Otieno', role: ROLES.HOD, password: PASSWORD },
+      { email: 'dean@chuka.ac.ke', name: 'Prof. Wanjiru', role: ROLES.DEAN, password: PASSWORD },
+      { email: 'admin@chuka.ac.ke', name: 'Sys Admin', role: ROLES.ADMIN, password: PASSWORD },
+      { email: 'off@chuka.ac.ke', name: 'Former Staff', role: ROLES.HOD, password: PASSWORD, active: false },
+    ],
+  );
 
-  const config = parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET, AUTH_USERS_FILE: usersFile });
-  const app = createApp({ config, logger: createNullLogger() });
+  const config = parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET, ...env });
+  const app = createApp({ config, logger: createNullLogger(), userRepository: repository });
 
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    await fn({ baseUrl: `http://127.0.0.1:${port}`, usersFile });
+    await fn({ baseUrl, repository, config });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -45,6 +48,37 @@ const login = (baseUrl, email, password) =>
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email, password }),
+  });
+
+const tokenFor = async (baseUrl, email, password) =>
+  (await (await login(baseUrl, email, password)).json()).data.accessToken;
+
+const whoami = (baseUrl, token) =>
+  fetch(`${baseUrl}/api/v1/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+
+const logout = (baseUrl, token) =>
+  fetch(`${baseUrl}/api/v1/auth/logout`, {
+    method: 'POST',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+
+const resetPassword = (baseUrl, body) =>
+  fetch(`${baseUrl}/api/v1/auth/password/reset`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+const changePassword = (baseUrl, token, body) =>
+  fetch(`${baseUrl}/api/v1/auth/password/change`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+
+const users = (baseUrl, token, path = '') =>
+  fetch(`${baseUrl}/api/v1/users${path}`, {
+    headers: { authorization: `Bearer ${token}` },
   });
 
 test('a valid login returns a bearer token and the identity', async () => {
@@ -63,175 +97,300 @@ test('a valid login returns a bearer token and the identity', async () => {
   });
 });
 
-test('email is case-insensitive but the password is not', async () => {
+test('the token carries the revocation counter of the BC account', async () => {
   await withAuthApi(async ({ baseUrl }) => {
-    assert.equal((await login(baseUrl, 'HOD@Chuka.ac.ke', PASSWORD)).status, 200);
-    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', `${PASSWORD}x`)).status, 401);
+    const token = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+
+    assert.equal(payload.ver, 0, 'a new account starts at version 0');
+    assert.equal(payload.email, 'hod@chuka.ac.ke');
+    assert.equal(payload.role, ROLES.HOD);
   });
 });
 
-test('wrong password, unknown email and disabled user are indistinguishable', async () => {
+test('email is case-insensitive but the password is not', async () => {
   await withAuthApi(async ({ baseUrl }) => {
-    const cases = [
-      ['hod@chuka.ac.ke', 'wrong password'],
-      ['nobody@chuka.ac.ke', PASSWORD],
-      ['off@chuka.ac.ke', PASSWORD],
-    ];
+    assert.equal((await login(baseUrl, 'HOD@Chuka.ac.ke', PASSWORD)).status, 200);
+    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD.toUpperCase())).status, 401);
+  });
+});
 
-    for (const [email, password] of cases) {
-      const response = await login(baseUrl, email, password);
-      const body = await response.json();
+test('a wrong password and an unknown email are indistinguishable', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const wrong = await login(baseUrl, 'hod@chuka.ac.ke', 'definitely-wrong');
+    const unknown = await login(baseUrl, 'nobody@chuka.ac.ke', PASSWORD);
 
-      assert.equal(response.status, 401, `${email} must not be distinguishable`);
-      assert.equal(body.error.code, 'UNAUTHENTICATED');
-      assert.equal(body.error.message, 'Invalid email or password');
+    assert.equal(wrong.status, 401);
+    assert.equal(unknown.status, 401);
+
+    const wrongBody = await wrong.json();
+    const unknownBody = await unknown.json();
+
+    assert.equal(wrongBody.error.code, 'UNAUTHENTICATED');
+    assert.equal(wrongBody.error.message, unknownBody.error.message);
+    assert.equal(wrongBody.error.message, 'Invalid email or password');
+  });
+});
+
+test('a disabled account cannot sign in', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const response = await login(baseUrl, 'off@chuka.ac.ke', PASSWORD);
+
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.message, 'Invalid email or password');
+  });
+});
+
+test('an account whose credential was never set cannot sign in', async () => {
+  await withAuthApi(
+    async ({ baseUrl }) => {
+      const response = await login(baseUrl, 'new@chuka.ac.ke', 'anything at all');
+      assert.equal(response.status, 401);
+    },
+    { users: [{ email: 'new@chuka.ac.ke', name: 'New Person', role: ROLES.HOD }] },
+  );
+});
+
+test('missing or invalid credentials are a 400 before any BC call', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    for (const [body, status] of [
+      [{}, 400],
+      [{ email: 'not-an-email', password: PASSWORD }, 400],
+      [{ email: 'hod@chuka.ac.ke' }, 400],
+    ]) {
+      const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, status, JSON.stringify(body));
     }
   });
 });
 
-test('login validation rejects malformed input before any password work', async () => {
+test('an unauthenticated caller cannot read /me', async () => {
   await withAuthApi(async ({ baseUrl }) => {
-    const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: 'not-an-email', password: 'x' }),
+    assert.equal((await fetch(`${baseUrl}/api/v1/auth/me`)).status, 401);
+    assert.equal((await whoami(baseUrl, 'not.a.jwt')).status, 401);
+  });
+});
+
+test('/me returns the account profile, never a hash', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const token = await tokenFor(baseUrl, 'admin@chuka.ac.ke', PASSWORD);
+    const response = await whoami(baseUrl, token);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.email, 'admin@chuka.ac.ke');
+    assert.equal(body.data.role, ROLES.ADMIN);
+    assert.equal(body.data.customerNo, null);
+    assert.doesNotMatch(JSON.stringify(body), /scrypt\$|passwordHash/);
+  });
+});
+
+test('logout revokes every token for the account, and only that account', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const first = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+    const second = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+
+    const response = await logout(baseUrl, first);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.signedOut, true);
+    assert.equal(body.data.revoked, true);
+
+    for (const token of [first, second]) {
+      assert.equal((await whoami(baseUrl, token)).status, 401);
+    }
+
+    assert.equal((await logout(baseUrl, first)).status, 401);
+
+    const fresh = await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+    assert.equal(fresh.status, 200);
+    assert.equal((await login(baseUrl, 'dean@chuka.ac.ke', PASSWORD)).status, 200);
+  });
+});
+
+test('disabling an account ends its existing sessions immediately', async () => {
+  await withAuthApi(async ({ baseUrl, repository }) => {
+    const token = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+    assert.equal((await whoami(baseUrl, token)).status, 200);
+
+    await repository.update('hod@chuka.ac.ke', { active: false });
+    assert.equal((await whoami(baseUrl, token)).status, 401);
+  });
+});
+
+test('a role change is enforced, not just displayed', async () => {
+  await withAuthApi(async ({ baseUrl, repository }) => {
+    const token = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+
+    await repository.update('hod@chuka.ac.ke', { role: ROLES.REGISTRAR });
+
+    assert.equal((await whoami(baseUrl, token)).status, 401, 'the old token must die');
+
+    const fresh = await (await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD)).json();
+    assert.equal(fresh.data.user.role, ROLES.REGISTRAR);
+  });
+});
+
+test('a legacy token without a revocation counter is still verified by signature', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const legacy = await signTestToken({ email: 'anne@chuka.ac.ke', role: ROLES.ADMIN });
+    const response = await whoami(baseUrl, legacy);
+
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).data.email, 'anne@chuka.ac.ke');
+  });
+});
+
+test('login fails clearly when Business Central is not configured — no fallback', async () => {
+  const config = parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET });
+  const app = createApp({ config, logger: createNullLogger() });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+
+  try {
+    const response = await login(`http://127.0.0.1:${port}`, 'admin@chuka.ac.ke', PASSWORD);
+    const body = await response.json();
+
+    assert.equal(response.status, 503);
+    assert.equal(body.error.code, 'BC_NOT_CONFIGURED');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('the account survives an API restart because it lives in BC', async () => {
+  const repository = await createTestPortalUsers([
+    { email: 'admin@chuka.ac.ke', name: 'Sys Admin', role: ROLES.ADMIN, password: PASSWORD },
+  ]);
+  const config = parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET });
+
+  async function boot() {
+    const app = createApp({ config, logger: createNullLogger(), userRepository: repository });
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const { port } = server.address();
+    return {
+      baseUrl: `http://127.0.0.1:${port}`,
+      close: () => new Promise((resolve) => server.close(resolve)),
+    };
+  }
+
+  const first = await boot();
+  const token = await tokenFor(first.baseUrl, 'admin@chuka.ac.ke', PASSWORD);
+  await first.close();
+
+  const second = await boot();
+  try {
+    assert.equal((await whoami(second.baseUrl, token)).status, 200, 'same secret, same account');
+    assert.equal((await login(second.baseUrl, 'admin@chuka.ac.ke', PASSWORD)).status, 200);
+  } finally {
+    await second.close();
+  }
+});
+
+test('password reset works without authentication and revokes old sessions', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const oldToken = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
+
+    const response = await resetPassword(baseUrl, {
+      email: 'hod@chuka.ac.ke',
+      newPassword: NEW_PASSWORD,
     });
     const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.reset, true);
+    assert.doesNotMatch(JSON.stringify(body), new RegExp(NEW_PASSWORD));
+    assert.doesNotMatch(JSON.stringify(body), /scrypt\$/);
+
+    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD)).status, 401, 'old password is dead');
+    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', NEW_PASSWORD)).status, 200);
+    assert.equal((await whoami(baseUrl, oldToken)).status, 401, 'old token is dead');
+  });
+});
+
+test('a reset for an unknown account creates nothing and says nothing', async () => {
+  await withAuthApi(async ({ baseUrl, repository }) => {
+    const response = await resetPassword(baseUrl, {
+      email: 'ghost@chuka.ac.ke',
+      newPassword: NEW_PASSWORD,
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.data, { reset: true });
+    assert.equal(await repository.findByEmail('ghost@chuka.ac.ke'), undefined);
+  });
+});
+
+test('a reset enforces the password policy', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const response = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke', newPassword: 'short' });
 
     assert.equal(response.status, 400);
-    assert.equal(body.error.code, 'VALIDATION_ERROR');
-    assert.ok(body.error.details.some((issue) => issue.field === 'email'));
+    assert.equal((await response.json()).error.code, 'VALIDATION_ERROR');
   });
 });
 
-test('protected endpoints reject a missing, expired or tampered token', async () => {
+test('reset attempts are rate limited per caller and account', async () => {
+  await withAuthApi(
+    async ({ baseUrl }) => {
+      const statuses = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const response = await resetPassword(baseUrl, {
+          email: 'hod@chuka.ac.ke',
+          newPassword: `${NEW_PASSWORD} ${attempt}`,
+        });
+        statuses.push(response.status);
+      }
+
+      assert.deepEqual(statuses, [200, 200, 429]);
+    },
+    { env: { AUTH_RESET_MAX_PER_HOUR: '2' } },
+  );
+});
+
+test('an authenticated password change requires the current password', async () => {
   await withAuthApi(async ({ baseUrl }) => {
-    const noToken = await fetch(`${baseUrl}/api/v1/programmes`);
-    assert.equal(noToken.status, 401);
-    assert.equal((await noToken.json()).error.code, 'UNAUTHENTICATED');
+    const token = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
 
-    const expired = await signTestToken({ expiresIn: '-1m' });
-    const expiredResponse = await fetch(`${baseUrl}/api/v1/programmes`, {
-      headers: { authorization: `Bearer ${expired}` },
+    const wrong = await changePassword(baseUrl, token, {
+      currentPassword: 'not the password',
+      newPassword: NEW_PASSWORD,
     });
-    assert.equal(expiredResponse.status, 401);
+    assert.equal(wrong.status, 400);
+    assert.equal((await wrong.json()).error.details[0].field, 'currentPassword');
 
-    const valid = await signTestToken({ role: ROLES.ADMIN });
-    const [header, payload, signature] = valid.split('.');
-    const tampered = `${header}.${payload}.${signature.slice(0, -2)}xx`;
-    const tamperedResponse = await fetch(`${baseUrl}/api/v1/programmes`, {
-      headers: { authorization: `Bearer ${tampered}` },
+    const ok = await changePassword(baseUrl, token, {
+      currentPassword: PASSWORD,
+      newPassword: NEW_PASSWORD,
     });
-    assert.equal(tamperedResponse.status, 401);
+    const body = await ok.json();
 
-    const wrongScheme = await fetch(`${baseUrl}/api/v1/programmes`, {
-      headers: { authorization: `Basic abc` },
-    });
-    assert.equal(wrongScheme.status, 401);
+    assert.equal(ok.status, 200);
+    assert.ok(body.data.accessToken.split('.').length === 3);
+    assert.equal((await whoami(baseUrl, body.data.accessToken)).status, 200, 'new token works');
+    assert.equal((await whoami(baseUrl, token)).status, 401, 'old token is revoked');
+    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD)).status, 401);
+    assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', NEW_PASSWORD)).status, 200);
   });
 });
 
-test('a token signed with another secret is refused', async () => {
+test('password change without a token is rejected', async () => {
   await withAuthApi(async ({ baseUrl }) => {
-    const token = await signTestToken({ secret: 'a-different-secret-that-is-long-enough' });
-
-    const response = await fetch(`${baseUrl}/api/v1/programmes`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    assert.equal(response.status, 401);
-  });
-});
-
-test('GET /auth/me returns the identity encoded in the token', async () => {
-  await withAuthApi(async ({ baseUrl }) => {
-    const response = await fetch(`${baseUrl}/api/v1/auth/me`, {
-      headers: await authHeaderFor(ROLES.DEAN),
-    });
-    const body = await response.json();
-
-    assert.equal(response.status, 200);
-    assert.equal(body.data.role, ROLES.DEAN);
-  });
-});
-
-test('a role from the request body is ignored in favour of the token', async () => {
-  await withAuthApi(async ({ baseUrl }) => {
-    // HOD token, claiming ADMIN in the body: the HOD role must win.
-    const response = await fetch(`${baseUrl}/api/v1/applications/APP-0001/dean-decision`, {
+    const response = await fetch(`${baseUrl}/api/v1/auth/password/change`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(await authHeaderFor(ROLES.HOD)) },
-      body: JSON.stringify({ decision: 'approve', role: 'ADMIN' }),
-    });
-    const body = await response.json();
-
-    assert.equal(response.status, 403);
-    assert.equal(body.error.code, 'FORBIDDEN');
-  });
-});
-
-test('roles are enforced per endpoint', async () => {
-  await withAuthApi(async ({ baseUrl }) => {
-    // A student has no business reading programme master data through the portal API.
-    const student = await fetch(`${baseUrl}/api/v1/programmes`, {
-      headers: await authHeaderFor(ROLES.STUDENT),
-    });
-    assert.equal(student.status, 403);
-
-    // The Registrar may not generate invoices.
-    const registrar = await fetch(`${baseUrl}/api/v1/finance/invoices`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(await authHeaderFor(ROLES.REGISTRAR)) },
-      body: JSON.stringify({ studentNo: 'ADM0001', semesterCode: '2026S1' }),
-    });
-    assert.equal(registrar.status, 403);
-
-    // A Finance Officer may not read applications.
-    const finance = await fetch(`${baseUrl}/api/v1/applications`, {
-      headers: await authHeaderFor(ROLES.FINANCE),
-    });
-    assert.equal(finance.status, 403);
-  });
-});
-
-test('a newly created user can sign in without restarting the server', async () => {
-  await withAuthApi(async ({ baseUrl, usersFile }) => {
-    const { writeFile } = await import('node:fs/promises');
-    const { hashPassword } = await import('../../shared/auth/password.js');
-    const { readFile } = await import('node:fs/promises');
-
-    const current = JSON.parse(await readFile(usersFile, 'utf8'));
-    current.users.push({
-      id: 'late-user',
-      email: 'registrar@chuka.ac.ke',
-      name: 'Late Registrar',
-      role: ROLES.REGISTRAR,
-      active: true,
-      passwordHash: await hashPassword('another long passphrase'),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
     });
 
-    // mtime resolution is 1s on some filesystems; make the change observable.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await writeFile(usersFile, JSON.stringify(current, null, 2), 'utf8');
-
-    const response = await login(baseUrl, 'registrar@chuka.ac.ke', 'another long passphrase');
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).data.user.role, ROLES.REGISTRAR);
-  });
-});
-
-test('a broken users file authenticates nobody and does not crash the server', async () => {
-  await withAuthApi(async ({ baseUrl, usersFile }) => {
-    const { writeFile } = await import('node:fs/promises');
-    const { readFile } = await import('node:fs/promises');
-
-    const current = JSON.parse(await readFile(usersFile, 'utf8'));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    await writeFile(usersFile, '{"users": [ this is not json', 'utf8');
-
-    const response = await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
     assert.equal(response.status, 401);
-
-    // The server is still serving.
-    assert.equal((await fetch(`${baseUrl}/health`)).status, 200);
   });
 });

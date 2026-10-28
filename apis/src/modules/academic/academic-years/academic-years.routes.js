@@ -5,7 +5,8 @@ import { STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createAcademicYearsController } from './academic-years.controller.js';
 import { createAcademicYearsService } from './academic-years.service.js';
 import {
-  academicYearCodeParamSchema,
+  academicYearCodeBodySchema,
+  listAcademicYearsBodySchema,
   listAcademicYearsQuerySchema,
 } from './academic-years.validation.js';
 
@@ -18,6 +19,7 @@ export function createAcademicYearsRouter({ academic }) {
     service: createAcademicYearsService({ resource: academic }),
   });
 
+  // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(
     '/',
     authorize(...STAFF_ROLES),
@@ -27,7 +29,20 @@ export function createAcademicYearsRouter({ academic }) {
   router.get(
     '/:code',
     authorize(...STAFF_ROLES),
-    validateRequest({ params: academicYearCodeParamSchema }),
+    validateRequest({ params: academicYearCodeBodySchema }),
+    controller.getByCode,
+  );
+
+  router.post(
+    '/list',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: listAcademicYearsBodySchema }),
+    controller.list,
+  );
+  router.post(
+    '/get',
+    authorize(...STAFF_ROLES),
+    validateRequest({ body: academicYearCodeBodySchema }),
     controller.getByCode,
   );
 

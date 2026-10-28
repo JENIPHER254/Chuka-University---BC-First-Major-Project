@@ -2,17 +2,15 @@ import { Router } from 'express';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { authorize } from '../../middleware/authorize.js';
 import { ROLES } from '../../shared/constants/roles.js';
-import { z } from 'zod';
 import { createRegistrationResource } from '../../integrations/business-central/resources/registration.resource.js';
 import { createRegistrationController } from './registration.controller.js';
 import { createRegistrationService } from './registration.service.js';
 import {
   createRegistrationBodySchema,
   registerUnitBodySchema,
-  registrationNoParamsSchema,
+  registrationNoBodySchema,
+  studentRegistrationsBodySchema,
 } from './registration.validation.js';
-
-const studentNoParamsSchema = z.object({ no: z.string().trim().min(1).max(20) });
 
 /**
  * Registration routes.
@@ -20,6 +18,9 @@ const studentNoParamsSchema = z.object({ no: z.string().trim().min(1).max(20) })
  * Registrar (with Admin) owns registration end to end. Reads are shared with
  * Admissions Officer and Finance because all three need to see a student's
  * academic standing, but only the Registrar may change it.
+ *
+ * Every route is a POST with a JSON body: the registration number is a body
+ * property (`registrationNo`), not a path segment.
  */
 export function createRegistrationRouter({ bc }) {
   const router = Router();
@@ -31,6 +32,7 @@ export function createRegistrationRouter({ bc }) {
   });
 
   const writes = [ROLES.REGISTRAR, ROLES.ADMIN];
+  const readers = [ROLES.REGISTRAR, ROLES.ADMISSIONS_OFFICER, ROLES.FINANCE, ROLES.ADMIN];
 
   router.post(
     '/',
@@ -39,32 +41,47 @@ export function createRegistrationRouter({ bc }) {
     controller.create,
   );
 
+  // GET is the portal's read contract; the POST forms below are kept as aliases.
+  // Both keys are plain text, so the body schema is also the correct query schema.
+  router.get(
+    '/',
+    authorize(...readers),
+    validateRequest({ query: studentRegistrationsBodySchema }),
+    controller.listForStudent,
+  );
+  router.get(
+    '/units',
+    authorize(...readers),
+    validateRequest({ query: registrationNoBodySchema }),
+    controller.listUnits,
+  );
+
   router.post(
-    '/:registrationNo/units',
+    '/list',
+    authorize(...readers),
+    validateRequest({ body: studentRegistrationsBodySchema }),
+    controller.listForStudent,
+  );
+
+  router.post(
+    '/units',
     authorize(...writes),
-    validateRequest({ params: registrationNoParamsSchema, body: registerUnitBodySchema }),
+    validateRequest({ body: registerUnitBodySchema }),
     controller.registerUnit,
   );
 
   router.post(
-    '/:registrationNo/commit',
-    authorize(...writes),
-    validateRequest({ params: registrationNoParamsSchema }),
-    controller.commit,
-  );
-
-  router.get(
-    '/:registrationNo/units',
-    authorize(ROLES.REGISTRAR, ROLES.ADMISSIONS_OFFICER, ROLES.FINANCE, ROLES.ADMIN),
-    validateRequest({ params: registrationNoParamsSchema }),
+    '/units/list',
+    authorize(...readers),
+    validateRequest({ body: registrationNoBodySchema }),
     controller.listUnits,
   );
 
-  router.get(
-    '/student/:no',
-    authorize(ROLES.REGISTRAR, ROLES.ADMISSIONS_OFFICER, ROLES.FINANCE, ROLES.ADMIN),
-    validateRequest({ params: studentNoParamsSchema }),
-    controller.listForStudent,
+  router.post(
+    '/commit',
+    authorize(...writes),
+    validateRequest({ body: registrationNoBodySchema }),
+    controller.commit,
   );
 
   return router;

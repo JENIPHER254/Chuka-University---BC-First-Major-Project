@@ -15,6 +15,14 @@ import {
 
 let apiFetch;
 
+/** Every endpoint takes its input as a JSON body. */
+const postJson = (url, body = {}) =>
+  apiFetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
 /**
  * One boot per test: the real app, the real client, only `fetch` faked. This
  * exercises router → validation → service → mapper → URL building in one pass for
@@ -138,7 +146,7 @@ function handlerFor(url) {
 
 test('academic years: list and get', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const list = await (await apiFetch(`${baseUrl}/api/v1/academic-years`)).json();
+    const list = await (await postJson(`${baseUrl}/api/v1/academic-years/list`)).json();
     assert.equal(list.success, true);
     assert.deepEqual(list.data[0], {
       code: '2026',
@@ -148,7 +156,9 @@ test('academic years: list and get', async () => {
     });
     assert.equal(queryOf(calls[0].url).get('$orderby'), 'code');
 
-    const one = await (await apiFetch(`${baseUrl}/api/v1/academic-years/2026`)).json();
+    const one = await (
+      await postJson(`${baseUrl}/api/v1/academic-years/get`, { code: '2026' })
+    ).json();
     assert.equal(one.data.code, '2026');
     assert.match(calls[1].url, /academicYears\('2026'\)$/);
   });
@@ -156,7 +166,9 @@ test('academic years: list and get', async () => {
 
 test('semesters: filters by academic year', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const body = await (await apiFetch(`${baseUrl}/api/v1/semesters?academicYearCode=2026`)).json();
+    const body = await (
+      await postJson(`${baseUrl}/api/v1/semesters/list`, { academicYearCode: '2026' })
+    ).json();
 
     assert.equal(body.data[0].academicYearCode, '2026');
     assert.equal(queryOf(calls[0].url).get('$filter'), "academicYearCode eq '2026'");
@@ -165,7 +177,9 @@ test('semesters: filters by academic year', async () => {
 
 test('units: filters by blocked and name', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const body = await (await apiFetch(`${baseUrl}/api/v1/units?blocked=false&search=Computing`)).json();
+    const body = await (
+      await postJson(`${baseUrl}/api/v1/units/list`, { blocked: false, search: 'Computing' })
+    ).json();
 
     assert.deepEqual(body.data[0], {
       code: 'COM101',
@@ -182,7 +196,9 @@ test('units: filters by blocked and name', async () => {
 
 test('applications: maps the approval audit trail and filters by status', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const body = await (await apiFetch(`${baseUrl}/api/v1/applications?status=HOD%20Approved`)).json();
+    const body = await (
+      await postJson(`${baseUrl}/api/v1/applications/list`, { status: 'HOD Approved' })
+    ).json();
 
     assert.equal(body.data[0].status, 'HOD Approved');
     assert.equal(body.data[0].hodApprovedBy, 'HOD, Science');
@@ -196,7 +212,7 @@ test('applications: maps the approval audit trail and filters by status', async 
 
 test('applications: rejects a status that is not part of the AL enum', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/applications?status=Pending`);
+    const response = await postJson(`${baseUrl}/api/v1/applications/list`, { status: 'Pending' });
     const body = await response.json();
 
     assert.equal(response.status, 400);
@@ -207,18 +223,20 @@ test('applications: rejects a status that is not part of the AL enum', async () 
 
 test('students: exposes the customer link and blocks unknown filters', async () => {
   await withApi(handlerFor, async ({ baseUrl }) => {
-    const one = await (await apiFetch(`${baseUrl}/api/v1/students/ADM0001`)).json();
+    const one = await (await postJson(`${baseUrl}/api/v1/students/get`, { no: 'ADM0001' })).json();
     assert.equal(one.data.customerNo, 'ADM0001');
     assert.equal(one.data.applicationNo, 'APP-0001');
 
-    const rejected = await apiFetch(`${baseUrl}/api/v1/students?nationalIdNo=32165498`);
+    const rejected = await postJson(`${baseUrl}/api/v1/students/list`, { nationalIdNo: '32165498' });
     assert.equal(rejected.status, 400, 'unplanned filters are rejected, not silently ignored');
   });
 });
 
 test('charges: keeps amounts as numbers and passes stage 0 through', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const body = await (await apiFetch(`${baseUrl}/api/v1/charges?stage=0&mandatory=true`)).json();
+    const body = await (
+      await postJson(`${baseUrl}/api/v1/charges/list`, { stage: 0, mandatory: true })
+    ).json();
 
     assert.equal(typeof body.data[0].amount, 'number');
     assert.equal(body.data[0].amount, 45000);
@@ -229,7 +247,9 @@ test('charges: keeps amounts as numbers and passes stage 0 through', async () =>
 
 test('invoice links: maps and filters semesterCode', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
-    const body = await (await apiFetch(`${baseUrl}/api/v1/invoice-links?semesterCode=2026S1`)).json();
+    const body = await (
+      await postJson(`${baseUrl}/api/v1/invoice-links/list`, { semesterCode: '2026S1' })
+    ).json();
 
     assert.equal(body.data[0].semesterCode, '2026S1');
     assert.equal('semestereCode' in body.data[0], false, 'the old AL typo never reaches clients');
@@ -243,12 +263,18 @@ test('a missing record on any module is a 404, not a 500', async () => {
   await withApi(
     () => bcErrorResponse(404, { code: 'NotFound', message: 'Entity not found' }),
     async ({ baseUrl }) => {
-      for (const path of ['/api/v1/students/NOPE', '/api/v1/units/NOPE', '/api/v1/charges/NOPE']) {
-        const response = await apiFetch(`${baseUrl}${path}`);
-        const body = await response.json();
+      const requests = [
+        ['/api/v1/students/get', { no: 'NOPE' }],
+        ['/api/v1/units/get', { code: 'NOPE' }],
+        ['/api/v1/charges/get', { chargeCode: 'NOPE' }],
+      ];
+
+      for (const [path, body] of requests) {
+        const response = await postJson(`${baseUrl}${path}`, body);
+        const payload = await response.json();
 
         assert.equal(response.status, 404, path);
-        assert.equal(body.error.code, 'NOT_FOUND', path);
+        assert.equal(payload.error.code, 'NOT_FOUND', path);
       }
     },
   );

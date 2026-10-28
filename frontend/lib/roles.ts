@@ -1,7 +1,10 @@
 /**
- * Role definitions for the UI prototype.
- * NOTE: role switching is a frontend preview feature only — it drives which
- * dashboard and navigation are displayed; it performs no real authorization.
+ * Role definitions used to choose which dashboard and navigation to display.
+ *
+ * This is presentation only. Authorization is enforced by the Express API from the
+ * token's role claim on every request, so a role here decides what the user *sees*,
+ * never what they may *do*. The role is derived from the signed-in token (see
+ * `uiRoleForApiRole` in `lib/auth.ts`) and is no longer switchable in the UI.
  */
 
 import { deanFaculty, hodDepartment } from '@/lib/mock-data'
@@ -101,11 +104,16 @@ export const roleNav: Record<Role, readonly string[] | null> = {
   ],
 }
 
-/** Maps any stored role string to a supported preview role. */
+/**
+ * Maps a stored role string to a supported UI role.
+ *
+ * Unrecognised values fall back to the least-privileged role. Defaulting to an
+ * administrator view (as this used to) meant a corrupt or unexpected session
+ * opened the widest navigation in the app.
+ */
 export function toRole(raw: string | null | undefined): Role {
   if (raw && (ROLES as readonly string[]).includes(raw)) return raw as Role
-  // Legacy/demo sessions default to the admin view.
-  return 'System Administrator'
+  return 'Student'
 }
 
 /** Short display name for tight spaces. */

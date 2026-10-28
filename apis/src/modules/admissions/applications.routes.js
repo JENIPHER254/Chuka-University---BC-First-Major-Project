@@ -4,16 +4,19 @@ import { authorize } from '../../middleware/authorize.js';
 import { ROLES } from '../../shared/constants/roles.js';
 import { createApplicationsController } from './applications.controller.js';
 import { createApplicationsService } from './applications.service.js';
-import { applicationNoParamSchema, listApplicationsQuerySchema } from './applications.validation.js';
+import {
+  applicationNoBodySchema,
+  listApplicationsBodySchema,
+  listApplicationsQuerySchema,
+} from './applications.validation.js';
 
 /**
  * Read routes for applications.
  *
- * Write routes (submit, HOD/Dean approve-reject) arrive in Phase 6 as
- * `POST …/actions/*` calling codeunit 50193 — they must never be modelled as
- * PATCHes on this read-only API page. Authorization for both lands in Phase 7;
- * until then this endpoint returns personal data and must not be reachable from
- * outside the development machine.
+ * Write routes live beside these, in application-actions.routes.js: `POST` calls
+ * that delegate to codeunit 50193, never PATCHes on this read-only API page.
+ * Authentication comes from the `/api/v1` router and each route adds its role
+ * gate; this endpoint returns personal data, so keep it on a trusted network.
  */
 export function createApplicationsRouter({ applications }) {
   const router = Router();
@@ -31,6 +34,7 @@ export function createApplicationsRouter({ applications }) {
     ROLES.ADMIN,
   ];
 
+  // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(
     '/',
     authorize(...readers),
@@ -40,7 +44,20 @@ export function createApplicationsRouter({ applications }) {
   router.get(
     '/:applicationNo',
     authorize(...readers),
-    validateRequest({ params: applicationNoParamSchema }),
+    validateRequest({ params: applicationNoBodySchema }),
+    controller.getByApplicationNo,
+  );
+
+  router.post(
+    '/list',
+    authorize(...readers),
+    validateRequest({ body: listApplicationsBodySchema }),
+    controller.list,
+  );
+  router.post(
+    '/get',
+    authorize(...readers),
+    validateRequest({ body: applicationNoBodySchema }),
     controller.getByApplicationNo,
   );
 

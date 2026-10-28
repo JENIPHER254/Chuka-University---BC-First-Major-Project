@@ -60,13 +60,11 @@ const pageMeta = {
 const pagingParams = [
   {
     name: 'top',
-    in: 'query',
     description: 'Maximum records to return (default 50, max 100)',
     schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
   },
   {
     name: 'skip',
-    in: 'query',
     description: 'Records to skip; advance by `meta.page.returned` for the next page',
     schema: { type: 'integer', minimum: 0, default: 0 },
   },
@@ -272,8 +270,9 @@ const schemas = {
 
   DecisionRequest: {
     type: 'object',
-    required: ['decision'],
+    required: ['applicationNo', 'decision'],
     properties: {
+      applicationNo: { type: 'string', example: 'APP-0001' },
       decision: { type: 'string', enum: ['approve', 'reject'] },
       comments: {
         type: 'string',
@@ -294,8 +293,9 @@ const schemas = {
 
   RegisterUnitRequest: {
     type: 'object',
-    required: ['unitCode', 'stage'],
+    required: ['registrationNo', 'unitCode', 'stage'],
     properties: {
+      registrationNo: { type: 'string', example: 'REG0001' },
       unitCode: { type: 'string', example: 'COM101' },
       stage: { type: 'integer', minimum: 1, maximum: 20, example: 1 },
     },
@@ -320,6 +320,18 @@ const schemas = {
     },
   },
 
+  ApplicationKeyRequest: {
+    type: 'object',
+    required: ['applicationNo'],
+    properties: { applicationNo: { type: 'string', example: 'APP-0001' } },
+  },
+
+  RegistrationKeyRequest: {
+    type: 'object',
+    required: ['registrationNo'],
+    properties: { registrationNo: { type: 'string', example: 'REG0001' } },
+  },
+
   PageMeta: pageMeta,
   ErrorResponse: errorEnvelope,
 };
@@ -338,11 +350,15 @@ const errorResponses = {
     content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
   },
   400: {
-    description: 'Invalid or unexpected parameters',
+    description: 'Invalid, missing or unexpected request body fields',
     content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
   },
   404: {
     description: 'No record with that key',
+    content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
+  },
+  429: {
+    description: 'Too many attempts; the caller is rate limited',
     content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } },
   },
   502: {
@@ -359,73 +375,154 @@ const errorResponses = {
   },
 };
 
-/** Build the GET collection operation for one entity. */
-function listOperation({ tag, summary, alSource, params = [], schemaRef, message }) {
+/**
+ * Build the POST body form of a read from the same descriptors that describe its
+ * query parameters: the two spellings carry identical fields, and
+ * `addGetReadAliases` derives the GET entry from what this produces.
+ */
+function bodyRequest(descriptors, { required } = {}) {
+  const properties = {};
+
+  for (const { name, description, schema } of descriptors) {
+    properties[name] = description ? { ...schema, description } : schema;
+  }
+
   return {
-    tags: [tag],
-    summary,
-    description: `${alSource} Results are ordered in Business Central so paging is stable; \`@odata.nextLink\` pages are followed server-side up to a safety cap, and \`meta.page.truncated\` discloses a capped result.`,
-    parameters: [...params, ...pagingParams],
-    responses: {
-      200: {
-        description: 'Records retrieved',
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              properties: {
-                success: { type: 'boolean', enum: [true] },
-                data: { type: 'array', items: { $ref: `#/components/schemas/${schemaRef}` } },
-                message: { type: 'string', example: message },
-                meta: {
-                  type: 'object',
-                  properties: { page: { $ref: '#/components/schemas/PageMeta' } },
-                },
+    required: true,
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties,
+          ...(required ? { required } : {}),
+        },
+      },
+    },
+  };
+}
+
+/** Shared response block for a collection read, used by both verbs. */
+function listResponses(schemaRef, message) {
+  return {
+    200: {
+      description: 'Records retrieved',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean', enum: [true] },
+              data: { type: 'array', items: { $ref: `#/components/schemas/${schemaRef}` } },
+              message: { type: 'string', example: message },
+              meta: {
+                type: 'object',
+                properties: { page: { $ref: '#/components/schemas/PageMeta' } },
               },
             },
           },
         },
       },
-      400: errorResponses[400],
-      502: errorResponses[502],
-      503: errorResponses[503],
-      504: errorResponses[504],
     },
+    400: errorResponses[400],
+    502: errorResponses[502],
+    503: errorResponses[503],
+    504: errorResponses[504],
   };
 }
 
-/** Build the GET single-record operation for one entity. */
+/** Shared response block for a single-record read, used by both verbs. */
+function getResponses(schemaRef, message) {
+  return {
+    200: {
+      description: 'Record retrieved',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              success: { type: 'boolean', enum: [true] },
+              data: { $ref: `#/components/schemas/${schemaRef}` },
+              message: { type: 'string', example: message },
+            },
+          },
+        },
+      },
+    },
+    400: errorResponses[400],
+    404: errorResponses[404],
+    502: errorResponses[502],
+    503: errorResponses[503],
+  };
+}
+
+const LIST_DESCRIPTION_SUFFIX =
+  'Results are ordered in Business Central so paging is stable; `@odata.nextLink` pages are followed server-side up to a safety cap, and `meta.page.truncated` discloses a capped result.';
+
+/** Build the POST collection operation for one entity (alias of the GET read). */
+function listOperation({ tag, summary, alSource, params = [], schemaRef, message }) {
+  return {
+    tags: [tag],
+    summary,
+    description: `${alSource} ${LIST_DESCRIPTION_SUFFIX}`,
+    requestBody: bodyRequest([...params, ...pagingParams]),
+    responses: listResponses(schemaRef, message),
+  };
+}
+
+/**
+ * Build the GET collection operation — the portal's read contract.
+ *
+ * Same filters, bounds and defaults as the POST alias; the only difference is
+ * where the input travels (`in: query`, typed, instead of a JSON body).
+ */
+function getListOperation({ tag, summary, alSource, params = [], schemaRef, message }) {
+  return {
+    tags: [tag],
+    summary,
+    description: `${alSource} Unknown parameters are rejected with 400 rather than ignored, so a typo cannot silently widen the result. ${LIST_DESCRIPTION_SUFFIX}`,
+    parameters: [...params, ...pagingParams].map(queryParameterOf),
+    responses: listResponses(schemaRef, message),
+  };
+}
+
+/** Build the POST single-record operation for one entity. */
+/** Build the POST single-record operation (alias of the GET read). */
 function getOperation({ tag, summary, alSource, param, schemaRef, message }) {
   return {
     tags: [tag],
     summary,
     description: alSource,
-    parameters: [param],
-    responses: {
-      200: {
-        description: 'Record retrieved',
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              properties: {
-                success: { type: 'boolean', enum: [true] },
-                data: { $ref: `#/components/schemas/${schemaRef}` },
-                message: { type: 'string', example: message },
-              },
-            },
-          },
-        },
-      },
-      400: errorResponses[400],
-      404: errorResponses[404],
-      502: errorResponses[502],
-      503: errorResponses[503],
-    },
+    requestBody: bodyRequest([param], { required: [param.name] }),
+    responses: getResponses(schemaRef, message),
   };
 }
 
-const filterParam = (name, description, schema) => ({ name, in: 'query', description, schema });
+/**
+ * Build the GET single-record operation: the key is a path segment
+ * (`GET /programmes/101`), which is what a client can cache and link to.
+ */
+function getOneOperation({ tag, summary, alSource, param, schemaRef, message }) {
+  return {
+    tags: [tag],
+    summary,
+    description: alSource,
+    parameters: [pathParameterOf(param)],
+    responses: getResponses(schemaRef, message),
+  };
+}
+
+const filterParam = (name, description, schema) => ({ name, description, schema });
+
+/** A validation descriptor becomes an OpenAPI query parameter. */
+function queryParameterOf({ name, description, schema }) {
+  return { name, in: 'query', required: false, schema, ...(description ? { description } : {}) };
+}
+
+/** A validation descriptor becomes an OpenAPI path parameter. */
+function pathParameterOf({ name, description, schema }) {
+  return { name, in: 'path', required: true, schema, ...(description ? { description } : {}) };
+}
 
 /**
  * Build a write operation. Every write documents the AL operation it invokes and
@@ -497,12 +594,75 @@ function actionOperation({
   };
 }
 
+/** A body property that identifies the record, replacing the old path parameter. */
 const pathParam = (name, example) => ({
   name,
-  in: 'path',
-  required: true,
+  description: `Key of the record (${name})`,
   schema: { type: 'string', maxLength: 20, example },
 });
+
+/**
+ * Derive the GET read contract from the documented POST aliases.
+ *
+ * Each read is described once — as the POST body form — and its GET twin is
+ * generated from it. Writing the GET entry by hand would mean maintaining two
+ * descriptions of one contract, and a filter added to one of them would silently
+ * disappear from the other.
+ *
+ * The derivation is mechanical (`…/list` → `GET <base>`, `…/get` → `GET <base>/{key}`)
+ * which is safe because `docs.test.js` compares the document against the routers
+ * in both directions: a GET the routers serve but this function fails to predict
+ * fails that test, and so does a GET this function invents.
+ */
+function addGetReadAliases(paths) {
+  for (const [path, pathItem] of Object.entries(paths)) {
+    const post = pathItem.post;
+    if (!post?.requestBody) continue;
+
+    const base = path.replace(/\/(list|get)$/, '');
+    if (base === path) continue;
+
+    const bodySchema = post.requestBody.content['application/json'].schema;
+    const properties = bodySchema.properties ?? {};
+
+    if (path.endsWith('/list')) {
+      // Every body property becomes a query parameter, paging included.
+      paths[base] = {
+        ...(paths[base] ?? {}),
+        get: {
+          tags: post.tags,
+          summary: `${post.summary} (GET)`,
+          description: `${post.description} This GET form carries the same filters and paging as query parameters.`,
+          parameters: Object.keys(properties).map((name) =>
+            queryParameterOf({ name, schema: properties[name] }),
+          ),
+          responses: post.responses,
+        },
+      };
+      continue;
+    }
+
+    // A single-record read: the one required body property is the path key.
+    const key = (bodySchema.required ?? [])[0];
+    if (!key) continue;
+
+    paths[`${base}/{${key}}`] = {
+      get: {
+        tags: post.tags,
+        summary: `${post.summary} (GET)`,
+        description: `${post.description} This GET form carries the key as a path segment.`,
+        parameters: [
+          pathParameterOf({
+            name: key,
+            description: `Key of the record (${key})`,
+            schema: properties[key],
+          }),
+        ],
+        responses: post.responses,
+      },
+    };
+  }
+}
 
 export function buildOpenApiSpec({ config }) {
   const ACADEMIC_TAG = 'Academic — Programmes';
@@ -511,7 +671,7 @@ export function buildOpenApiSpec({ config }) {
   const STUDENTS_TAG = 'Students';
   const FINANCE_TAG = 'Finance';
 
-  return {
+  const spec = {
     openapi: '3.0.3',
     info: {
       title: 'Chuka University Student Admission & Registration API',
@@ -519,19 +679,28 @@ export function buildOpenApiSpec({ config }) {
       description: [
         'Node.js/Express API layer over the ChukaUniversity Business Central 260 AL extension.',
         '',
-        'Read endpoints delegate to the AL API pages (publisher `chukauniversity`, group `admissions`,',
-        'version `v1.0`); write endpoints delegate to the `[ServiceEnabled]` operations in codeunit 50193.',
-        'Business Central remains the system of record and re-enforces every business rule.',
+        'Reads are `GET` with query parameters (`GET /api/v1/programmes?top=2`) or a path key',
+        '(`GET /api/v1/programmes/101`). The `POST …/list` and `POST …/get` forms are kept as',
+        'non-breaking aliases that accept the same fields as a JSON body; writes take a JSON body.',
+        'Unknown query parameters are rejected with 400 rather than silently ignored.',
         '',
-        'Responses always use one of two envelopes:',
-        '`{ "success": true, "data": ..., "message": ... }` or',
-        '`{ "success": false, "error": { "code": ..., "message": ..., "requestId": ... } }`.',
-        '',
-        'Authentication: every /api/v1 endpoint except /auth/login requires a bearer JWT from',
-        'POST /api/v1/auth/login, and each route enforces the roles listed on it. The role claim in the',
-        'token is the only authority for authorization; roles in request bodies are ignored.',
-        'Applications and students carry personal data, so keep the service on a trusted network or',
-        'behind TLS.',
+        // 'Read endpoints delegate to the AL API pages (publisher `chukauniversity`, group `admissions`,',
+        // 'version `v1.0`); write endpoints delegate to the `[ServiceEnabled]` operations in codeunit 50193.',
+        // 'Business Central remains the system of record and re-enforces every business rule.',
+        // '',
+        // 'Every operation takes its input as a JSON request body — there are no path or query parameters,',
+        // 'including for reads (`POST …/list` and `POST …/get`). Unauthenticated operations are /health,',
+        // '/api/v1/auth/login and the documentation itself.',
+        // '',
+        // 'Responses always use one of two envelopes:',
+        // '`{ "success": true, "data": ..., "message": ... }` or',
+        // '`{ "success": false, "error": { "code": ..., "message": ..., "requestId": ... } }`.',
+        // '',
+        // 'Authentication: every /api/v1 endpoint except /auth/login requires a bearer JWT from',
+        // 'POST /api/v1/auth/login, and each route enforces the roles listed on it. The role claim in the',
+        // 'token is the only authority for authorization; roles in request bodies are ignored.',
+        // 'Applications and students carry personal data, so keep the service on a trusted network or',
+        // 'behind TLS.',
       ].join('\n'),
     },
     servers: [{ url: `http://localhost:${config.port}`, description: 'Local development' }],
@@ -586,9 +755,8 @@ export function buildOpenApiSpec({ config }) {
         post: {
           tags: ['System'],
           security: [],
-          summary: 'Sign in',
-          description:
-            'Exchanges staff credentials for a short-lived bearer token. Every failure returns the same 401 message, so account existence is not disclosed.',
+          summary: 'Sign in',          description:
+            'Exchanges portal credentials for a short-lived bearer token. The account is read from Business Central (`CHU Portal User`, table 50176) and the scrypt password verification happens in this API; if Business Central is unconfigured or unreachable the answer is 503, never a fallback success. Every credential failure returns the same 401 message, so account existence is not disclosed. The token carries a revocation counter (`ver`): logging out, changing the role, disabling the account or changing the password invalidates every token already issued for it.', 
           requestBody: {
             required: true,
             content: {
@@ -654,6 +822,36 @@ export function buildOpenApiSpec({ config }) {
         },
       },
 
+      '/api/v1/auth/logout': {
+        post: {
+          tags: ['System'],
+          summary: 'Sign out',
+          description:
+            'Invalidates every token already issued to the calling account, not just the one presented — signing out on one browser also ends that account\'s other sessions. The token to present is the one being revoked. Tokens issued before this endpoint existed (no `ver` claim) have a 60-minute lifetime and are not tracked.',
+          responses: {
+            200: {
+              description: 'Signed out; the presented token and every other token for the account are invalid',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      success: { type: 'boolean', enum: [true] },
+                      data: {
+                        type: 'object',
+                        properties: { signedOut: { type: 'boolean', enum: [true] } },
+                      },
+                      message: { type: 'string' },
+                    },
+                  },
+                },
+              },
+            },
+            401: errorResponses[401],
+          },
+        },
+      },
+
       '/api/v1/registrations': {
         post: actionOperation({
           tag: 'Registration',
@@ -674,7 +872,7 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/registrations/{registrationNo}/units': {
+      '/api/v1/registrations/units': {
         post: actionOperation({
           tag: 'Registration',
           summary: 'Register one unit on a registration',
@@ -688,11 +886,16 @@ export function buildOpenApiSpec({ config }) {
           },
           message: 'Unit registered',
         }),
-        get: {
+      },
+
+      '/api/v1/registrations/units/list': {
+        post: {
           tags: ['Registration'],
           summary: 'List the units on a registration',
           description: 'Delegates to AL API page 50190 (`unitRegistrations`), read-only.',
-          parameters: [pathParam('registrationNo', 'REG0001')],
+          requestBody: bodyRequest([pathParam('registrationNo', 'REG0001')], {
+            required: ['registrationNo'],
+          }),
           responses: {
             200: { description: 'Registered units retrieved' },
             401: errorResponses[401],
@@ -702,13 +905,14 @@ export function buildOpenApiSpec({ config }) {
         },
       },
 
-      '/api/v1/registrations/{registrationNo}/commit': {
+      '/api/v1/registrations/commit': {
         post: actionOperation({
           tag: 'Registration',
           summary: 'Commit a registration',
           alSource:
             'Delegates to AL `CommitRegistration`, which re-checks the payment threshold at commit time and moves the header to Registered.',
           roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'RegistrationKeyRequest',
           dataSchema: {
             type: 'object',
             properties: { registrationNo: { type: 'string' }, registration: { type: 'object' } },
@@ -717,12 +921,14 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/registrations/student/{no}': {
-        get: {
+      '/api/v1/registrations/list': {
+        post: {
           tags: ['Registration'],
           summary: 'List a student\'s registrations',
           description: 'Delegates to AL API page 50189 (`semesterRegistrations`), read-only.',
-          parameters: [pathParam('no', 'ADM0001')],
+          requestBody: bodyRequest([pathParam('studentNo', 'ADM0001')], {
+            required: ['studentNo'],
+          }),
           responses: { 200: { description: 'Registrations retrieved' }, 401: errorResponses[401], 403: errorResponses[403] },
         },
       },
@@ -758,8 +964,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/programmes': {
-        get: listOperation({
+      '/api/v1/programmes/list': {
+        post: listOperation({
           tag: ACADEMIC_TAG,
           summary: 'List programmes',
           alSource: 'Delegates to AL API page 50183 (`programmes`, key `Code`).',
@@ -775,8 +981,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Programmes retrieved successfully',
         }),
       },
-      '/api/v1/programmes/{code}': {
-        get: getOperation({
+      '/api/v1/programmes/get': {
+        post: getOperation({
           tag: ACADEMIC_TAG,
           summary: 'Get one programme',
           alSource: 'Delegates to AL API page 50183, key `Code`.',
@@ -786,8 +992,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/academic-years': {
-        get: listOperation({
+      '/api/v1/academic-years/list': {
+        post: listOperation({
           tag: YEARS_TAG,
           summary: 'List academic years',
           alSource: 'Delegates to AL API page 50184 (`academicYears`, key `Code`).',
@@ -795,8 +1001,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Academic years retrieved successfully',
         }),
       },
-      '/api/v1/academic-years/{code}': {
-        get: getOperation({
+      '/api/v1/academic-years/get': {
+        post: getOperation({
           tag: YEARS_TAG,
           summary: 'Get one academic year',
           alSource: 'Delegates to AL API page 50184, key `Code`.',
@@ -806,8 +1012,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/semesters': {
-        get: listOperation({
+      '/api/v1/semesters/list': {
+        post: listOperation({
           tag: YEARS_TAG,
           summary: 'List semesters',
           alSource: 'Delegates to AL API page 50185 (`semesters`, key `Code`).',
@@ -821,8 +1027,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Semesters retrieved successfully',
         }),
       },
-      '/api/v1/semesters/{code}': {
-        get: getOperation({
+      '/api/v1/semesters/get': {
+        post: getOperation({
           tag: YEARS_TAG,
           summary: 'Get one semester',
           alSource: 'Delegates to AL API page 50185, key `Code`.',
@@ -832,8 +1038,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/units': {
-        get: listOperation({
+      '/api/v1/units/list': {
+        post: listOperation({
           tag: YEARS_TAG,
           summary: 'List units',
           alSource:
@@ -846,8 +1052,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Units retrieved successfully',
         }),
       },
-      '/api/v1/units/{code}': {
-        get: getOperation({
+      '/api/v1/units/get': {
+        post: getOperation({
           tag: YEARS_TAG,
           summary: 'Get one unit',
           alSource: 'Delegates to AL API page 50186, key `Code`.',
@@ -857,8 +1063,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/applications': {
-        get: listOperation({
+      '/api/v1/applications/list': {
+        post: listOperation({
           tag: ADMISSIONS_TAG,
           summary: 'List student applications',
           alSource:
@@ -875,6 +1081,9 @@ export function buildOpenApiSpec({ config }) {
           schemaRef: 'Application',
           message: 'Applications retrieved successfully',
         }),
+      },
+
+      '/api/v1/applications': {
         post: actionOperation({
           tag: ADMISSIONS_TAG,
           summary: 'Create an application (Draft)',
@@ -893,25 +1102,27 @@ export function buildOpenApiSpec({ config }) {
           status: 201,
         }),
       },
-      '/api/v1/applications/{applicationNo}': {
-        get: getOperation({
+
+      '/api/v1/applications/get': {
+        post: getOperation({
           tag: ADMISSIONS_TAG,
           summary: 'Get one application',
           alSource:
-            'Delegates to AL API page 50187, key `Application No.`. Approval comments are not exposed by the AL page.',
+            'Delegates to AL API page 50187, key `Application No.`. The page exposes the approval audit trail including `hodComments` and `deanComments`.',
           param: pathParam('applicationNo', 'APP-0001'),
           schemaRef: 'Application',
           message: 'Application retrieved successfully',
         }),
       },
 
-      '/api/v1/applications/{applicationNo}/submit': {
+      '/api/v1/applications/submit': {
         post: actionOperation({
           tag: ADMISSIONS_TAG,
           summary: 'Submit an application',
           alSource:
             'Delegates to AL `SubmitApplication`, which requires Draft status, a paid or waived fee, a government identifier and no duplicate for the year.',
           roles: ['ADMISSIONS_OFFICER', 'ADMIN'],
+          requestSchemaRef: 'ApplicationKeyRequest',
           dataSchema: {
             type: 'object',
             properties: { applicationNo: { type: 'string' }, application: { type: 'object' } },
@@ -920,7 +1131,7 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/applications/{applicationNo}/hod-decision': {
+      '/api/v1/applications/hod-decision': {
         post: actionOperation({
           tag: ADMISSIONS_TAG,
           summary: 'Record the HOD decision',
@@ -936,7 +1147,7 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/applications/{applicationNo}/dean-decision': {
+      '/api/v1/applications/dean-decision': {
         post: actionOperation({
           tag: ADMISSIONS_TAG,
           summary: 'Record the Dean decision',
@@ -956,13 +1167,15 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/applications/{applicationNo}/student': {
-        get: {
+      '/api/v1/applications/student': {
+        post: {
           tags: [ADMISSIONS_TAG],
           summary: 'Admission number for an application',
           description:
-            'Delegates to AL `StudentNoForApplication`. A GET for the caller, but the AL operation is an action, so 404 means no student has been admitted yet.',
-          parameters: [pathParam('applicationNo', 'APP-0001')],
+            'Delegates to AL `StudentNoForApplication`, so 404 means no student has been admitted yet.',
+          requestBody: bodyRequest([pathParam('applicationNo', 'APP-0001')], {
+            required: ['applicationNo'],
+          }),
           responses: {
             200: {
               description: 'Admission number retrieved',
@@ -988,8 +1201,8 @@ export function buildOpenApiSpec({ config }) {
         },
       },
 
-      '/api/v1/students': {
-        get: listOperation({
+      '/api/v1/students/list': {
+        post: listOperation({
           tag: STUDENTS_TAG,
           summary: 'List admitted students',
           alSource:
@@ -1004,8 +1217,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Students retrieved successfully',
         }),
       },
-      '/api/v1/students/{no}': {
-        get: getOperation({
+      '/api/v1/students/get': {
+        post: getOperation({
           tag: STUDENTS_TAG,
           summary: 'Get one student',
           alSource:
@@ -1016,8 +1229,79 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/charges': {
-        get: listOperation({
+      '/api/v1/dashboard/summary': {
+        get: {
+          tags: [ADMISSIONS_TAG],
+          summary: 'Dashboard counts',
+          description:
+            'Counts derived from AL API pages 50187 (`studentApplications`) and 50188 (`students`). Nothing is estimated: every number is the length of records Business Central returned. `truncated` means the `@odata.nextLink` safety cap was reached and the number is a LOWER BOUND. There is no "below fee threshold" figure because `CalcQualifyingPaymentPercent` is not exposed by codeunit 50193.',
+          parameters: [
+            queryParameterOf({
+              name: 'academicYearCode',
+              schema: { type: 'string', maxLength: 20, example: '2026' },
+              description: 'Restrict the counts to one academic year',
+            }),
+          ],
+          responses: {
+            200: {
+              description: 'Counts retrieved',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      success: { type: 'boolean', enum: [true] },
+                      data: {
+                        type: 'object',
+                        properties: {
+                          academicYearCode: { type: 'string', nullable: true, example: '2026' },
+                          applications: {
+                            type: 'object',
+                            properties: {
+                              total: { type: 'integer', example: 128 },
+                              truncated: { type: 'boolean', example: false },
+                              byStatus: {
+                                type: 'object',
+                                properties: {
+                                  draft: { type: 'integer' },
+                                  submitted: { type: 'integer' },
+                                  hodApproved: { type: 'integer' },
+                                  approved: { type: 'integer' },
+                                  rejected: { type: 'integer' },
+                                },
+                              },
+                              unclassified: {
+                                type: 'integer',
+                                description: 'Non-zero means BC holds a status this contract does not know',
+                              },
+                              awaitingReview: { type: 'integer' },
+                            },
+                          },
+                          students: {
+                            type: 'object',
+                            properties: {
+                              total: { type: 'integer', example: 96 },
+                              truncated: { type: 'boolean', example: false },
+                            },
+                          },
+                        },
+                      },
+                      message: { type: 'string', example: 'Dashboard summary retrieved successfully' },
+                    },
+                  },
+                },
+              },
+            },
+            400: errorResponses[400],
+            502: errorResponses[502],
+            503: errorResponses[503],
+            504: errorResponses[504],
+          },
+        },
+      },
+
+      '/api/v1/charges/list': {
+        post: listOperation({
           tag: FINANCE_TAG,
           summary: 'List student charges',
           alSource: 'Delegates to AL API page 50191 (`studentCharges`, key `Charge Code`).',
@@ -1031,8 +1315,8 @@ export function buildOpenApiSpec({ config }) {
           message: 'Charges retrieved successfully',
         }),
       },
-      '/api/v1/charges/{chargeCode}': {
-        get: getOperation({
+      '/api/v1/charges/get': {
+        post: getOperation({
           tag: FINANCE_TAG,
           summary: 'Get one charge',
           alSource: 'Delegates to AL API page 50191, key `Charge Code`.',
@@ -1042,8 +1326,8 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
-      '/api/v1/invoice-links': {
-        get: listOperation({
+      '/api/v1/invoice-links/list': {
+        post: listOperation({
           tag: FINANCE_TAG,
           summary: 'List invoice links',
           alSource:
@@ -1073,6 +1357,345 @@ export function buildOpenApiSpec({ config }) {
       schemas,
     },
   };
+
+  // --- Portal accounts, password management and student self-service ---------
+  //
+  // Written here, in one block, because these are the only operations whose data
+  // lives in Business Central's custom `CHU Portal User` table (50176) rather than
+  // in an AL API page of admission/academic data. The docs test still checks each
+  // path against the routers, so none of this can drift into fiction.
+  spec.tags.push({
+    name: 'Users',
+    description:
+      'Portal accounts stored in Business Central (AL table 50176 `CHU Portal User`, API page 50179). Administrator-only. Password hashes are never part of this contract.',
+  });
+
+  Object.assign(spec.components.schemas, {
+    PortalUser: {
+      type: 'object',
+      required: ['id', 'email', 'name', 'role', 'active'],
+      properties: {
+        id: { type: 'string', description: 'Portal account GUID (stable across an email change)' },
+        email: { type: 'string', format: 'email', description: 'Login identifier; unique' },
+        name: { type: 'string' },
+        role: {
+          type: 'string',
+          enum: ['ADMIN', 'ADMISSIONS_OFFICER', 'HOD', 'DEAN', 'REGISTRAR', 'FINANCE', 'STUDENT', 'LECTURER', 'VICE_CHANCELLOR'],
+          description: 'Mirrors AL enum 50113. LECTURER and VICE_CHANCELLOR have no data surface yet.',
+        },
+        department: { type: 'string' },
+        faculty: { type: 'string' },
+        phoneNo: { type: 'string' },
+        active: { type: 'boolean', description: 'A disabled account cannot sign in and its tokens stop working' },
+        customerNo: {
+          type: 'string',
+          nullable: true,
+          description:
+            'The standard Business Central Customer behind a student account. Creating an account never creates a customer.',
+        },
+        lastLoginAt: { type: 'string', nullable: true },
+        passwordChangedAt: { type: 'string', nullable: true },
+      },
+    },
+    PortalUserCreate: {
+      type: 'object',
+      required: ['email', 'name', 'role'],
+      properties: {
+        email: { type: 'string', format: 'email', maxLength: 80 },
+        name: { type: 'string', minLength: 2, maxLength: 100 },
+        role: { type: 'string', enum: ['ADMIN', 'ADMISSIONS_OFFICER', 'HOD', 'DEAN', 'REGISTRAR', 'FINANCE', 'STUDENT', 'LECTURER', 'VICE_CHANCELLOR'] },
+        department: { type: 'string', maxLength: 100, description: 'Required for HOD' },
+        faculty: { type: 'string', maxLength: 100, description: 'Required for DEAN' },
+        phoneNo: { type: 'string', maxLength: 30 },
+        customerNo: { type: 'string', maxLength: 20, description: 'Existing Customer No.; never created here' },
+        active: { type: 'boolean', default: true },
+      },
+    },
+    PortalUserUpdate: { type: 'object', description: 'Any subset of PortalUserCreate' },
+  });
+
+  const queryParam = (name, schema, description) => ({ name, in: 'query', required: false, schema, description });
+  const emailPath = {
+    name: 'email',
+    in: 'path',
+    required: true,
+    schema: { type: 'string', format: 'email' },
+    description: 'URL-encoded portal account email',
+  };
+
+  Object.assign(spec.paths, {
+    '/api/v1/users': {
+      get: {
+        tags: ['Users'],
+        summary: 'List portal accounts',
+        description:
+          'Reads AL API page 50179 (`portalUsers`, key `Email`). Administrator only. Returns no credential material — the stored scrypt hash is not on that page.',
+        parameters: [
+          queryParam('role', { type: 'string' }, 'Filter by portal role'),
+          queryParam('active', { type: 'boolean' }, 'Filter by account status'),
+          queryParam('search', { type: 'string', maxLength: 100 }, 'Substring match on name or email'),
+          queryParam('top', { type: 'integer', minimum: 1, maximum: 100, default: 50 }, 'Page size'),
+          queryParam('skip', { type: 'integer', minimum: 0, default: 0 }, 'Records to skip'),
+        ],
+        responses: {
+          200: {
+            description: 'Portal accounts, with paging metadata',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { type: 'array', items: { $ref: '#/components/schemas/PortalUser' } },
+                    meta: { type: 'object', properties: { page: pageMeta } },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          401: errorResponses[401],
+          403: errorResponses[403],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+      post: {
+        tags: ['Users'],
+        summary: 'Create a portal account',
+        description:
+          'Creates the account in Business Central through AL codeunit 50161 (`CreatePortalUser`). The account has no password until one is set by the bootstrap script, a password change or a reset — this endpoint cannot set one, so an account is never born with a known default password. A duplicate email or unknown role is refused by AL.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/PortalUserCreate' } } },
+        },
+        responses: {
+          201: {
+            description: 'Created in Business Central',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { $ref: '#/components/schemas/PortalUser' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          401: errorResponses[401],
+          403: errorResponses[403],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/users/{email}': {
+      get: {
+        tags: ['Users'],
+        summary: 'Get one portal account',
+        description: 'Reads one account from AL API page 50179 by its email key.',
+        parameters: [emailPath],
+        responses: {
+          200: {
+            description: 'The account',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { $ref: '#/components/schemas/PortalUser' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          401: errorResponses[401],
+          403: errorResponses[403],
+          404: errorResponses[404],
+          503: errorResponses[503],
+        },
+      },
+      post: {
+        tags: ['Users'],
+        summary: 'Update a portal account',
+        description:
+          'Applies a partial update through AL codeunit 50161 (`UpdatePortalUser`). A role or status change raises the account token version, so existing sessions end immediately. Sending `email` changes the login identifier and also ends existing sessions.',
+        parameters: [emailPath],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/PortalUserUpdate' } } },
+        },
+        responses: {
+          200: {
+            description: 'Updated in Business Central',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { $ref: '#/components/schemas/PortalUser' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          401: errorResponses[401],
+          403: errorResponses[403],
+          404: errorResponses[404],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/students/me': {
+      get: {
+        tags: [STUDENTS_TAG],
+        summary: "Get the signed-in student's own record",
+        description:
+          'Student accounts only (an administrator may also call it). Resolves the account `customerNo` link and returns that one student: the standard Business Central Customer plus the academic admission record. An account with no customer link is a 404, never a guess.',
+        responses: {
+          200: {
+            description: 'The caller\'s student record',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { $ref: '#/components/schemas/Student' },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          401: errorResponses[401],
+          403: errorResponses[403],
+          404: errorResponses[404],
+          503: errorResponses[503],
+        },
+      },
+    },
+
+    '/api/v1/auth/password/reset': {
+      post: {
+        tags: ['System'],
+        security: [],
+        summary: 'Reset a password (development flow: no OTP, no sign-in)',
+        description:
+          'TEMPORARY DEVELOPMENT BEHAVIOUR. Resets the password of an existing portal account without OTP verification or prior authentication. It cannot create an account. The response is identical whether or not the account exists, attempts are rate limited, the new password is stored only as a scrypt hash in Business Central, and every existing session for the account ends. Unauthenticated reset is an account-takeover risk and must be replaced with an emailed token/OTP before production.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['email', 'newPassword'],
+                properties: {
+                  email: { type: 'string', format: 'email' },
+                  newPassword: { type: 'string', format: 'password', minLength: 12, maxLength: 200 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Reset request accepted (same answer for an unknown account)',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: { type: 'object', properties: { reset: { type: 'boolean', enum: [true] } } },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          429: errorResponses[429],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/auth/password/change': {
+      post: {
+        tags: ['System'],
+        summary: 'Change the signed-in password',
+        description:
+          'Requires the current password. Stores the new scrypt hash in Business Central, raises the account token version (ending every other session) and returns a freshly issued token so the caller is not signed out by their own change.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['currentPassword', 'newPassword'],
+                properties: {
+                  currentPassword: { type: 'string', format: 'password' },
+                  newPassword: { type: 'string', format: 'password', minLength: 12, maxLength: 200 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: 'Password changed; a new token is returned',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        accessToken: { type: 'string' },
+                        tokenType: { type: 'string', example: 'Bearer' },
+                        expiresIn: { type: 'integer', example: 3600 },
+                      },
+                    },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          401: errorResponses[401],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+  });
+
+  addGetReadAliases(spec.paths);
+
+  return spec;
 }
 
 /** Serves the UI at /docs and the raw document at /docs/openapi.json. */

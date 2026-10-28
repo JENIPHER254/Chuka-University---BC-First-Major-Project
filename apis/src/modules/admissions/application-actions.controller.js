@@ -26,30 +26,24 @@ export function createApplicationActionsController({ service }) {
     },
 
     async submit(req, res) {
-      const result = await service.submit(req.validated.params.applicationNo);
+      const result = await service.submit(req.validated.body.applicationNo);
       return respond(res, result, 'Application submitted successfully');
     },
 
     async hodDecision(req, res) {
-      const result = await service.decide({
-        applicationNo: req.validated.params.applicationNo,
-        stage: 'hod',
-        ...req.validated.body,
-      });
+      // The body carries applicationNo, decision and comments; the stage is fixed
+      // by the route so a caller cannot record another approver's decision.
+      const result = await service.decide({ stage: 'hod', ...req.validated.body });
       return respond(res, result, `HOD decision recorded successfully`);
     },
 
     async deanDecision(req, res) {
-      const result = await service.decide({
-        applicationNo: req.validated.params.applicationNo,
-        stage: 'dean',
-        ...req.validated.body,
-      });
+      const result = await service.decide({ stage: 'dean', ...req.validated.body });
       return respond(res, result, 'Dean decision recorded successfully');
     },
 
     async studentNo(req, res) {
-      const result = await service.studentNoForApplication(req.validated.params.applicationNo);
+      const result = await service.studentNoForApplication(req.validated.body.applicationNo);
       return respond(res, result, 'Admission number retrieved successfully');
     },
   };

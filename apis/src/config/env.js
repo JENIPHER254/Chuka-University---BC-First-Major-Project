@@ -52,10 +52,10 @@ const withDefault = (schema, fallback) => z.preprocess(emptyToUndefined, schema.
 const envSchema = z.object({
   NODE_ENV: withDefault(z.enum(['development', 'test', 'production']), 'development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  // Loopback by default: the API currently returns applicant and student personal
-  // data and has no authentication yet. Binding to 127.0.0.1 means a missing
-  // firewall rule cannot expose it to the campus network by accident. Set
-  // HOST=0.0.0.0 only behind authentication (Phase 7).
+  // Loopback by default: the API returns applicant and student personal data.
+  // The bearer-token requirement is not a substitute for a network boundary, so
+  // binding to 127.0.0.1 means a missing firewall rule cannot expose it to the
+  // campus network by accident. Set HOST=0.0.0.0 deliberately, behind TLS.
   HOST: withDefault(z.string(), '127.0.0.1'),
   CORS_ORIGIN: withDefault(z.string(), 'http://localhost:3000'),
   LOG_LEVEL: withDefault(z.enum(LOG_LEVELS), 'info'),
@@ -74,6 +74,9 @@ const envSchema = z.object({
   BC_API_GROUP: withDefault(z.string(), 'admissions'),
   BC_API_VERSION: withDefault(z.string(), 'v1.0'),
   BC_ACTION_SERVICE: withDefault(z.string(), 'admissionActions'),
+  // Portal accounts are a separate codeunit (50161), so they get their own
+  // published web service rather than being mixed into the business operations.
+  BC_PORTAL_SERVICE: withDefault(z.string(), 'portalUsers'),
   BC_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
   BC_MAX_PAGES: z.coerce.number().int().min(1).max(200).default(20),
 
@@ -84,7 +87,9 @@ const envSchema = z.object({
   AUTH_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
   AUTH_ISSUER: withDefault(z.string(), 'chuka-university-api'),
   AUTH_AUDIENCE: withDefault(z.string(), 'chuka-university-portal'),
-  AUTH_USERS_FILE: optionalString,
+  // Temporary development behaviour: an unauthenticated password reset is allowed
+  // for an existing account, so it is rate limited per caller and per account.
+  AUTH_RESET_MAX_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(5),
 });
 
 function deepFreeze(value) {
@@ -137,6 +142,7 @@ export function parseEnv(source = process.env) {
       version: env.BC_API_VERSION,
     },
     actionService: env.BC_ACTION_SERVICE,
+    portalService: env.BC_PORTAL_SERVICE,
     timeoutMs: env.BC_TIMEOUT_MS,
     maxPages: env.BC_MAX_PAGES,
   };
@@ -174,7 +180,10 @@ export function parseEnv(source = process.env) {
     tokenTtlMinutes: env.AUTH_TOKEN_TTL_MINUTES,
     issuer: env.AUTH_ISSUER,
     audience: env.AUTH_AUDIENCE,
-    usersFile: env.AUTH_USERS_FILE ?? fileURLToPath(new URL('../../.auth/users.json', import.meta.url)),
+    // Portal accounts live in Business Central (table 50176), not on disk. There is
+    // deliberately no file or in-memory fallback: if BC is unreachable, sign-in
+    // fails loudly instead of authenticating against a stale local copy.
+    resetMaxPerHour: env.AUTH_RESET_MAX_PER_HOUR,
   };
 
   return deepFreeze({

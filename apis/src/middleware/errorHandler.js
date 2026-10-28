@@ -21,10 +21,17 @@ export function createErrorHandler({ logger }) {
     if (error?.name === 'ZodError' && Array.isArray(error.issues)) {
       error = new ValidationError(
         'The request contains invalid fields',
-        error.issues.map((issue) => ({
-          field: issue.path.join('.'),
-          message: issue.message,
-        })),
+        // Zod reports unknown keys once, as a list, with an empty path. Naming the
+        // field is the whole point of a field-level detail, so each key becomes its
+        // own entry instead of collapsing into one nameless error.
+        error.issues.flatMap((issue) =>
+          issue.code === 'unrecognized_keys'
+            ? (issue.keys ?? []).map((key) => ({
+                field: key,
+                message: `Unknown field is not accepted: ${key}`,
+              }))
+            : [{ field: issue.path.join('.'), message: issue.message }],
+        ),
       );
     } else if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
       error = new ValidationError('The request body is not valid JSON');

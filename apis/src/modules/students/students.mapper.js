@@ -9,19 +9,37 @@ import {
 } from '../../shared/utils/mapping.js';
 
 /**
- * AL API page 50188 (`students`, key `No.`).
+ * AL API page 50188 (`students`, key `No.`) — the academic admission record — plus
+ * the standard Business Central Customer behind it.
  *
- * `no` is the admission number AND the standard Customer No. — AL creates the
- * Customer at admission with the same identifier. That is why `customerNo` is
- * exposed: it is the key for reading standard BC customer data, not a separate
- * student record.
+ * `no` is the admission number AND the standard Customer No.: AL sets the Customer
+ * No. to the admission number when the Dean approves an application. Students are
+ * therefore customers, and the standard Customer remains the source for identity
+ * and contact data; `CHU Student` adds the programme, year, application and blocked
+ * state that a Customer has no field for.
  *
- * Students are people: this response contains names, dates of birth and ID
- * numbers. It must not be exposed without authentication (Phase 7).
+ * `customer` is null when the Customer could not be read (or does not exist). That
+ * is reported as null rather than assuming the customer record matches — a second
+ * copy of a person's name is exactly what "no duplicated student master" forbids.
  */
 const LABEL = 'student';
 
-export function toStudent(record) {
+export function toCustomer(record) {
+  if (!record || typeof record !== 'object') return null;
+
+  const no = typeof record.no === 'string' ? record.no : '';
+  if (!no) return null;
+
+  return {
+    no,
+    name: typeof record.displayName === 'string' ? record.displayName : '',
+    email: typeof record.email === 'string' ? record.email : '',
+    phoneNo: typeof record.phoneNo === 'string' ? record.phoneNo : '',
+    blocked: record.blocked === true,
+  };
+}
+
+export function toStudent(record, customer) {
   if (!record || typeof record !== 'object') {
     throw invalidRecord(LABEL, 'record is not an object', record);
   }
@@ -43,9 +61,14 @@ export function toStudent(record) {
     applicationNo: optionalText(record, 'applicationNo'),
     admissionDate: optionalDate(record, 'admissionDate', LABEL),
     blocked: requireBoolean(record, 'blocked', LABEL),
+    customer: toCustomer(customer),
   };
 }
 
-export function toStudentList(records) {
-  return mapList(records, toStudent, 'students');
+export function toStudentList(records, customerByNo = new Map()) {
+  return mapList(
+    records,
+    (record) => toStudent(record, customerByNo.get(record?.customerNo ?? '')),
+    'students',
+  );
 }

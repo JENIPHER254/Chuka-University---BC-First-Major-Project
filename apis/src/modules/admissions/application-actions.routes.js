@@ -6,7 +6,7 @@ import { createApplicationsResource } from '../../integrations/business-central/
 import { createApplicationActionsController } from './application-actions.controller.js';
 import { createApplicationActionsService } from './application-actions.service.js';
 import {
-  applicationNoParamsSchema,
+  applicationNoBodySchema,
   createApplicationBodySchema,
   decisionBodySchema,
 } from './application-actions.validation.js';
@@ -20,6 +20,7 @@ import {
  * admits the student). The stage is fixed by the route, so a caller cannot choose
  * to act as a different approver.
  *
+ * The application number travels in the body (`applicationNo`), not in the path.
  * Each of these is non-idempotent by nature; AL's status checks make a duplicate
  * call fail rather than double-apply, which is the intended protection.
  */
@@ -42,31 +43,30 @@ export function createApplicationActionsRouter({ bc }) {
   );
 
   router.post(
-    '/:applicationNo/submit',
+    '/submit',
     authorize(...staff),
-    validateRequest({ params: applicationNoParamsSchema }),
+    validateRequest({ body: applicationNoBodySchema }),
     controller.submit,
   );
 
   router.post(
-    '/:applicationNo/hod-decision',
+    '/hod-decision',
     authorize(ROLES.HOD, ROLES.ADMIN),
-    validateRequest({ params: applicationNoParamsSchema, body: decisionBodySchema }),
+    validateRequest({ body: decisionBodySchema }),
     controller.hodDecision,
   );
 
   router.post(
-    '/:applicationNo/dean-decision',
+    '/dean-decision',
     authorize(ROLES.DEAN, ROLES.ADMIN),
-    validateRequest({ params: applicationNoParamsSchema, body: decisionBodySchema }),
+    validateRequest({ body: decisionBodySchema }),
     controller.deanDecision,
   );
 
-  // Semantically a read, so it is a GET; the AL operation behind it is an action.
-  router.get(
-    '/:applicationNo/student',
+  router.post(
+    '/student',
     authorize(ROLES.ADMISSIONS_OFFICER, ROLES.REGISTRAR, ROLES.ADMIN),
-    validateRequest({ params: applicationNoParamsSchema }),
+    validateRequest({ body: applicationNoBodySchema }),
     controller.studentNo,
   );
 

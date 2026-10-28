@@ -7,8 +7,13 @@ import { createProgrammesResource } from './integrations/business-central/resour
 import { createApplicationsResource } from './integrations/business-central/resources/applications.resource.js';
 import { createStudentsResource } from './integrations/business-central/resources/students.resource.js';
 import { createFinanceResource } from './integrations/business-central/resources/finance.resource.js';
-import { createUserStore } from './integrations/auth/users.store.js';
+import { createPortalUsersResource } from './integrations/business-central/resources/portal-users.resource.js';
+import { createCustomersResource } from './integrations/business-central/resources/customers.resource.js';
+import { createPortalUserRepository } from './integrations/auth/portal-users.repository.js';
 import { createAuthService } from './modules/auth/auth.service.js';
+import { createPasswordService } from './modules/auth/password.service.js';
+import { createRateLimiter } from './shared/utils/rate-limiter.js';
+import { createUsersRouter } from './modules/users/users.routes.js';
 import { requestId } from './middleware/requestId.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createAuthenticate } from './middleware/authenticate.js';
@@ -27,6 +32,7 @@ import { createChargesRouter } from './modules/charges/charges.routes.js';
 import { createRegistrationRouter } from './modules/registration/registration.routes.js';
 import { createBillingRouter } from './modules/finance/billing.routes.js';
 import { createInvoiceLinksRouter } from './modules/finance/invoice-links/invoice-links.routes.js';
+import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createDocsRouter } from './docs/openapi.js';
 
 /** All business endpoints live under this prefix; /health and /docs sit outside it. */
@@ -42,11 +48,19 @@ export const API_PREFIX = '/api/v1';
  * @param {object} options.config Frozen config from config/env.js
  * @param {object} options.logger Logger from shared/utils/logger.js
  * @param {object} [options.bcClient] Pre-built BC client (tests inject one with a fake fetch)
- * @param {object} [options.userStore] Pre-built identity store (tests)
+ * @param {object} [options.userRepository] Pre-built portal-account repository (tests)
  * @param {object} [options.authService] Pre-built auth service (tests that target
  *   business behaviour rather than authentication)
+ * @param {object} [options.passwordService] Pre-built password service (tests)
  */
-export function createApp({ config, logger, bcClient, userStore, authService: injectedAuthService }) {
+export function createApp({
+  config,
+  logger,
+  bcClient,
+  userRepository: injectedUserRepository,
+  authService: injectedAuthService,
+  passwordService: injectedPasswordService,
+}) {
   const app = express();
 
   // One client per process: it holds the transport (fetch/basic or NTLM) and the
@@ -54,12 +68,32 @@ export function createApp({ config, logger, bcClient, userStore, authService: in
   // with a clear 503 BC_NOT_CONFIGURED instead of the app refusing to boot.
   const bc = bcClient ?? createBcClient({ bc: config.bc, logger });
 
+  // Portal accounts are Business Central records. The repository is the only
+  // account source: no JSON file, no in-memory seed, no fallback.
+  const portalService = config.bc.portalService;
+  const userRepository =
+    injectedUserRepository ??
+    createPortalUserRepository({
+      resource: createPortalUsersResource({ bc, portalService }),
+      logger,
+    });
+
   const authService =
     injectedAuthService ??
-    createAuthService({
-      authConfig: config.auth,
-      userStore: userStore ?? createUserStore({ usersFile: config.auth.usersFile, logger }),
+    createAuthService({ authConfig: config.auth, userRepository, logger });
+
+  // Unauthenticated reset is a temporary development flow; the limiter is the
+  // guard that keeps it from being a free password-guessing/abuse surface.
+  const passwordService =
+    injectedPasswordService ??
+    createPasswordService({
+      userRepository,
+      authService,
       logger,
+      rateLimiter: createRateLimiter({
+        max: config.auth.resetMaxPerHour,
+        windowMs: 60 * 60 * 1000,
+      }),
     });
 
   // Resources are created once and shared: they are stateless wrappers over one
@@ -85,8 +119,9 @@ export function createApp({ config, logger, bcClient, userStore, authService: in
   app.use('/health', createHealthRouter({ config }));
   app.use('/docs', createDocsRouter({ config }));
 
-  // Public: login (and /me, which guards itself).
-  app.use(`${API_PREFIX}/auth`, createAuthRouter({ authService }));
+  // Public: login and password reset; /me, /logout and /password/change guard
+  // themselves on that router.
+  app.use(`${API_PREFIX}/auth`, createAuthRouter({ authService, passwordService }));
 
   // Everything below requires a valid token. Individual routes add role gates.
   const api = Router();
@@ -98,11 +133,25 @@ export function createApp({ config, logger, bcClient, userStore, authService: in
   api.use('/units', createUnitsRouter({ academic: resources.academic }));
   api.use('/applications', createApplicationsRouter({ applications: resources.applications }));
   api.use('/applications', createApplicationActionsRouter({ bc }));
-  api.use('/students', createStudentsRouter({ students: resources.students }));
+  api.use(
+    '/students',
+    createStudentsRouter({
+      students: resources.students,
+      customers: createCustomersResource({ bc }),
+      userRepository,
+      logger,
+    }),
+  );
   api.use('/charges', createChargesRouter({ finance: resources.finance }));
   api.use('/registrations', createRegistrationRouter({ bc }));
   api.use('/finance', createBillingRouter({ bc }));
   api.use('/invoice-links', createInvoiceLinksRouter({ finance: resources.finance }));
+  api.use('/users', createUsersRouter({ userRepository }));
+  // Counts derived from the read-only AL API pages; no writes, no new AL object.
+  api.use(
+    '/dashboard',
+    createDashboardRouter({ applications: resources.applications, students: resources.students }),
+  );
 
   app.use(API_PREFIX, api);
 

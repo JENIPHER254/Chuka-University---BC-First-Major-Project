@@ -24,12 +24,16 @@ export function sendSuccess(res, { data, message, status = 200, meta } = {}) {
  * @param {object} options
  * @param {unknown[]} options.items Page of mapped records
  * @param {object} [options.page] { top, skip, hasMore }
+ * @param {object[]} [options.warnings] Non-fatal problems, e.g. an enrichment read
+ *   that failed while the primary records were returned
  * @param {string} [options.message]
  */
-export function sendCollection(res, { items, page, message }) {
+export function sendCollection(res, { items, page, warnings, message }) {
+  const hasWarnings = Array.isArray(warnings) && warnings.length > 0;
+
   return sendSuccess(res, {
     data: items,
     message,
-    meta: page ? { page } : undefined,
+    meta: page || hasWarnings ? { ...(page ? { page } : {}), ...(hasWarnings ? { warnings } : {}) } : undefined,
   });
 }

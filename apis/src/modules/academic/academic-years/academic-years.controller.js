@@ -1,9 +1,10 @@
 import { sendCollection, sendSuccess } from '../../../shared/responses/respond.js';
+import { validatedInput } from '../../../shared/utils/validated-input.js';
 
 export function createAcademicYearsController({ service }) {
   return {
     async list(req, res) {
-      const { items, page } = await service.list(req.validated.query);
+      const { items, page } = await service.list(validatedInput(req));
 
       return sendCollection(res, {
         items,
@@ -13,7 +14,7 @@ export function createAcademicYearsController({ service }) {
     },
 
     async getByCode(req, res) {
-      const academicYear = await service.getByCode(req.validated.params.code);
+      const academicYear = await service.getByCode(validatedInput(req).code);
 
       return sendSuccess(res, { data: academicYear, message: 'Academic year retrieved successfully' });
     },

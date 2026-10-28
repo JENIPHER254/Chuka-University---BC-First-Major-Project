@@ -103,16 +103,43 @@ export function createUrlBuilder(bcConfig) {
   }
 
   /**
-   * An ODataV4 unbound action on the published operations codeunit.
+   * An ODataV4 unbound action on a published operations codeunit.
+   *
+   * Each codeunit is published as its own web service, so the service name is an
+   * input: 50193 (`admissionActions`) carries business operations, 50161
+   * (`portalUsers`, BC_PORTAL_SERVICE) carries portal-account operations.
+   *
+   * @param {string} service published service name
    * @param {string} procedure AL procedure name, e.g. 'SubmitApplication'
    */
+  function actionUrlFor(service, procedure) {
+    if (!service) {
+      throw new Error('A Business Central action service name is required');
+    }
+    return `${odataRoot}/${service}_${procedure}?company=${encodeURIComponent(
+      requireCompanyName(),
+    )}`;
+  }
+
+  /** Action on the business-operations codeunit (`BC_ACTION_SERVICE`). */
   function actionUrl(procedure) {
     if (!bcConfig.actionService) {
       throw new Error('BC_ACTION_SERVICE is not configured, cannot build an action URL');
     }
-    return `${odataRoot}/${bcConfig.actionService}_${procedure}?company=${encodeURIComponent(
-      requireCompanyName(),
-    )}`;
+    return actionUrlFor(bcConfig.actionService, procedure);
+  }
+
+  /**
+   * A standard Business Central API entity set (api/v2.0), used for the Customer
+   * records that represent students. Separate from the custom AL pages because the
+   * prefix is fixed by Microsoft rather than by our publisher/group/version.
+   */
+  function standardApiUrl(entitySet, key) {
+    const collectionUrl = `${baseUrl}/api/v2.0/companies(${encodeURIComponent(
+      requireCompanyId(),
+    )})/${entitySet}`;
+    if (key === undefined || key === null) return collectionUrl;
+    return `${collectionUrl}(${encodeKeyValue(key)})`;
   }
 
   return {
@@ -123,5 +150,7 @@ export function createUrlBuilder(bcConfig) {
     odataMetadataUrl,
     apiPageUrl,
     actionUrl,
+    actionUrlFor,
+    standardApiUrl,
   };
 }

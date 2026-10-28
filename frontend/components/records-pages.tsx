@@ -21,8 +21,8 @@ import {
 } from 'lucide-react'
 
 import { Badge, Pagination, useTablePagination } from '@/components/shared'
+import type { Student as ApiStudent } from '@/lib/api/endpoints'
 import {
-  academicYears,
   admissionLetters,
   applications,
   departmentToFaculty,
@@ -45,6 +45,9 @@ import {
   type Student,
 } from '@/lib/mock-data'
 import { scopeForRole, type Role } from '@/lib/roles'
+import { apiErrorMessage } from '@/lib/api/client'
+import { api } from '@/lib/api/endpoints'
+import { useApi } from '@/lib/api/hooks'
 
 type PageSetter = (page: string) => void
 const initials = (name: string) => name.split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)
@@ -77,6 +80,9 @@ export function RecordTable<Row>({
   emptyLabel,
   exportName,
   footerNote,
+  loading,
+  error,
+  onRetry,
 }: {
   rows: Row[]
   keyOf: (row: Row) => string
@@ -87,16 +93,26 @@ export function RecordTable<Row>({
   emptyLabel?: string
   exportName?: string
   footerNote?: string
+  /** Real request state. When supplied it replaces the placeholder timer below. */
+  loading?: boolean
+  /** A message to show instead of records, e.g. a failed request. */
+  error?: string | null
+  onRetry?: () => void
 }) {
   const [query, setQuery] = useState('')
   const [filterValues, setFilterValues] = useState<Record<string, string>>({})
   const [loaded, setLoaded] = useState(false)
 
-  // Simulated record load so pages demonstrate the loading state.
+  // Placeholder for the pages still driven by mock data (Phase 3 replaces them).
+  // A page that passes `loading` is driven by its real request instead, so no
+  // timer runs and no fake progress is shown.
   useEffect(() => {
+    if (loading !== undefined) return
     const timer = window.setTimeout(() => setLoaded(true), 320)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [loading])
+
+  const isLoaded = loading === undefined ? loaded : !loading
 
   const filtered = useMemo(() => rows.filter((row) => {
     if (searchOf && query.trim() && !searchOf(row).toLowerCase().includes(query.trim().toLowerCase())) return false
@@ -158,8 +174,16 @@ export function RecordTable<Row>({
             </tr>
           </thead>
           <tbody>
-            {!loaded && <tr><td colSpan={colCount} className="table-empty">Loading records…</td></tr>}
-            {loaded && visible.length === 0 && (
+            {!isLoaded && !error && <tr><td colSpan={colCount} className="table-empty">Loading records…</td></tr>}
+            {error && (
+              <tr>
+                <td colSpan={colCount} className="table-empty">
+                  {error}
+                  {onRetry && <> <button className="view-button" onClick={onRetry}>Retry</button></>}
+                </td>
+              </tr>
+            )}
+            {isLoaded && !error && visible.length === 0 && (
               <tr>
                 <td colSpan={colCount} className="table-empty">
                   {rows.length === 0
@@ -168,7 +192,7 @@ export function RecordTable<Row>({
                 </td>
               </tr>
             )}
-            {loaded && visible.map((row, i) => (
+            {isLoaded && !error && visible.map((row, i) => (
               <tr key={keyOf(row)}>
                 <td className="num-col"><span className="row-number">{paging.start + i + 1}</span></td>
                 {columns.map((c) => <td key={c.label}>{c.render(row)}</td>)}
@@ -340,56 +364,134 @@ function statusOptions(values: readonly string[], allLabel: string) {
 /* ------------------------------------------------------------------ */
 
 export function StudentsPage({ role }: PageProps) {
-  const rows = useMemo(() => scopeRows(students, role), [role])
-  const [viewing, setViewing] = useState<string | null>(null)
-  const isScoped = rows.length < students.length
+  // Business Central is the source. The admission record supplies the programme and
+  // year; the standard Customer behind it supplies identity and contact details, so
+  // the screen never keeps a second copy of a person's name.
+  const { status, data, error, reload } = useApi(() => api.students.list({ top: 100 }), [])
+  const rows = data?.items ?? []
+  const [viewing, setViewing] = useState<ApiStudent | null>(null)
+
+  const programmeOptions = Array.from(
+    new Set(rows.map((student) => student.programmeCode).filter((code): code is string => Boolean(code))),
+  )
 
   return (
-    <TablePage eyebrow="Registry" title="Admitted students" subtitle={isScoped ? `${rows.length} students visible within your scope.` : `${rows.length} admitted student records.`}>
+    <TablePage
+      eyebrow="Registry"
+      title="Admitted students"
+      subtitle={
+        status === 'ready'
+          ? rows.length + ' admitted student records from Business Central.'
+          : 'Admitted students are read from Business Central.'
+      }
+    >
       <RecordTable
         rows={rows}
-        keyOf={(s) => s.admission}
+        keyOf={(s) => s.no}
         searchPlaceholder="Search by name, admission no. or program…"
-        searchOf={(s) => `${s.name} ${s.admission} ${s.program}`}
+        searchOf={(s) => [s.no, s.firstName, s.middleName, s.lastName, s.customer?.name, s.programmeCode]
+          .filter(Boolean)
+          .join(' ')}
         exportName="admitted-students"
-        emptyLabel={scopeRows(students, role).length === 0 && scopeForRole(role).selfName ? 'You are not admitted yet. Records appear after your admission is processed.' : 'No student records available yet.'}
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : undefined}
+        onRetry={reload}
+        emptyLabel="No student records exist in Business Central yet. A student record appears after the Dean approves an application."
         filters={[
-          { ariaLabel: 'Filter by program', options: statusOptions(programOptions, 'All programs'), predicate: (s, v) => v.startsWith('All') || s.program === v },
-          { ariaLabel: 'Filter by academic year', options: statusOptions(['2026/27', '2025/26'], 'All academic years'), predicate: (s, v) => v.startsWith('All') || s.year === v },
-          { ariaLabel: 'Filter by semester', options: statusOptions(['Sem 1', 'Sem 2'], 'All semesters'), predicate: (s: Student, v) => v.startsWith('All') || v === `Sem ${s.semester}` },
-          { ariaLabel: 'Filter by gender', options: statusOptions(['Female', 'Male'], 'All genders'), predicate: (s, v) => v.startsWith('All') || s.gender === v },
-          { ariaLabel: 'Filter by admission status', options: statusOptions(['Active', 'Deferred', 'Completed'], 'All statuses'), predicate: (s, v) => v.startsWith('All') || s.admissionStatus === v },
+          {
+            ariaLabel: 'Filter by program',
+            options: statusOptions(programmeOptions, 'All programs'),
+            predicate: (s, v) => v.startsWith('All') || s.programmeCode === v,
+          },
+          {
+            ariaLabel: 'Filter by academic year',
+            options: statusOptions(
+              Array.from(new Set(rows.map((s) => s.academicYearCode).filter((y): y is string => Boolean(y)))),
+              'All academic years',
+            ),
+            predicate: (s, v) => v.startsWith('All') || s.academicYearCode === v,
+          },
+          {
+            ariaLabel: 'Filter by status',
+            options: statusOptions(['Active', 'Blocked'], 'All statuses'),
+            predicate: (s, v) => v.startsWith('All') || (v === 'Blocked' ? s.blocked : !s.blocked),
+          },
         ]}
         columns={[
-          { label: 'Admission no.', text: (s) => s.admission, render: (s: Student) => <strong>{s.admission}</strong> },
+          { label: 'Admission no.', text: (s) => s.no, render: (s: ApiStudent) => <strong>{s.no}</strong> },
           {
-            label: 'Student', text: (s) => s.name, render: (s: Student) => (
+            label: 'Student',
+            text: (s) => (s.customer?.name ?? s.firstName + ' ' + s.lastName),
+            render: (s: ApiStudent) => (
               <div className="person-cell">
-                <div className="avatar applicant">{initials(s.name)}</div>
-                <div><strong>{s.name}</strong><span>{s.email}</span></div>
+                <div className="avatar applicant">{initials(s.customer?.name ?? s.firstName + ' ' + s.lastName)}</div>
+                <div>
+                  <strong>{s.customer?.name ?? s.firstName + ' ' + s.lastName}</strong>
+                  <span>{s.customer?.email || s.email || '—'}</span>
+                </div>
               </div>
             ),
           },
-          { label: 'Gender', text: (s) => s.gender, render: (s: Student) => s.gender },
-          { label: 'Program', text: (s) => s.program, render: (s: Student) => s.program },
-          { label: 'Stage', text: (s) => `Year ${s.yearOfStudy} · Sem ${s.semester}`, render: (s: Student) => <span>Year {s.yearOfStudy} · Sem {s.semester}<span className="cell-sub">{s.year}</span></span> },
-          { label: 'Admitted', text: (s) => s.date, render: (s: Student) => s.date },
-          { label: 'Registration', text: (s) => s.registration, render: (s: Student) => <Badge tone={s.registration === 'Registered' ? 'green' : s.registration === 'Pending' ? 'amber' : 'neutral'}>{s.registration}</Badge> },
           {
-            label: 'Actions', text: () => 'View', render: (s: Student) => (
-              <button className="view-button" onClick={() => setViewing(s.admission)}>View profile</button>
+            label: 'Program',
+            text: (s) => s.programmeCode ?? '—',
+            render: (s: ApiStudent) => s.programmeCode ?? '—',
+          },
+          {
+            label: 'Academic year',
+            text: (s) => s.academicYearCode ?? '—',
+            render: (s: ApiStudent) => <span>{s.academicYearCode ?? '—'}<span className="cell-sub">{s.customerNo ?? ''}</span></span>,
+          },
+          {
+            label: 'Admitted',
+            text: (s) => s.admissionDate ?? '—',
+            render: (s: ApiStudent) => s.admissionDate ?? '—',
+          },
+          {
+            label: 'Status',
+            text: (s) => (s.blocked ? 'Blocked' : 'Active'),
+            render: (s: ApiStudent) => (
+              <Badge tone={s.blocked ? 'red' : 'green'}>{s.blocked ? 'Blocked' : 'Active'}</Badge>
+            ),
+          },
+          {
+            label: 'Actions',
+            text: () => 'View',
+            render: (s: ApiStudent) => (
+              <button className="view-button" onClick={() => setViewing(s)}>View profile</button>
             ),
           },
         ]}
       />
-      {viewing && <StudentProfileModal admission={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <StudentRecordModal student={viewing} onClose={() => setViewing(null)} />}
     </TablePage>
   )
 }
 
-/* ------------------------------------------------------------------ */
-/* Lecturers                                                            */
-/* ------------------------------------------------------------------ */
+/** One student as Business Central stores it: admission record + Customer. */
+function StudentRecordModal({ student, onClose }: { student: ApiStudent; onClose: () => void }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        <h2>{student.customer?.name ?? student.firstName + ' ' + student.lastName}</h2>
+        <p>{student.no} · {student.programmeCode ?? 'no programme'}</p>
+        <div className="detail-list reg-detail">
+          <div><span>Email</span><strong>{student.customer?.email || student.email || '—'}</strong></div>
+          <div><span>Phone</span><strong>{student.customer?.phoneNo || student.phoneNo || '—'}</strong></div>
+          <div><span>Customer No.</span><strong>{student.customerNo ?? '—'}</strong></div>
+          <div><span>Academic year</span><strong>{student.academicYearCode ?? '—'}</strong></div>
+          <div><span>Application No.</span><strong>{student.applicationNo ?? '—'}</strong></div>
+          <div><span>Admission date</span><strong>{student.admissionDate ?? '—'}</strong></div>
+          <div><span>Blocked</span><strong>{student.blocked ? 'Yes' : 'No'}</strong></div>
+        </div>
+        <div className="status-actions">
+          <button className="button outline" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function LecturersPage({ role }: PageProps) {
   const rows = useMemo(() => scopeRows(lecturers, role), [role])
@@ -503,21 +605,75 @@ export function UnitsPage({ role }: PageProps) {
 /* Academic years & semesters                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Formats a Business Central ISO date (YYYY-MM-DD) without shifting the day.
+ *
+ * `new Date('2026-01-05')` is parsed as UTC midnight, so in any timezone behind
+ * UTC it would render as 4 January. The parts are therefore built explicitly and
+ * formatted in UTC.
+ */
+function formatBcDate(value: string | null): string {
+  if (!value) return '—'
+
+  const [year, month, day] = value.split('-').map(Number)
+  if (!year || !month || !day) return value
+
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/**
+ * Academic years — the first screen connected to Business Central.
+ *
+ * It reads AL API page 50184 through `GET /api/v1/academic-years`, so the rows are
+ * what the university has actually stored. The columns the mock showed that AL
+ * does not keep (semester count, intakes, the open/planned flag) are gone rather
+ * than left permanently empty; they are recorded in the parity matrix as AL gaps.
+ */
 export function AcademicYearsPage() {
+  const { status, data, error, reload } = useApi(() => api.academicYears.list({ top: 100 }), [])
+
+  const rows = data?.items ?? []
+  const page = data?.page
+
+  // The list endpoint caps a single request at 100 records. Saying so is honest;
+  // the Phase 3 paging rework replaces this note with real server-side paging.
+  const footerNote = page?.hasMore
+    ? `Showing the first ${rows.length} academic years. More exist in Business Central — server-side paging arrives with the Phase 3 list rework.`
+    : page?.truncated
+      ? 'This result was truncated by the API\u2019s Business Central page cap and may be incomplete.'
+      : undefined
+
   return (
-    <TablePage eyebrow="Academic setup" title="Academic years" subtitle="Define the academic years used across admissions and registration.">
+    <TablePage
+      eyebrow="Academic setup"
+      title="Academic years"
+      subtitle="Academic years as stored in Business Central."
+    >
       <RecordTable
-        rows={academicYears}
-        keyOf={(y) => y.year}
-        searchPlaceholder="Search academic years…"
-        searchOf={(y) => y.year}
+        rows={rows}
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : null}
+        onRetry={reload}
+        keyOf={(y) => y.code}
+        searchPlaceholder="Search by code or description…"
+        searchOf={(y) => `${y.code} ${y.description ?? ''}`}
+        exportName="academic-years"
+        emptyLabel="No academic years are defined in Business Central yet."
+        footerNote={footerNote}
         columns={[
-          { label: 'Academic year', text: (y) => y.year, render: (y) => <strong>{y.year}</strong> },
-          { label: 'Starts', text: (y) => y.starts, render: (y) => y.starts },
-          { label: 'Ends', text: (y) => y.ends, render: (y) => y.ends },
-          { label: 'Semesters', text: (y) => String(y.semesters), render: (y) => y.semesters },
-          { label: 'Intakes', text: (y) => y.intakes, render: (y) => y.intakes },
-          { label: 'Status', text: (y) => y.status, render: (y) => <Badge tone={y.status === 'Current' ? 'green' : y.status === 'Planned' ? 'amber' : 'neutral'}>{y.status}</Badge> },
+          { label: 'Code', text: (y) => y.code, render: (y) => <strong>{y.code}</strong> },
+          {
+            label: 'Description',
+            text: (y) => y.description ?? '',
+            render: (y) => y.description || <span className="cell-sub">—</span>,
+          },
+          { label: 'Starts', text: (y) => y.startDate ?? '', render: (y) => formatBcDate(y.startDate) },
+          { label: 'Ends', text: (y) => y.endDate ?? '', render: (y) => formatBcDate(y.endDate) },
         ]}
       />
     </TablePage>

@@ -54,9 +54,17 @@ async function withApi(handler, { bcConfig = createTestBcConfig() } = {}, fn) {
 
 const filterOf = (url) => new URL(url).searchParams.get('$filter');
 
-test('GET /api/v1/programmes returns mapped programmes in the success envelope', async () => {
+/** Every endpoint takes its input as a JSON body. */
+const postJson = (url, body = {}) =>
+  apiFetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+test('POST /api/v1/programmes/list returns mapped programmes in the success envelope', async () => {
   await withApi(() => jsonResponse(odataCollection([bcProgramme])), {}, async ({ baseUrl, calls }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/programmes`);
+    const response = await postJson(`${baseUrl}/api/v1/programmes/list`);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -82,11 +90,15 @@ test('GET /api/v1/programmes returns mapped programmes in the success envelope',
   });
 });
 
-test('translates query options into a single OData $filter', async () => {
+test('translates body filters into a single OData $filter', async () => {
   await withApi(() => jsonResponse(odataCollection([])), {}, async ({ baseUrl, calls }) => {
-    const response = await apiFetch(
-      `${baseUrl}/api/v1/programmes?blocked=true&qualificationLevel=Degree&search=Nursing%20%26%20Midwifery&top=10&skip=20`,
-    );
+    const response = await postJson(`${baseUrl}/api/v1/programmes/list`, {
+      blocked: true,
+      qualificationLevel: 'Degree',
+      search: 'Nursing & Midwifery',
+      top: 10,
+      skip: 20,
+    });
 
     assert.equal(response.status, 200);
     assert.equal(
@@ -100,7 +112,7 @@ test('translates query options into a single OData $filter', async () => {
 
 test('a quote in the search term is escaped, not injected into the filter', async () => {
   await withApi(() => jsonResponse(odataCollection([])), {}, async ({ baseUrl, calls }) => {
-    await apiFetch(`${baseUrl}/api/v1/programmes?search=${encodeURIComponent("O'Brien")}`);
+    await postJson(`${baseUrl}/api/v1/programmes/list`, { search: "O'Brien" });
 
     assert.equal(filterOf(calls[0].url), "contains(name,'O''Brien')");
   });
@@ -108,7 +120,7 @@ test('a quote in the search term is escaped, not injected into the filter', asyn
 
 test('rejects an out-of-range top with field-level details', async () => {
   await withApi(() => jsonResponse(odataCollection([])), {}, async ({ baseUrl, calls }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/programmes?top=500`);
+    const response = await postJson(`${baseUrl}/api/v1/programmes/list`, { top: 500 });
     const body = await response.json();
 
     assert.equal(response.status, 400);
@@ -120,9 +132,9 @@ test('rejects an out-of-range top with field-level details', async () => {
   });
 });
 
-test('rejects an unknown query parameter instead of silently ignoring it', async () => {
+test('rejects an unknown body property instead of silently ignoring it', async () => {
   await withApi(() => jsonResponse(odataCollection([])), {}, async ({ baseUrl }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/programmes?blockedx=true`);
+    const response = await postJson(`${baseUrl}/api/v1/programmes/list`, { blockedx: true });
     const body = await response.json();
 
     assert.equal(response.status, 400);
@@ -130,9 +142,9 @@ test('rejects an unknown query parameter instead of silently ignoring it', async
   });
 });
 
-test('rejects an unparsable blocked flag', async () => {
+test('rejects a blocked flag that is not a boolean', async () => {
   await withApi(() => jsonResponse(odataCollection([])), {}, async ({ baseUrl }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/programmes?blocked=yes`);
+    const response = await postJson(`${baseUrl}/api/v1/programmes/list`, { blocked: 'yes' });
     const body = await response.json();
 
     assert.equal(response.status, 400);
@@ -140,9 +152,9 @@ test('rejects an unparsable blocked flag', async () => {
   });
 });
 
-test('GET /api/v1/programmes/:code reads one record by key', async () => {
+test('POST /api/v1/programmes/get reads one record by key from the body', async () => {
   await withApi(() => jsonResponse(bcProgramme), {}, async ({ baseUrl, calls }) => {
-    const response = await apiFetch(`${baseUrl}/api/v1/programmes/101`);
+    const response = await postJson(`${baseUrl}/api/v1/programmes/get`, { code: '101' });
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -157,7 +169,7 @@ test('a missing programme is a 404, not a 500', async () => {
     () => bcErrorResponse(404, { code: 'NotFound', message: 'Entity not found' }),
     {},
     async ({ baseUrl }) => {
-      const response = await apiFetch(`${baseUrl}/api/v1/programmes/999`);
+      const response = await postJson(`${baseUrl}/api/v1/programmes/get`, { code: '999' });
       const body = await response.json();
 
       assert.equal(response.status, 404);
@@ -171,7 +183,7 @@ test('a BC credential failure surfaces as 502 BC_AUTH_FAILED, not 401', async ()
     () => bcErrorResponse(401, { code: 'Unauthorized', message: 'Invalid access key' }),
     {},
     async ({ baseUrl }) => {
-      const response = await apiFetch(`${baseUrl}/api/v1/programmes`);
+      const response = await postJson(`${baseUrl}/api/v1/programmes/list`);
       const body = await response.json();
 
       assert.equal(response.status, 502);
@@ -186,7 +198,7 @@ test('unconfigured Business Central yields 503 BC_NOT_CONFIGURED without any BC 
     () => jsonResponse(odataCollection([])),
     { bcConfig: createTestBcConfig({ companyId: undefined, accessKey: undefined, configured: false }) },
     async ({ baseUrl, calls }) => {
-      const response = await apiFetch(`${baseUrl}/api/v1/programmes`);
+      const response = await postJson(`${baseUrl}/api/v1/programmes/list`);
       const body = await response.json();
 
       assert.equal(response.status, 503);
@@ -208,7 +220,7 @@ test('follows BC pagination across pages transparently', async () => {
         : jsonResponse(odataCollection([bcProgramme], pageTwoLink)),
     {},
     async ({ baseUrl, calls }) => {
-      const response = await apiFetch(`${baseUrl}/api/v1/programmes`);
+      const response = await postJson(`${baseUrl}/api/v1/programmes/list`);
       const body = await response.json();
 
       assert.equal(response.status, 200);

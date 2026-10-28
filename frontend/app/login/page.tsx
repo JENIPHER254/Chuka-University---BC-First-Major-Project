@@ -9,7 +9,7 @@ import { AuthBrand, AuthShell } from '@/components/auth-shell'
 import {
   getSession,
   onSessionChange,
-  requestPasswordReset,
+  resetPassword,
   setRememberMe,
   signIn,
   validateEmail,
@@ -25,6 +25,8 @@ export default function LoginPage() {
 
   const [resetOpen, setResetOpen] = useState(false)
   const [resetEmail, setResetEmail] = useState('')
+  const [resetNewPassword, setResetNewPassword] = useState('')
+  const [resetConfirm, setResetConfirm] = useState('')
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetSent, setResetSent] = useState(false)
   const [resetSending, setResetSending] = useState(false)
@@ -34,7 +36,7 @@ export default function LoginPage() {
   useEffect(() => {
     setRemember(getRememberInitialState)
     const go = () => {
-      if (getSession()) router.replace('/')
+      if (getSession()) router.replace(nextPath())
       else setChecked(true)
     }
     go()
@@ -43,13 +45,22 @@ export default function LoginPage() {
     return un
   }, [router])
 
-  // Temporary UI-only flow: any entered details go straight to the dashboard.
+  // Credentials are verified by the API; the browser never decides who may enter.
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+
+    const emailError = validateEmail(email)
+    if (emailError || !password) {
+      // The password is only required non-empty: rejecting a short one here would
+      // tell an attacker something about the stored value.
+      setErrors({ email: emailError ?? undefined, password: password ? undefined : 'Password is required.' })
+      return
+    }
+
     setSubmitting(true)
     try {
       await signIn(email, password)
-      router.replace('/')
+      router.replace(nextPath())
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : 'Sign in failed. Please try again.' })
       setSubmitting(false)
@@ -58,13 +69,26 @@ export default function LoginPage() {
 
   async function handleReset(e: React.FormEvent) {
     e.preventDefault()
-    const error = validateEmail(resetEmail)
-    setResetError(error)
-    if (error) return
+
+    const emailError = validateEmail(resetEmail)
+    if (emailError) return setResetError(emailError)
+    if (resetNewPassword.length < 12) return setResetError('The new password must be at least 12 characters.')
+    if (resetNewPassword !== resetConfirm) return setResetError('The two passwords do not match.')
+
     setResetSending(true)
-    await requestPasswordReset(resetEmail)
-    setResetSending(false)
-    setResetSent(true)
+    try {
+      await resetPassword(resetEmail, resetNewPassword)
+      setResetSent(true)
+      setResetNewPassword('')
+      setResetConfirm('')
+    } catch (err) {
+      // The API deliberately gives the same answer for an unknown account, so this
+      // is a real failure (validation, rate limit or Business Central), not a hint
+      // about whether the address is registered.
+      setResetError(err instanceof Error ? err.message : 'The password could not be reset.')
+    } finally {
+      setResetSending(false)
+    }
   }
 
   if (!checked) return <div className="auth-loading" />
@@ -115,7 +139,7 @@ export default function LoginPage() {
             <input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); setRememberMe(e.target.checked) }} />
             Remember me
           </label>
-          <button type="button" className="auth-link" onClick={() => { setResetOpen(true); setResetSent(false); setResetError(null) }}>
+          <button type="button" className="auth-link" onClick={() => { setResetOpen(true); setResetSent(false); setResetError(null); setResetNewPassword(''); setResetConfirm('') }}>
             Forgot password?
           </button>
         </div>
@@ -138,25 +162,54 @@ export default function LoginPage() {
             <h2>Reset Password</h2>
             {resetSent ? (
               <div className="form-success-banner" role="status">
-                <CheckCircle2 /> Reset instructions sent. Check your inbox — the link is valid for 30&nbsp;minutes.
+                <CheckCircle2 /> If that account exists, its password has been reset. Sign in with the new password.
               </div>
             ) : (
               <>
-                <p>Enter your email to receive password reset instructions.</p>
+                <p>
+                  Set a new password for your account. If the account exists it is updated in
+                  Business Central and every other session for it is signed out.
+                </p>
                 <form className="auth-form" onSubmit={handleReset} noValidate>
                   <label className="field">
+                    <span className="field-label">Email Address</span>
                     <input
                       type="email"
                       value={resetEmail}
                       onChange={(e) => { setResetEmail(e.target.value); setResetError(null) }}
                       className={resetError ? 'invalid' : ''}
-                      placeholder="you@company.com"
+                      placeholder="you@chuka.ac.ke"
+                      autoComplete="email"
                       aria-invalid={!!resetError}
                     />
-                    {resetError && <span className="field-error">{resetError}</span>}
                   </label>
+                  <label className="field">
+                    <span className="field-label">New Password</span>
+                    <input
+                      type="password"
+                      value={resetNewPassword}
+                      onChange={(e) => { setResetNewPassword(e.target.value); setResetError(null) }}
+                      className={resetError ? 'invalid' : ''}
+                      placeholder="At least 12 characters"
+                      autoComplete="new-password"
+                      aria-invalid={!!resetError}
+                    />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">Confirm New Password</span>
+                    <input
+                      type="password"
+                      value={resetConfirm}
+                      onChange={(e) => { setResetConfirm(e.target.value); setResetError(null) }}
+                      className={resetError ? 'invalid' : ''}
+                      placeholder="Repeat the new password"
+                      autoComplete="new-password"
+                      aria-invalid={!!resetError}
+                    />
+                  </label>
+                  {resetError && <span className="field-error">{resetError}</span>}
                   <button type="submit" className="button primary" disabled={resetSending}>
-                    {resetSending ? 'Sending…' : 'Send Reset Link'}
+                    {resetSending ? 'Resetting…' : 'Reset Password'}
                   </button>
                 </form>
               </>
@@ -170,4 +223,21 @@ export default function LoginPage() {
 
 function getRememberInitialState() {
   try { return localStorage.getItem('erp.remember') === 'true' } catch { return false }
+}
+
+/**
+ * Where to go after signing in: the `?next=` path set by a protected page, or the
+ * dashboard.
+ *
+ * Only same-origin absolute paths are accepted. `//evil.example` and absolute URLs
+ * are rejected, so a crafted link cannot turn the login page into an open
+ * redirect, and `/login` itself is excluded to avoid a loop.
+ */
+function nextPath(): string {
+  if (typeof window === 'undefined') return '/'
+
+  const next = new URLSearchParams(window.location.search).get('next')
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/login')) return '/'
+
+  return next
 }

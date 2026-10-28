@@ -215,8 +215,19 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
    * `value` is undefined.
    */
   async function postAction(procedure, payload = {}, { requestId, timeoutMs } = {}) {
+    return postActionFor(bc.actionService, procedure, payload, { requestId, timeoutMs });
+  }
+
+  /**
+   * Call an ODataV4 unbound action on a *named* published codeunit web service.
+   *
+   * Portal-account operations live on codeunit 50161 (`BC_PORTAL_SERVICE`), a
+   * different service from the business operations on 50193, so the service name is
+   * explicit here instead of being read from config.
+   */
+  async function postActionFor(service, procedure, payload = {}, { requestId, timeoutMs } = {}) {
     assertConfigured();
-    const url = urls.actionUrl(procedure);
+    const url = urls.actionUrlFor(service, procedure);
     const { status, body, headers: responseHeaders } = await request({
       method: 'POST',
       url,
@@ -231,5 +242,37 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
     return { status, value, headers: responseHeaders };
   }
 
-  return { request, getText, getOne, getAll, postAction, urls, assertConfigured };
+  /** Read one record from a STANDARD BC API v2.0 entity set (e.g. `customers`). */
+  async function getStandardOne(entitySet, key, { query, requestId, timeoutMs } = {}) {
+    assertConfigured();
+    const url = appendQuery(urls.standardApiUrl(entitySet, key), query);
+    const { body } = await request({ url, requestId, timeoutMs });
+    return body;
+  }
+
+  /** Read a STANDARD BC API v2.0 collection, following `@odata.nextLink`. */
+  async function getAllStandard(entitySet, { query, maxPages = bc.maxPages, requestId, timeoutMs } = {}) {
+    assertConfigured();
+    const url = appendQuery(urls.standardApiUrl(entitySet), query);
+    const first = await request({ url, requestId, timeoutMs });
+
+    return followPages(
+      (nextUrl) => request({ url: nextUrl, requestId, timeoutMs }),
+      { url, body: first.body },
+      { maxPages },
+    );
+  }
+
+  return {
+    request,
+    getText,
+    getOne,
+    getAll,
+    postAction,
+    postActionFor,
+    getStandardOne,
+    getAllStandard,
+    urls,
+    assertConfigured,
+  };
 }

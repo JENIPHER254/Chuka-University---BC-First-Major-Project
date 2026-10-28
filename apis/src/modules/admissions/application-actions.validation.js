@@ -35,11 +35,13 @@ export const createApplicationBodySchema = z.strictObject({
   academicYearCode: z.string().trim().min(1).max(10),
 });
 
-export const applicationNoParamsSchema = z.object({
+/** The application is identified in the body; the route path no longer carries it. */
+export const applicationNoBodySchema = z.strictObject({
   applicationNo: z.string().trim().min(1).max(20),
 });
 
 const decisionBase = {
+  applicationNo: z.string().trim().min(1).max(20),
   comments: z.string().trim().max(250).optional(),
 };
 

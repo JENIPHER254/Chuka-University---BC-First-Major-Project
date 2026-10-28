@@ -1,5 +1,6 @@
 import { allOf, contains, equals } from '../../shared/utils/odata.js';
 import { buildPage } from '../../shared/utils/page.js';
+import { NotFoundError } from '../../shared/errors/app-error.js';
 import { toStudent, toStudentList } from './students.mapper.js';
 
 export function buildStudentFilter({ programmeCode, academicYearCode, blocked, search }) {
@@ -11,7 +12,42 @@ export function buildStudentFilter({ programmeCode, academicYearCode, blocked, s
   );
 }
 
-export function createStudentsService({ resource }) {
+/**
+ * Reads the standard Customer record behind each admission row.
+ *
+ * Identity and contact details belong to the Customer, so the API joins them in
+ * rather than keeping a second copy in the AL extension. The read is bounded by the
+ * page size and batched into one query; when it fails, the students are still
+ * returned with `customer: null` and a warning, because a partial answer that says
+ * so beats pretending the admission record's own copy of the name is authoritative.
+ */
+export function createStudentsService({ resource, customers, logger }) {
+  async function loadCustomers(customerNos) {
+    if (!customers || customerNos.length === 0) return { byNo: new Map(), warnings: [] };
+
+    try {
+      const { items } = await customers.listByNos(customerNos);
+      const byNo = new Map(
+        items.map((record) => [record?.no, record]).filter(([no]) => typeof no === 'string'),
+      );
+      return { byNo, warnings: [] };
+    } catch (error) {
+      logger?.warn('customer records could not be read; students returned without them', {
+        code: error?.code ?? 'ERROR',
+      });
+      return {
+        byNo: new Map(),
+        warnings: [
+          {
+            code: 'CUSTOMER_READ_FAILED',
+            message:
+              'The admission records were read, but the matching Business Central customers could not be. Names and contact details come from those customers, so they are shown as unavailable.',
+          },
+        ],
+      };
+    }
+  }
+
   return {
     async list(query) {
       const { items, truncated, pages } = await resource.list({
@@ -20,10 +56,14 @@ export function createStudentsService({ resource }) {
         skip: query.skip,
       });
 
-      const students = toStudentList(items);
+      const customerNos = items.map((record) => record?.customerNo).filter(Boolean);
+      const { byNo, warnings } = await loadCustomers(customerNos);
+
+      const students = toStudentList(items, byNo);
 
       return {
         items: students,
+        warnings,
         page: buildPage({
           top: query.top,
           skip: query.skip,
@@ -35,7 +75,23 @@ export function createStudentsService({ resource }) {
     },
 
     async getByNo(no) {
-      return toStudent(await resource.getByNo(no));
+      const record = await resource.getByNo(no);
+      const { byNo, warnings } = await loadCustomers(record?.customerNo ? [record.customerNo] : []);
+
+      return { student: toStudent(record, byNo.get(record?.customerNo ?? '')), warnings };
+    },
+
+    /**
+     * A student's own record. The account's Customer No. is the link; an account
+     * that was never linked is told so instead of guessing which student it is.
+     */
+    async getForAccount(customerNo) {
+      if (!customerNo) {
+        throw new NotFoundError(
+          'This portal account is not linked to a student record. Ask the registrar to link it to your customer number.',
+        );
+      }
+      return this.getByNo(customerNo);
     },
   };
 }

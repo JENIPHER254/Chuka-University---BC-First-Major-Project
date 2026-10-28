@@ -4,7 +4,10 @@ import { authorize } from '../../../middleware/authorize.js';
 import { ROLES } from '../../../shared/constants/roles.js';
 import { createInvoiceLinksController } from './invoice-links.controller.js';
 import { createInvoiceLinksService } from './invoice-links.service.js';
-import { listInvoiceLinksQuerySchema } from './invoice-links.validation.js';
+import {
+  listInvoiceLinksBodySchema,
+  listInvoiceLinksQuerySchema,
+} from './invoice-links.validation.js';
 
 /**
  * Billing references, read-only.
@@ -20,10 +23,20 @@ export function createInvoiceLinksRouter({ finance }) {
     service: createInvoiceLinksService({ resource: finance }),
   });
 
+  // GET is the portal's read contract; the POST form is kept as an alias.
+  // No single-record GET: the entity set has a composite key, so a record is
+  // addressed by filtering the list — which is how billing screens query it.
   router.get(
     '/',
     authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN),
     validateRequest({ query: listInvoiceLinksQuerySchema }),
+    controller.list,
+  );
+
+  router.post(
+    '/list',
+    authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ body: listInvoiceLinksBodySchema }),
     controller.list,
   );
 

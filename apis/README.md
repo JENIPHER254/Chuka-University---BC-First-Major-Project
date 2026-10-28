@@ -18,7 +18,7 @@ React frontend (:3000) → this API (:3001) → BC260 HTTP APIs + AL operations 
 | 3 — BC connection | ✅ client, two auth transports, URL builders, error mapping, pagination, read-only probe. **Handshake verified live; successful BC authentication still needs valid Windows credentials.** |
 | 4–5 — Reads | ✅ programmes, academic years, semesters, units, applications, students, charges, invoice links |
 | 6 — Writes | ✅ application create/submit, HOD and Dean decisions, semester registration, unit registration, commit, invoice generation, credit memo |
-| 7 — Auth | ✅ email+password → JWT, per-route role gates, user provisioning script |
+| 7 — Auth | ✅ email+password → JWT, per-route role gates, user provisioning script, logout with real revocation |
 | later | refresh tokens, login rate limiting, registration reads for the portal, retries — Phase 8+ |
 
 **No endpoint has returned real Business Central data yet.** Reads and writes are
@@ -31,37 +31,69 @@ role enforcement and login are verified live end to end.
 `/health` and `/docs` are public. **Everything under `/api/v1` except
 `/auth/login` requires `Authorization: Bearer <token>`.**
 
-| Method | Path | Roles | AL source |
-| --- | --- | --- | --- |
-| GET | `/health` | public | — |
-| GET | `/docs` | public | — |
-| POST | `/api/v1/auth/login` | public | — |
-| GET | `/api/v1/auth/me` | any | — |
-| GET | `/api/v1/programmes`, `/programmes/{code}` | staff | API page 50183 |
-| GET | `/api/v1/academic-years`, `/{code}` | staff | API page 50184 |
-| GET | `/api/v1/semesters`, `/{code}` | staff | API page 50185 |
-| GET | `/api/v1/units`, `/{code}` | staff | API page 50186 |
-| GET | `/api/v1/applications`, `/{applicationNo}` | Admissions, HOD, Dean, Registrar, Admin | API page 50187 |
-| POST | `/api/v1/applications` | Admissions, Admin | `CreateApplication` |
-| POST | `/api/v1/applications/{no}/submit` | Admissions, Admin | `SubmitApplication` |
-| POST | `/api/v1/applications/{no}/hod-decision` | HOD, Admin | `ApproveAsHOD` / `RejectAsHOD` |
-| POST | `/api/v1/applications/{no}/dean-decision` | Dean, Admin | `ApproveAsDean` / `RejectAsDean` |
-| GET | `/api/v1/applications/{no}/student` | Admissions, Registrar, Admin | `StudentNoForApplication` |
-| GET | `/api/v1/students`, `/{no}` | Admissions, Registrar, Finance, Admin | API page 50188 |
-| GET | `/api/v1/charges`, `/{chargeCode}` | Finance, Registrar, Admin | API page 50191 |
-| GET | `/api/v1/invoice-links` | Finance, Registrar, Admin | API page 50192 |
-| POST | `/api/v1/registrations` | Registrar, Admin | `CreateSemesterRegistration` |
-| POST | `/api/v1/registrations/{no}/units` | Registrar, Admin | `RegisterUnit` |
-| GET | `/api/v1/registrations/{no}/units` | Registrar, Admissions, Finance, Admin | API page 50190 |
-| POST | `/api/v1/registrations/{no}/commit` | Registrar, Admin | `CommitRegistration` |
-| GET | `/api/v1/registrations/student/{no}` | Registrar, Admissions, Finance, Admin | API page 50189 |
-| POST | `/api/v1/finance/invoices` | Finance, Admin | `GenerateStudentInvoice` |
-| POST | `/api/v1/finance/credit-memos` | Finance, Admin | `CreateCreditMemo` |
+**Reads are `GET` with query parameters** (`GET /api/v1/academic-years?top=2`) or a
+path key for a single record (`GET /api/v1/academic-years/2026`). **Writes are
+`POST` with a JSON body.**
 
-List endpoints share one paging contract: `top`/`skip` in, `meta.page` out
+| GET | Query parameters | Single record |
+| --- | --- | --- |
+| `/api/v1/programmes` | `blocked`, `qualificationLevel`, `search`, `top`, `skip` | `/{code}` |
+| `/api/v1/academic-years` | `top`, `skip` | `/{code}` |
+| `/api/v1/semesters` | `academicYearCode`, `top`, `skip` | `/{code}` |
+| `/api/v1/units` | `blocked`, `search`, `top`, `skip` | `/{code}` |
+| `/api/v1/applications` | `status`, `programmeCode`, `academicYearCode`, `search`, `top`, `skip` | `/{applicationNo}` |
+| `/api/v1/students` | `programmeCode`, `academicYearCode`, `blocked`, `search`, `top`, `skip` | `/{no}` |
+| `/api/v1/charges` | `programmeCode`, `semesterCode`, `stage`, `mandatory`, `top`, `skip` | `/{chargeCode}` |
+| `/api/v1/invoice-links` | `studentNo`, `semesterCode`, `invoiceNo`, `chargeCode`, `credited`, `top`, `skip` | — (composite key) |
+| `/api/v1/registrations` | `studentNo` | — |
+| `/api/v1/registrations/units` | `registrationNo` | — |
+| `/api/v1/dashboard/summary` | `academicYearCode` | — (counts, not records) |
+
+An unknown query parameter is a `400`, not a silent no-op, so a typo cannot widen
+a result. The `POST …/list` and `POST …/get` forms listed below are kept as
+non-breaking **aliases**: they accept the same fields as a JSON body, reach the
+same handler and build the same Business Central query, and
+`src/tests/integration/get-reads.test.js` asserts exactly that for every module.
+
+| Method | Path | Body | Roles | AL source |
+| --- | --- | --- | --- | --- |
+| GET | `/health` | — | public | — |
+| GET | `/docs` | — | public | — |
+| POST | `/api/v1/auth/login` | `{email, password}` | public | — |
+| GET | `/api/v1/auth/me` | — | any | — |
+| POST | `/api/v1/auth/logout` | — | any (revokes every token for the caller) | — |
+| POST | `/api/v1/programmes/list` | filters, `top`, `skip` | staff | API page 50183 |
+| POST | `/api/v1/programmes/get` | `{code}` | staff | API page 50183 |
+| POST | `/api/v1/academic-years/list` | `top`, `skip` | staff | API page 50184 |
+| POST | `/api/v1/academic-years/get` | `{code}` | staff | API page 50184 |
+| POST | `/api/v1/semesters/list` | `{academicYearCode?, top, skip}` | staff | API page 50185 |
+| POST | `/api/v1/semesters/get` | `{code}` | staff | API page 50185 |
+| POST | `/api/v1/units/list` | filters, `top`, `skip` | staff | API page 50186 |
+| POST | `/api/v1/units/get` | `{code}` | staff | API page 50186 |
+| POST | `/api/v1/applications/list` | filters, `top`, `skip` | Admissions, HOD, Dean, Registrar, Admin | API page 50187 |
+| POST | `/api/v1/applications/get` | `{applicationNo}` | Admissions, HOD, Dean, Registrar, Admin | API page 50187 |
+| POST | `/api/v1/applications` | applicant fields | Admissions, Admin | `CreateApplication` |
+| POST | `/api/v1/applications/submit` | `{applicationNo}` | Admissions, Admin | `SubmitApplication` |
+| POST | `/api/v1/applications/hod-decision` | `{applicationNo, decision, comments?}` | HOD, Admin | `ApproveAsHOD` / `RejectAsHOD` |
+| POST | `/api/v1/applications/dean-decision` | `{applicationNo, decision, comments?}` | Dean, Admin | `ApproveAsDean` / `RejectAsDean` |
+| POST | `/api/v1/applications/student` | `{applicationNo}` | Admissions, Registrar, Admin | `StudentNoForApplication` |
+| POST | `/api/v1/students/list` | filters, `top`, `skip` | Admissions, Registrar, Finance, Admin | API page 50188 |
+| POST | `/api/v1/students/get` | `{no}` | Admissions, Registrar, Finance, Admin | API page 50188 |
+| POST | `/api/v1/charges/list` | filters, `top`, `skip` | Finance, Registrar, Admin | API page 50191 |
+| POST | `/api/v1/charges/get` | `{chargeCode}` | Finance, Registrar, Admin | API page 50191 |
+| POST | `/api/v1/invoice-links/list` | filters, `top`, `skip` | Finance, Registrar, Admin | API page 50192 |
+| POST | `/api/v1/registrations` | `{studentNo, semesterCode}` | Registrar, Admin | `CreateSemesterRegistration` |
+| POST | `/api/v1/registrations/list` | `{studentNo}` | Registrar, Admissions, Finance, Admin | API page 50189 |
+| POST | `/api/v1/registrations/units` | `{registrationNo, unitCode, stage}` | Registrar, Admin | `RegisterUnit` |
+| POST | `/api/v1/registrations/units/list` | `{registrationNo}` | Registrar, Admissions, Finance, Admin | API page 50190 |
+| POST | `/api/v1/registrations/commit` | `{registrationNo}` | Registrar, Admin | `CommitRegistration` |
+| POST | `/api/v1/finance/invoices` | `{studentNo, semesterCode}` | Finance, Admin | `GenerateStudentInvoice` |
+| POST | `/api/v1/finance/credit-memos` | `{studentNo, semesterCode, chargeCode}` | Finance, Admin | `CreateCreditMemo` |
+
+List endpoints share one paging contract: `top`/`skip` in the body, `meta.page` out
 (`hasMore` = a further page may exist; `truncated` = the `@odata.nextLink` safety
-cap was hit). Unknown or out-of-range parameters are rejected with 400 rather than
-silently ignored.
+cap was hit). Unknown body properties and out-of-range values are rejected with 400
+rather than silently ignored.
 
 ## Run
 
@@ -69,10 +101,10 @@ silently ignored.
 cd apis
 npm install
 cp .env.example .env          # then fill in BC + AUTH settings
-node scripts/create-user.js --email registrar@chuka.ac.ke --name "Jane Doe" \
-     --role REGISTRAR --password '<a long passphrase>'
+printf '%s' "<a long passphrase>" | node scripts/create-user.js \
+     --email registrar@chuka.ac.ke --name "Jane Doe" --role REGISTRAR --password-stdin
 npm run dev                   # http://localhost:3001
-npm test                      # 132 tests, no live BC needed
+npm test                      # 158 tests, no live BC needed
 ```
 
 ```bash
@@ -81,7 +113,8 @@ TOKEN=$(curl -s -X POST http://localhost:3001/api/v1/auth/login \
   -d '{"email":"registrar@chuka.ac.ke","password":"<passphrase>"}' \
   | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>console.log(JSON.parse(d).data.accessToken))")
 
-curl -s -H "authorization: Bearer $TOKEN" "http://localhost:3001/api/v1/students?top=2"
+curl -s -H "authorization: Bearer $TOKEN" \
+  "http://localhost:3001/api/v1/students?top=2"
 ```
 
 ## Write operations
@@ -125,15 +158,32 @@ POST /api/v1/auth/login   { "email": "...", "password": "..." }
   `STUDENT`. A role in a request body is ignored — the token is the only authority.
 - `AUTH_JWT_SECRET` is required in production; in development an absent value
   produces a per-process random secret (tokens die on restart, and the server warns).
+- **Logout really revokes.** Every token carries `ver`, the account's revocation
+  counter, and the API compares it against the stored record on each request. The
+  counter is a property of the *account*, not the session, so logging out ends
+  every token that user holds — other tabs and machines included. Disabling or
+  deleting a user ends their tokens the same way. A password or role change made
+  through the script bumps the counter too.
 
 ```bash
 node scripts/create-user.js --list
+
+# create: password from an env var, a pipe, or (least safely) --password
 node scripts/create-user.js --email dean@chuka.ac.ke --name "Prof. Wanjiru" \
-     --role DEAN --password '<passphrase>'
+     --role DEAN --password-env CHUKA_DEAN_PASSWORD
+
+# rotate a password or change a role in place — never a duplicate record
+printf '%s' "$NEW_PASSWORD" | node scripts/create-user.js \
+     --email dean@chuka.ac.ke --password-stdin --update
+node scripts/create-user.js --email dean@chuka.ac.ke --role REGISTRAR --update
 ```
 
-Still missing (Phase 8): login rate limiting, refresh tokens, token revocation on
-role change, and student/lecturer access (which needs new AL read surfaces).
+The script refuses to add an email that already exists, so re-running a
+provisioning command cannot create a second administrator. `--update` edits the
+record in place and preserves its id, timestamps and disabled state.
+
+Still missing (Phase 8): login rate limiting, refresh tokens, and
+student/lecturer access (which needs new AL read surfaces).
 
 ## Business Central authentication
 
@@ -257,7 +307,7 @@ server log with the request id.
 ## Testing
 
 ```bash
-npm test              # 132 tests, no live BC or domain controller needed
+npm test              # 158 tests, no live BC or domain controller needed
 npm run test:unit
 npm run test:integration
 ```
