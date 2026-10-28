@@ -28,7 +28,6 @@ import { ApplicationTable, ReviewDetailModal, Toolbar, useAppFilter } from '@/co
 import {
   deanFaculty,
   departmentToFaculty,
-  feeBalances,
   hodDepartment,
   lecturers,
   programs,
@@ -73,10 +72,9 @@ export function DepartmentWorkspace({ role, userName, setPage }: { role: string;
     if (isHod) return r.department === hodDepartment
     return r.department && departmentToFaculty(r.department) === deanFaculty
   }), [isHod])
-  const deptBalances = useMemo(() => feeBalances.filter((b) => {
-    if (isHod) return b.department === hodDepartment
-    return b.department && departmentToFaculty(b.department) === deanFaculty
-  }), [isHod])
+  // Fee balances are finance data: they come from Business Central, never from a
+  // frontend fixture. Empty until the finance read endpoints are wired.
+  const deptBalances = useMemo<FeeBalance[]>(() => [], [])
 
   const gender = (genderValue: string) => deptStudents.filter((s) => s.gender === genderValue).length
   const awaiting = deptApps.filter((a) => a.status === (isHod ? 'Pending HOD Approval' : 'Pending Dean Approval'))

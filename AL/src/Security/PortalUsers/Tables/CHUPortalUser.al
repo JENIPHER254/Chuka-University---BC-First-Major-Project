@@ -76,6 +76,13 @@ table 50176 "CHU Portal User"
             Caption = 'Customer No.';
             TableRelation = Customer;
             DataClassification = EndUserIdentifiableInformation;
+
+            trigger OnValidate()
+            begin
+                // A portal account is never allowed to reference a missing customer:
+                // that would be the one place a student account could point at nothing.
+                ValidateIfCustomerExists("Customer No.");
+            end;
         }
         field(20; "Password Hash"; Text[2048])
         {
@@ -116,7 +123,7 @@ table 50176 "CHU Portal User"
 
     trigger OnInsert()
     begin
-        if Id = CreateGuid() then
+        if IsNullGuid(Id) then
             Id := CreateGuid();
         if Email <> '' then
             Email := LowerCase(Email);
@@ -130,13 +137,6 @@ table 50176 "CHU Portal User"
     begin
         if Email <> '' then
             Email := LowerCase(Email);
-    end;
-
-    trigger OnValidate()
-    begin
-        // Portal accounts are never allowed to reference a missing customer:
-        // that would be the one place a student account could point at nothing.
-        ValidateIfCustomerExists("Customer No.");
     end;
 
     local procedure ValidateIfCustomerExists(CustomerNo: Code[20])

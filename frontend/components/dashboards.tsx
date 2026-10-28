@@ -1,5 +1,8 @@
 /**
- * Role-specific dashboard screens (UI prototype, mock data only).
+ * Role-specific dashboard screens.
+ *
+ * Every figure here is either zero or explicitly marked as missing a Business
+ * Central source: the dashboards no longer display invented totals.
  * Role switching is a frontend preview feature — no real authorization.
  */
 'use client'
@@ -27,19 +30,17 @@ import {
 } from 'lucide-react'
 
 import { Badge, DataTable, StatCard } from '@/components/shared'
-import { applications, feeTransactions, lecturerCourses, seedRegistrations, students, systemActivity, type StudentRegistration } from '@/lib/mock-data'
 
 type PageSetter = (page: string) => void
-
-const initials = (name: string) => name.split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)
 
 /* ------------------------------------------------------------------ */
 /* Administrator                                                        */
 /* ------------------------------------------------------------------ */
 
 export function AdminDashboard({ setPage }: { setPage: PageSetter }) {
-  const regs: StudentRegistration[] = seedRegistrations
-  const pending = regs.filter((r) => r.status === 'Pending').length
+  // Counters are zero until Business Central is connected and returns real
+  // records. Nothing on this dashboard is invented any more.
+  const pending = 0
 
   return (
     <>
@@ -53,23 +54,18 @@ export function AdminDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Total Users" value="—" note="no Business Central source yet" icon={Users} tone="green" />
-        <StatCard label="Student Registrations" value="—" note="no Business Central source yet" icon={GraduationCap} tone="green" />
-        <StatCard label="Pending Approvals" value={String(pending)} note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Applications (2026/27)" value="—" note="no Business Central source yet" icon={FileText} tone="purple" />
-        <StatCard label="Inactive Accounts" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
+        <StatCard label="Total Users" value="0" note="not connected to Business Central yet" icon={Users} tone="green" />
+        <StatCard label="Student Registrations" value="0" note="not connected to Business Central yet" icon={GraduationCap} tone="green" />
+        <StatCard label="Pending Approvals" value={String(pending)} note="not connected to Business Central yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Applications (2026/27)" value="0" note="not connected to Business Central yet" icon={FileText} tone="purple" />
+        <StatCard label="Inactive Accounts" value="0" note="not connected to Business Central yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading"><div><h3>Recent system activity</h3><p className="muted">Latest actions across modules</p></div><button className="more-button"><MoreHorizontal /></button></div>
           <div className="activity-feed">
-            {systemActivity.slice(0, 5).map((item) => (
-              <div className="approval-row" key={item.id}>
-                <div className="avatar applicant"><UserCircle /></div>
-                <div><strong>{item.title}</strong><span>{item.meta}</span></div>
-              </div>
-            ))}
+            <div className="table-empty">No system activity to show. Activity is recorded by the API and Business Central, which are not connected yet.</div>
           </div>
         </section>
 
@@ -105,21 +101,21 @@ export function RegistrarDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Registered Students" value="—" note="no Business Central source yet" icon={GraduationCap} tone="green" />
-        <StatCard label="Semester Registrations" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="green" />
-        <StatCard label="Pending Approvals" value="—" note="no Business Central source yet" icon={BookOpen} tone="amber" />
-        <StatCard label="Unit Registrations" value="—" note="no Business Central source yet" icon={CalendarDays} tone="purple" />
-        <StatCard label="Deferred Students" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
+        <StatCard label="Registered Students" value="0" note="not connected to Business Central yet" icon={GraduationCap} tone="green" />
+        <StatCard label="Semester Registrations" value="0" note="not connected to Business Central yet" icon={ClipboardCheck} tone="green" />
+        <StatCard label="Pending Approvals" value="0" note="not connected to Business Central yet" icon={BookOpen} tone="amber" />
+        <StatCard label="Unit Registrations" value="0" note="not connected to Business Central yet" icon={CalendarDays} tone="purple" />
+        <StatCard label="Deferred Students" value="0" note="not connected to Business Central yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid bottom-grid">
         <section className="panel">
           <div className="panel-heading"><div><h3>Registration status summary</h3><p className="muted">2026/27 · September intake</p></div><button className="more-button"><MoreHorizontal /></button></div>
           <div className="status-summary">
-            <div><Badge tone="green">Approved</Badge><strong>944</strong><span>students fully registered</span></div>
-            <div><Badge tone="amber">Pending</Badge><strong>268</strong><span>awaiting approval or payment</span></div>
-            <div><Badge tone="red">Rejected</Badge><strong>86</strong><span>documents to be corrected</span></div>
-            <div><Badge tone="blue">Deferred</Badge><strong>14</strong><span>approved for next intake</span></div>
+            <div><Badge tone="green">Approved</Badge><strong>0</strong><span>students fully registered</span></div>
+            <div><Badge tone="amber">Pending</Badge><strong>0</strong><span>awaiting approval or payment</span></div>
+            <div><Badge tone="red">Rejected</Badge><strong>0</strong><span>documents to be corrected</span></div>
+            <div><Badge tone="blue">Deferred</Badge><strong>0</strong><span>approved for next intake</span></div>
           </div>
           <div className="panel-footer-link">
             <button className="link-button" onClick={() => setPage('Registration Report')}>Open registration report <ArrowUp /></button>
@@ -127,7 +123,7 @@ export function RegistrarDashboard({ setPage }: { setPage: PageSetter }) {
         </section>
         <section className="panel table-panel">
           <div className="panel-heading"><div><h3>Recent student records</h3><p className="muted">Latest registrations processed</p></div><button className="link-button" onClick={() => setPage('Admitted Students')}>View all <ArrowUp /></button></div>
-          <DataTable rows={students.slice(0, 4)} type="students" onView={() => setPage('Admitted Students')} />
+          <DataTable rows={[]} type="students" onView={() => setPage('Admitted Students')} />
         </section>
       </div>
     </>
@@ -151,24 +147,18 @@ export function FinanceDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Fees Collected (YTD)" value="—" note="no Business Central source yet" icon={CircleDollarSign} tone="green" />
-        <StatCard label="Outstanding Balances" value="—" note="no Business Central source yet" icon={WalletCards} tone="amber" />
-        <StatCard label="Payments Today" value="—" note="no Business Central source yet" icon={CheckCircle2} tone="green" />
-        <StatCard label="Fee Clearance Centre" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Below Fee Threshold" value="—" note="no Business Central source yet" icon={AlertCircle} tone="red" />
+        <StatCard label="Fees Collected (YTD)" value="KES 0" note="no posted receipts in Business Central" icon={CircleDollarSign} tone="green" />
+        <StatCard label="Outstanding Balances" value="KES 0" note="no posted invoices in Business Central" icon={WalletCards} tone="amber" />
+        <StatCard label="Payments Today" value="0" note="no posted receipts in Business Central" icon={CheckCircle2} tone="green" />
+        <StatCard label="Fee Clearance Centre" value="0" note="not connected to Business Central yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Below Fee Threshold" value="0" note="not connected to Business Central yet" icon={AlertCircle} tone="red" />
       </div>
 
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading"><div><h3>Recent transactions</h3><p className="muted">Latest fee movements</p></div><button className="link-button" onClick={() => setPage('Fee Payments')}>View all <ArrowUp /></button></div>
           <div className="activity-feed">
-            {feeTransactions.slice(0, 5).map((t) => (
-              <div className="approval-row" key={t.ref}>
-                <div className="avatar applicant">{initials(t.student)}</div>
-                <div><strong>{t.student} · {t.amount}</strong><span>{t.detail} · {t.method} · {t.date}</span></div>
-                <Badge tone={t.status === 'Paid' ? 'green' : 'amber'}>{t.status}</Badge>
-              </div>
-            ))}
+            <div className="table-empty">No fee transactions yet. Receipts appear here once they are posted in Business Central.</div>
           </div>
         </section>
         <section className="panel">
@@ -202,24 +192,18 @@ export function LecturerDashboard({ setPage }: { setPage: PageSetter }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Assigned Courses" value="—" note="no Business Central source yet" icon={BookOpen} tone="green" />
-        <StatCard label="Enrolled Students" value="—" note="no Business Central source yet" icon={Users} tone="green" />
-        <StatCard label="Pending Grading" value="—" note="no Business Central source yet" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Classes This Week" value="—" note="no Business Central source yet" icon={CalendarDays} tone="purple" />
-        <StatCard label="Consultation Bookings" value="—" note="no Business Central source yet" icon={UserCircle} tone="red" />
+        <StatCard label="Assigned Courses" value="0" note="no lecturer source exists in the API yet" icon={BookOpen} tone="green" />
+        <StatCard label="Enrolled Students" value="0" note="no lecturer source exists in the API yet" icon={Users} tone="green" />
+        <StatCard label="Pending Grading" value="0" note="no lecturer source exists in the API yet" icon={ClipboardCheck} tone="amber" />
+        <StatCard label="Classes This Week" value="0" note="no lecturer source exists in the API yet" icon={CalendarDays} tone="purple" />
+        <StatCard label="Consultation Bookings" value="0" note="no lecturer source exists in the API yet" icon={UserCircle} tone="red" />
       </div>
 
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading"><div><h3>My courses</h3><p className="muted">September 2026 semester</p></div><button className="more-button"><MoreHorizontal /></button></div>
           <div className="activity-feed">
-            {lecturerCourses.map((c) => (
-              <div className="approval-row" key={c.code}>
-                <div className="avatar applicant">{c.code.replace(/\s/g, '')}</div>
-                <div><strong>{c.code} · {c.title}</strong><span>{c.semester}</span></div>
-                <div className="course-meta"><Badge tone="neutral">{c.students} students</Badge><button className="view-button" onClick={() => setPage('Admitted Students')}>Class list</button></div>
-              </div>
-            ))}
+            <div className="table-empty">No courses to show. The API has no lecturer or course-assignment endpoint yet.</div>
           </div>
         </section>
         <section className="panel">

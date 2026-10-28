@@ -130,6 +130,62 @@ export type Student = {
   } | null
 }
 
+/** AL API page 50183 (`programmes`, key `code`). */
+export type Programme = {
+  code: string
+  name: string
+  qualificationLevel: string | null
+  noOfStages: number
+  blocked: boolean
+  upfrontPaymentPct: number
+}
+
+/** AL API page 50186 (`units`, key `code`). */
+export type Unit = {
+  code: string
+  name: string
+  creditHours: number
+  blocked: boolean
+}
+
+/** AL API page 50185 (`semesters`, key `code`). */
+export type Semester = {
+  code: string
+  description: string | null
+  academicYearCode: string | null
+  startDate: string | null
+  endDate: string | null
+}
+
+/** AL API page 50187 (`studentApplications`, key `applicationNo`). */
+export type Application = {
+  applicationNo: string
+  firstName: string
+  middleName: string
+  lastName: string
+  dateOfBirth: string | null
+  gender: string | null
+  nationalIdNo: string | null
+  passportNo: string | null
+  email: string | null
+  phoneNo: string | null
+  programmeCode: string | null
+  academicYearCode: string | null
+  applicationDate: string | null
+  applicationFeeStatus: string | null
+  /** Draft | Submitted | HOD Approved | Rejected | Approved */
+  status: string | null
+  hodApprovedBy: string | null
+  hodApprovalDate: string | null
+  hodComments: string | null
+  deanApprovedBy: string | null
+  deanApprovalDate: string | null
+  deanComments: string | null
+  rejectedBy: string | null
+  rejectionDate: string | null
+  rejectionReason: string | null
+}
+
 export const api = {
   /** Unwrapped like every other endpoint here: callers get domain data, not an envelope. */
   async health(): Promise<Health> {
@@ -199,6 +255,34 @@ export const api = {
         `/api/v1/academic-years/${encodeURIComponent(code)}`,
       )
       return result.data
+    },
+  },
+
+  programmes: {
+    async list(
+      query: { search?: string; blocked?: boolean; qualificationLevel?: string; top?: number; skip?: number } = {},
+    ): Promise<Collection<Programme>> {
+      return toCollection(await request<Programme[]>('/api/v1/programmes', { query }))
+    },
+  },
+
+  units: {
+    async list(query: { search?: string; blocked?: boolean; top?: number; skip?: number } = {}): Promise<Collection<Unit>> {
+      return toCollection(await request<Unit[]>('/api/v1/units', { query }))
+    },
+  },
+
+  semesters: {
+    async list(query: { academicYearCode?: string; top?: number; skip?: number } = {}): Promise<Collection<Semester>> {
+      return toCollection(await request<Semester[]>('/api/v1/semesters', { query }))
+    },
+  },
+
+  applications: {
+    async list(
+      query: { status?: string; programmeCode?: string; academicYearCode?: string; search?: string; top?: number; skip?: number } = {},
+    ): Promise<Collection<Application>> {
+      return toCollection(await request<Application[]>('/api/v1/applications', { query }))
     },
   },
 }
