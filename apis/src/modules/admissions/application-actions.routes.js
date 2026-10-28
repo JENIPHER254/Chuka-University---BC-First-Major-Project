@@ -1,0 +1,74 @@
+import { Router } from 'express';
+import { validateRequest } from '../../middleware/validateRequest.js';
+import { authorize } from '../../middleware/authorize.js';
+import { ROLES } from '../../shared/constants/roles.js';
+import { createApplicationsResource } from '../../integrations/business-central/resources/applications.resource.js';
+import { createApplicationActionsController } from './application-actions.controller.js';
+import { createApplicationActionsService } from './application-actions.service.js';
+import {
+  applicationNoParamsSchema,
+  createApplicationBodySchema,
+  decisionBodySchema,
+} from './application-actions.validation.js';
+
+/**
+ * Write routes for applications.
+ *
+ * Every state change maps to exactly one AL operation, and the role gates follow
+ * the sequential workflow: only an Admissions Officer creates/submits, only a HOD
+ * records the HOD decision, only a Dean records the Dean decision (which is what
+ * admits the student). The stage is fixed by the route, so a caller cannot choose
+ * to act as a different approver.
+ *
+ * Each of these is non-idempotent by nature; AL's status checks make a duplicate
+ * call fail rather than double-apply, which is the intended protection.
+ */
+export function createApplicationActionsRouter({ bc }) {
+  const router = Router();
+  const controller = createApplicationActionsController({
+    service: createApplicationActionsService({
+      bc,
+      applicationsResource: createApplicationsResource({ bc }),
+    }),
+  });
+
+  const staff = [ROLES.ADMISSIONS_OFFICER, ROLES.ADMIN];
+
+  router.post(
+    '/',
+    authorize(...staff),
+    validateRequest({ body: createApplicationBodySchema }),
+    controller.create,
+  );
+
+  router.post(
+    '/:applicationNo/submit',
+    authorize(...staff),
+    validateRequest({ params: applicationNoParamsSchema }),
+    controller.submit,
+  );
+
+  router.post(
+    '/:applicationNo/hod-decision',
+    authorize(ROLES.HOD, ROLES.ADMIN),
+    validateRequest({ params: applicationNoParamsSchema, body: decisionBodySchema }),
+    controller.hodDecision,
+  );
+
+  router.post(
+    '/:applicationNo/dean-decision',
+    authorize(ROLES.DEAN, ROLES.ADMIN),
+    validateRequest({ params: applicationNoParamsSchema, body: decisionBodySchema }),
+    controller.deanDecision,
+  );
+
+  // Semantically a read, so it is a GET; the AL operation behind it is an action.
+  router.get(
+    '/:applicationNo/student',
+    authorize(ROLES.ADMISSIONS_OFFICER, ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: applicationNoParamsSchema }),
+    controller.studentNo,
+  );
+
+  return router;
+}

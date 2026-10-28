@@ -26,8 +26,11 @@ Base URL (verify against BC260): `http://localhost:7048/BC260/api/chukauniversit
 
 Publish the codeunit on the **Web Services** page (Object Type: Code Unit, Object Id 50193, Service Name e.g. `admissionActions`) and re-check the exact action URL in `$metadata`; actions are invoked with `POST`.
 
+`CreateApplication` delegates JSON parsing to codeunit **50194 `CHU Application Intake`**, so 50193 stays a pure delegation layer and submission rules stay in 50153. The intake leaves `Status` at Draft and `Application Fee Status` at `Not Paid` by design — accepting either from a caller would bypass the approval workflow and the fee gate. There is still no operation to mark the fee paid: that happens on the application card in Business Central, which is why a Node-created application is usually submitted after a staff member records the payment.
+
 | Action | Parameters | Returns | Main failures |
 |---|---|---|---|
+| `CreateApplication` | PayloadJson (JSON string) | application No. | Missing setup; invalid JSON; missing first/last name, programme or academic year; programme blocked; programme/year not found. Creates a **Draft** only — status and application-fee status are never taken from the caller. |
 | `SubmitApplication` | ApplicationNo | — | Missing setup; draft-mandatory; identifiers; programme blocked; fee unpaid; duplicate application. |
 | `ApproveAsHOD` | ApplicationNo, Comments | — | Status ≠ Submitted. |
 | `RejectAsHOD` | ApplicationNo, Reason | — | Status ≠ Submitted. |

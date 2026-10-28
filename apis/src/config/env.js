@@ -1,0 +1,195 @@
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { config as loadDotenv } from 'dotenv';
+import { z } from 'zod';
+
+/**
+ * Environment loading and validation.
+ *
+ * Design decisions:
+ *  - `.env` is resolved from the `apis/` folder, not from process.cwd(), so the
+ *    server behaves the same however it is started (npm, pm2, an IDE).
+ *  - Validation happens once at boot and throws with every problem at once.
+ *    A service that starts with half a configuration fails later, in a request,
+ *    where it is far harder to diagnose.
+ *  - Nothing else in the codebase reads process.env: modules import `config`.
+ *  - Business Central credentials are allowed to be absent so the foundation can
+ *    run before the connection is verified. `config.bc.configured` reports the
+ *    truth, and /health exposes it. A Business Central call without them fails
+ *    with a clear message instead of a 401 from the server.
+ */
+
+const ENV_FILE_PATH = fileURLToPath(new URL('../../.env', import.meta.url));
+
+const LOG_LEVELS = ['error', 'warn', 'info', 'debug'];
+
+/** Treat "" (a copied-but-unfilled .env line) as "not set". */
+function emptyToUndefined(value) {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+function isHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
+
+const optionalHttpUrl = z
+  .preprocess(emptyToUndefined, z.string().optional())
+  .refine((value) => value === undefined || isHttpUrl(value), {
+    message: 'must be an absolute http(s) URL',
+  });
+
+const withDefault = (schema, fallback) => z.preprocess(emptyToUndefined, schema.default(fallback));
+
+const envSchema = z.object({
+  NODE_ENV: withDefault(z.enum(['development', 'test', 'production']), 'development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  // Loopback by default: the API currently returns applicant and student personal
+  // data and has no authentication yet. Binding to 127.0.0.1 means a missing
+  // firewall rule cannot expose it to the campus network by accident. Set
+  // HOST=0.0.0.0 only behind authentication (Phase 7).
+  HOST: withDefault(z.string(), '127.0.0.1'),
+  CORS_ORIGIN: withDefault(z.string(), 'http://localhost:3000'),
+  LOG_LEVEL: withDefault(z.enum(LOG_LEVELS), 'info'),
+
+  BC_BASE_URL: optionalHttpUrl,
+  BC_COMPANY_ID: optionalString,
+  BC_COMPANY_NAME: optionalString,
+  // basic = web service access key (HTTP Basic); ntlm = Windows authentication.
+  BC_AUTH_MODE: withDefault(z.enum(['basic', 'ntlm']), 'basic'),
+  BC_USERNAME: optionalString,
+  BC_ACCESS_KEY: optionalString,
+  BC_PASSWORD: optionalString,
+  BC_DOMAIN: optionalString,
+  BC_WORKSTATION: optionalString,
+  BC_API_PUBLISHER: withDefault(z.string(), 'chukauniversity'),
+  BC_API_GROUP: withDefault(z.string(), 'admissions'),
+  BC_API_VERSION: withDefault(z.string(), 'v1.0'),
+  BC_ACTION_SERVICE: withDefault(z.string(), 'admissionActions'),
+  BC_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
+  BC_MAX_PAGES: z.coerce.number().int().min(1).max(200).default(20),
+
+  // --- Portal authentication ---------------------------------------------
+  // Required in production; when absent in development a per-process random secret
+  // is used, which invalidates tokens on restart instead of shipping a weak one.
+  AUTH_JWT_SECRET: optionalString,
+  AUTH_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
+  AUTH_ISSUER: withDefault(z.string(), 'chuka-university-api'),
+  AUTH_AUDIENCE: withDefault(z.string(), 'chuka-university-portal'),
+  AUTH_USERS_FILE: optionalString,
+});
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const nested of Object.values(value)) deepFreeze(nested);
+  }
+  return value;
+}
+
+function toCorsOrigins(value) {
+  return value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Turn a raw environment map into the frozen application config object.
+ * Exported separately so it can be unit-tested without touching the process.
+ *
+ * @param {Record<string, unknown>} source
+ */
+export function parseEnv(source = process.env) {
+  const result = envSchema.safeParse(source);
+
+  if (!result.success) {
+    const problems = result.error.issues
+      .map((issue) => `  - ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${problems}`);
+  }
+
+  const env = result.data;
+  const corsOrigins = toCorsOrigins(env.CORS_ORIGIN);
+
+  const bc = {
+    baseUrl: env.BC_BASE_URL,
+    companyId: env.BC_COMPANY_ID,
+    companyName: env.BC_COMPANY_NAME,
+    authMode: env.BC_AUTH_MODE,
+    username: env.BC_USERNAME,
+    accessKey: env.BC_ACCESS_KEY,
+    password: env.BC_PASSWORD,
+    domain: env.BC_DOMAIN,
+    workstation: env.BC_WORKSTATION,
+    api: {
+      publisher: env.BC_API_PUBLISHER,
+      group: env.BC_API_GROUP,
+      version: env.BC_API_VERSION,
+    },
+    actionService: env.BC_ACTION_SERVICE,
+    timeoutMs: env.BC_TIMEOUT_MS,
+    maxPages: env.BC_MAX_PAGES,
+  };
+
+  // Both company identifiers are required: API pages are addressed by company
+  // GUID, ODataV4 actions by company name. The credential requirement depends on
+  // the auth mode: an access key for basic, a password for NTLM.
+  const missing = [];
+  if (!bc.baseUrl) missing.push('BC_BASE_URL');
+  if (!bc.companyId) missing.push('BC_COMPANY_ID');
+  if (!bc.companyName) missing.push('BC_COMPANY_NAME');
+  if (!bc.username) missing.push('BC_USERNAME');
+  if (bc.authMode === 'ntlm') {
+    if (!bc.password) missing.push('BC_PASSWORD');
+  } else if (!bc.accessKey) {
+    missing.push('BC_ACCESS_KEY');
+  }
+
+  bc.missing = missing;
+  bc.configured = missing.length === 0;
+
+  if (env.AUTH_JWT_SECRET && env.AUTH_JWT_SECRET.length < 32) {
+    throw new Error('Invalid environment configuration:\n  - AUTH_JWT_SECRET: must be at least 32 characters');
+  }
+  if (env.NODE_ENV === 'production' && !env.AUTH_JWT_SECRET) {
+    throw new Error(
+      'Invalid environment configuration:\n  - AUTH_JWT_SECRET: required in production (32+ characters)',
+    );
+  }
+
+  const auth = {
+    jwtSecret: env.AUTH_JWT_SECRET ?? randomBytes(32).toString('hex'),
+    // Surfaced so the server can warn that tokens will not survive a restart.
+    ephemeralSecret: !env.AUTH_JWT_SECRET,
+    tokenTtlMinutes: env.AUTH_TOKEN_TTL_MINUTES,
+    issuer: env.AUTH_ISSUER,
+    audience: env.AUTH_AUDIENCE,
+    usersFile: env.AUTH_USERS_FILE ?? fileURLToPath(new URL('../../.auth/users.json', import.meta.url)),
+  };
+
+  return deepFreeze({
+    env: env.NODE_ENV,
+    isProduction: env.NODE_ENV === 'production',
+    isTest: env.NODE_ENV === 'test',
+    port: env.PORT,
+    host: env.HOST,
+    corsOrigins,
+    logLevel: env.LOG_LEVEL,
+    bc,
+    auth,
+  });
+}
+
+loadDotenv({ path: ENV_FILE_PATH, quiet: true });
+
+export const config = parseEnv(process.env);

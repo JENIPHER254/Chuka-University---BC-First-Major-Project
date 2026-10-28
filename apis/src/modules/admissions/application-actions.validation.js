@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+/**
+ * Write-side schemas for applications.
+ *
+ * These mirror what AL codeunit 50194 accepts. They validate *shape* only: the
+ * business rules (programme blocked, fee paid, duplicates, status transitions)
+ * live in AL and are re-checked there on every call. Duplicating them here would
+ * create two versions of the truth.
+ *
+ * Note what is deliberately absent: `status` and `applicationFeeStatus`. A client
+ * cannot declare its own application approved or its fee paid.
+ */
+
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be an ISO date (YYYY-MM-DD)');
+
+const optionalText = (max) => z.string().trim().max(max).optional();
+
+export const createApplicationBodySchema = z.strictObject({
+  firstName: z.string().trim().min(1).max(50),
+  middleName: optionalText(50),
+  lastName: z.string().trim().min(1).max(50),
+  dateOfBirth: isoDate.optional(),
+  gender: z.enum(['Male', 'Female', 'Other', 'Not Specified']).optional(),
+  nationalIdNo: optionalText(20),
+  passportNo: optionalText(20),
+  email: z.string().trim().email().max(80).optional(),
+  phoneNo: optionalText(30),
+  parentGuardianName: optionalText(100),
+  parentGuardianPhone: optionalText(30),
+  programmeCode: z.string().trim().min(1).max(10),
+  academicYearCode: z.string().trim().min(1).max(10),
+});
+
+export const applicationNoParamsSchema = z.object({
+  applicationNo: z.string().trim().min(1).max(20),
+});
+
+const decisionBase = {
+  comments: z.string().trim().max(250).optional(),
+};
+
+export const decisionBodySchema = z
+  .strictObject({
+    decision: z.enum(['approve', 'reject']),
+    ...decisionBase,
+  })
+  .refine((body) => body.decision !== 'reject' || (body.comments && body.comments.length > 0), {
+    message: 'A rejection requires a reason in `comments`',
+    path: ['comments'],
+  });

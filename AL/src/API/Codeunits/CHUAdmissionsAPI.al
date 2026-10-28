@@ -13,6 +13,17 @@ codeunit 50193 "CHU Admissions API"
     Access = Public;
 
     [ServiceEnabled]
+    procedure CreateApplication(PayloadJson: Text): Code[20]
+    var
+        Intake: Codeunit "CHU Application Intake";
+    begin
+        // Creates a Draft only. Status and application-fee status are never taken
+        // from the caller: that would bypass the sequential approval workflow and
+        // the fee gate that submission enforces.
+        exit(Intake.CreateFromJson(PayloadJson));
+    end;
+
+    [ServiceEnabled]
     procedure SubmitApplication(ApplicationNo: Code[20])
     var
         AppMgt: Codeunit "CHU Application Management";

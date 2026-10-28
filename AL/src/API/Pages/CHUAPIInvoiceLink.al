@@ -28,7 +28,7 @@ page 50192 "CHU API Invoice Link"
             {
                 field(studentNo; Rec."Student No.") { }
                 field(chargeCode; Rec."Charge Code") { }
-                field(semestereCode; Rec."Semester Code") { }
+                field(semesterCode; Rec."Semester Code") { }
                 field(invoiceNo; Rec."Invoice No.") { }
                 field(amount; Rec.Amount) { }
                 field(invoiceDate; Rec."Invoice Date") { }

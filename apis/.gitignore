@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment: real credentials never leave the machine
+.env
+.env.local
+.env.*.local
+
+# Logs and coverage
+*.log
+npm-debug.log*
+coverage/
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+
+# Portal identity store (created by scripts/create-user.js)
+.auth/

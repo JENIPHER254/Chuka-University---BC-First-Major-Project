@@ -46,8 +46,10 @@ page 50187 "CHU API Application"
                 field(status; Rec.Status) { }
                 field(hodApprovedBy; Rec."HOD Approved By") { }
                 field(hodApprovalDate; Rec."HOD Approval Date") { }
+                field(hodComments; Rec."HOD Comments") { }
                 field(deanApprovedBy; Rec."Dean Approved By") { }
                 field(deanApprovalDate; Rec."Dean Approval Date") { }
+                field(deanComments; Rec."Dean Comments") { }
                 field(rejectedBy; Rec."Rejected By") { }
                 field(rejectionDate; Rec."Rejection Date") { }
                 field(rejectionReason; Rec."Rejection Reason") { }
