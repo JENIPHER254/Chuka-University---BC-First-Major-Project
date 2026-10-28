@@ -46,7 +46,9 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
     if (!bc.companyName) missing.push('BC_COMPANY_NAME');
     if (!bc.username) missing.push('BC_USERNAME');
     if (bc.authMode === 'ntlm') {
-      if (!bc.password) missing.push('BC_PASSWORD');
+      if (bc.password === undefined || bc.password === null) {
+        missing.push('BC_PASSWORD');
+      }
     } else if (!bc.accessKey) {
       missing.push('BC_ACCESS_KEY');
     }

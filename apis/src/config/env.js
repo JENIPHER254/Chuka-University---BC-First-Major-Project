@@ -41,6 +41,11 @@ function isHttpUrl(value) {
 
 const optionalString = z.preprocess(emptyToUndefined, z.string().optional());
 
+const optionalPassword = z.preprocess(
+  (value) => (typeof value === 'string' ? value : undefined),
+  z.string().optional(),
+);
+
 const optionalHttpUrl = z
   .preprocess(emptyToUndefined, z.string().optional())
   .refine((value) => value === undefined || isHttpUrl(value), {
@@ -67,7 +72,7 @@ const envSchema = z.object({
   BC_AUTH_MODE: withDefault(z.enum(['basic', 'ntlm']), 'basic'),
   BC_USERNAME: optionalString,
   BC_ACCESS_KEY: optionalString,
-  BC_PASSWORD: optionalString,
+  BC_PASSWORD: optionalPassword,
   BC_DOMAIN: optionalString,
   BC_WORKSTATION: optionalString,
   BC_API_PUBLISHER: withDefault(z.string(), 'chukauniversity'),
@@ -156,7 +161,9 @@ export function parseEnv(source = process.env) {
   if (!bc.companyName) missing.push('BC_COMPANY_NAME');
   if (!bc.username) missing.push('BC_USERNAME');
   if (bc.authMode === 'ntlm') {
-    if (!bc.password) missing.push('BC_PASSWORD');
+    if (bc.password === undefined || bc.password === null) {
+      missing.push('BC_PASSWORD');
+    }
   } else if (!bc.accessKey) {
     missing.push('BC_ACCESS_KEY');
   }
