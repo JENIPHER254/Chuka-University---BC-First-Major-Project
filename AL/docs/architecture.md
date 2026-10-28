@@ -1,0 +1,87 @@
+# Architecture — Chuka University Admissions & Registration (AL extension)
+
+Extension identity: publisher `ChukaUniversity`, app id `3b7703dc-cfbb-4f37-a09b-1f1392e023e2`, IDs **50100–50199** (the range this on-prem environment permits), target BC260 on-prem (Base App 26.18.55014.0, confirmed against `.alpackages` symbols). Status: **Modules 1–11 implemented** (test framework remains a documented prerequisite).
+
+Design layers (in dependency order):
+
+```
+Common (enums, shared validation)           <- depended on by everything below
+Setup (University Setup + number series)    <- depends on: Common
+Academic master data                        <- depends on: Common
+Admissions / Students                       <- depends on: Setup, Academic
+Charges / Registration / Finance            <- depends on: Admissions, Academic, Setup
+Documents (reports) / Security / API        <- depends on: all above
+```
+
+## Numbering convention
+
+Number generation goes through the standard `No. Series` codeunit (`GetNextNo(SeriesCode, WorkDate(), true)`) driven by series codes configured in University Setup: applications (50150 OnInsert), admissions (50165 OnInsert + Admission Management), registrations (50195 OnInsert), invoices/credit memos (Finance Management, series from standard Sales & Receivables Setup). **If the compiler rejects the exact `No. Series` signature**, adjust the call per IntelliSense and update this doc — it is the one Base App API flagged as verify-on-compile.
+
+## Module 1 — University Setup
+
+| ID | Object | Responsibility |
+|---|---|---|
+| 50110 | table `CHU University Setup` | Singleton: app/admission/registration No. Series, default Customer posting groups, upfront payment % (default 50), fee + fee account, VC signatory block. |
+| 50111 | page `CHU University Setup` | Administration card, lazy bootstrap, insert/delete locked. |
+| 50112 | codeunit `CHU Setup Management` | `GetSetup`, `EnsureSetupRecord`, `CheckRequiredSetupFields` gate, series accessors incl. `GetRegistrationNoSeries`. |
+
+## Module 2 — Academic master data
+
+Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Year), 50136 (Semester, child→parent year link, YearKey), 50139 (Unit), 50142 (Programme Unit allocation: composite PK, stage validation, Mandatory, Unit Name FlowField); codeunit 50120 `CHU Academic Validation` (`UnitInProgrammeExists`). Cards/lists/part 50131–50144. Delete guards live in the referenced masters' OnDelete; the same pattern is what Modules 3/7 rely on.
+
+## Shared enums
+
+50101 Application Status, 50102 Admission Status, 50103 Registration Status, 50104 Charge Account Type, 50105 Qualification Level (ordinal), 50106 Gender, 50107 Application Fee Status.
+
+## Module 3/4 — Applications and sequential approval
+
+| ID | Object | Responsibility |
+|---|---|---|
+| 50150 | table `CHU Application` | Full applicant record; OnInsert numbers from setup series; audit fields read-only on pages; OnDelete allows Draft/Rejected only. |
+| 50151/50152 | pages | Card (actions: Submit, HOD Approve/Reject, Dean Approve/Reject) + read-back list. |
+| 50153 | codeunit `CHU Application Management` | `SubmitApplication` + `ValidateSubmission`: identity fields, programme not blocked, fee paid/waived, duplicate application per ID/passport per year. |
+| 50154 | codeunit `CHU HOD Approval` | Approve/Reject while status=Submitted. Separate object so permissions can isolate the role. |
+| 50155 | codeunit `CHU Dean Approval` | Approve/Reject while status=HOD Approved; approval triggers admission in the same transaction (rollback semantics). |
+
+Order enforcement is a status check inside the codeunits, valid regardless of the caller (card, API, test).
+
+## Module 5 — Admission and Customer creation
+
+`CHU Student` (50165: admission no. = PK = Customer No; pageextension deliberately NOT used — academic data lives here), pages 50166/50167, codeunit 50168 `CHU Admission Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates the Student row and the standard `Customer` with posting groups from setup in one transaction.
+
+## Module 6 — Charges
+
+`CHU Charge` 50180 (conditional TableRelation Account No. by Account Type; scope fields use blank=any; VAT comes from `VAT Prod. Posting Group` + standard VAT Posting Setup; OnInsert/Modify require the account), pages 50181/50182.
+
+## Module 7 — Registration
+
+| ID | Object | Responsibility |
+|---|---|---|
+| 50195 | table `CHU Student Registration` | Header; one per student+semester (creation-time check); FlowFields for student context. |
+| 50196 | table `CHU Registered Unit` | Line; **OnInsert routes through Registration Management** so manual/API lines cannot bypass validation. |
+| 50197–50199, 50146 | pages | Card + list + ListPart + cross-registration list. |
+| 50145 | codeunit `CHU Registration Management` | `CreateSemesterRegistration` (student/customer/programme/semester gates, duplicate check), `RegisterUnit`, `CommitRegistration` (lines+header → Registered with fresh threshold check), `CancelRegistration`, `ValidateUnitForRegistration` (shared validator: unit exists/blocked, allocation at stage, duplicate within and across same student+semester, threshold NOW). |
+
+## Module 8 — Billing and finance
+
+`CHU Invoice Link` (50147) + list 50149; codeunit 50148 `CHU Finance Management`:
+- `GenerateStudentInvoice`: eligibility scan first (fails before creating a header), then ONE standard Sales Invoice with lines per unbilled mandatory charge (G/L or Item), then link rows.
+- `CreateCreditMemo`: only for POSTED invoices, then marks the link credited.
+- `CalcQualifyingPaymentPercent`: documented formula `Round((Sum(linked Amount) - Sum(Cust. Ledger Remaining Amt.)) / Sum(linked Amount) * 100, 0.01)` clamped 0..100; unposted invoices count as due, Remaining automatically accounts for payments AND applied credit memos.
+- `EffectiveThresholdPercent`: programme override > 0 wins, else setup default.
+
+## Module 9 — Reports
+
+50156 Admission Letter (single record + VC signatory from setup), 50157 Admission List, 50158 Semester Registration List, 50159 Unit Registration List, 50160 Student Billing Summary. Dates/enums are pre-formatted to text in the report code so layouts never depend on regional settings. Layouts are minimal handwritten RDLC at `src/Documents/Layouts/*.rdl` — verify against compile (see testing guide).
+
+## Module 10 — Security
+
+`CHU Master Data Read` (50175) shared read-only set included by all roles; working roles 50169 ADM OFFICER (submit only), 50170 HOD, 50171 DEAN, 50172 REGISTRAR, 50173 FINANCE; 50174 ADMIN keeps setup and master data RIMD. Defense in depth: table triggers (deletion guards, account checks), read-only workflow/audit fields on pages, per-actor codeunits for approval/registration/billing operations, status-gated procedures, and API pages with Insert/Delete/Modify disabled for business records.
+
+## Module 11 — API
+
+Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50193 `CHU Admissions API` exposes all business operations as `[ServiceEnabled]` OData actions delegating to the dedicated codeunits — no logic in the API layer, unrestricted writes excluded.
+
+## Tests
+
+Self-contained smoke suite: codeunit 50108 `CHU Smoke Tests` (run from page 50109) covers submission validation, out-of-order Dean approval failure, duplicate admission, duplicate unit registration, and threshold blocking for an unpaid semester; `TryFunction`-based, cleans up all TST data. Microsoft Test Framework remains a prerequisite for the full test-codeunit layer (testing guide).

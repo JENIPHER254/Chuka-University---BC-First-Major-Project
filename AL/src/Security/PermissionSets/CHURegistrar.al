@@ -1,0 +1,28 @@
+
+/// <summary>
+/// Module 10. Registrar: runs semester/unit registration and reviews
+/// registrations. Read-only on students (needed for context) and charges
+/// (to understand thresholds); no billing or approval powers.
+/// </summary>
+permissionset 50172 "CHU REGISTRAR"
+{
+    Caption = 'Chuka Registrar';
+    Assignable = true;
+    IncludedPermissionSets = "CHU Master Data Read";
+
+    Permissions =
+        tabledata "CHU Student" = R,
+        tabledata "CHU Application" = R,
+        tabledata "CHU Student Registration" = RIMD,
+        tabledata "CHU Registered Unit" = RIMD,
+        tabledata "CHU Charge" = R,
+        tabledata "CHU Invoice Link" = R,
+        page "CHU Student" = X,
+        page "CHU Student List" = X,
+        page "CHU Application List" = X,
+        page "CHU Student Registration" = X,
+        page "CHU Student Registration List" = X,
+        page "CHU Registered Units" = X,
+        page "CHU Registered Units List" = X,
+        codeunit "CHU Registration Management" = X;
+}
