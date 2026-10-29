@@ -13,7 +13,8 @@ permissionset 50173 "CHU FINANCE"
     IncludedPermissionSets = "CHU Master Data Read";
 
     Permissions =
-        tabledata "CHU Student" = R,
+        tabledata Customer = R,
+        tabledata "Gen. Journal Line" = R,
         tabledata "CHU Charge" = RIMD,
         tabledata "CHU Invoice Link" = RIMD,
         tabledata "CHU Student Registration" = R,
@@ -21,6 +22,7 @@ permissionset 50173 "CHU FINANCE"
         page "CHU Charge" = X,
         page "CHU Charge List" = X,
         page "CHU Invoice Link List" = X,
+        page "CHU API Cash Receipt Journal" = X,
         page "CHU Student List" = X,
         codeunit "CHU Finance Management" = X;
 }

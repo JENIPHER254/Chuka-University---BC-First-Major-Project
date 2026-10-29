@@ -1,12 +1,13 @@
 
 /// <summary>
-/// Module 5. Admission = converting an Approved application into a Student
-/// record plus a standard Customer, in ONE transaction. Design decisions:
+/// Module 5. Admission = converting an Approved application into the standard
+/// Customer record, in ONE transaction. University student fields are stored
+/// on the Customer table extension so Customer is the single student master.
+/// Design decisions:
 /// - Duplicate prevention is two-sided: by application number (the same
 ///   approval cannot admit twice) and by national ID (a second admission of
 ///   the same person via a different application is also refused).
-/// - The Customer gets its "No." = admission number (supported: Customer
-///   OnInsert keeps an explicitly assigned number) and the posting groups
+/// - The Customer gets its "No." = admission number and the posting groups
 ///   from University Setup. No ledger records are touched here — billing
 ///   goes through the standard Sales Header/Line pipeline in Module 8.
 /// </summary>
@@ -25,7 +26,7 @@ codeunit 50168 "CHU Admission Management"
 
     local procedure CheckAdmissionEligibility(var Application: Record "CHU Application")
     var
-        Student: Record "CHU Student";
+        Customer: Record Customer;
         SetupMgt: Codeunit "CHU Setup Management";
     begin
         // Admission creates the student's Customer, so the posting groups it
@@ -38,24 +39,27 @@ codeunit 50168 "CHU Admission Management"
             Application.FieldError("Application Fee Status", 'must be paid or waived');
 
         // Side 1: the application cannot admit twice.
-        Student.SetRange("Application No.", Application."Application No.");
-        if not Student.IsEmpty() then
-            Error('Application %1 has already been admitted (student %2).', Application."Application No.", Student."No.");
+        Customer.SetRange("CHU Application No.", Application."Application No.");
+        if not Customer.IsEmpty() then begin
+            Customer.FindFirst();
+            Error('Application %1 has already been admitted (customer %2).', Application."Application No.", Customer."No.");
+        end;
 
         // Side 2: the person cannot be admitted twice via two applications.
         // Passport-only applicants are not caught here (no passport field on
         // the student record); National ID dedupe covers the mainstream.
         if Application."National ID No." <> '' then begin
-            Student.Reset();
-            Student.SetRange("National ID No.", Application."National ID No.");
-            if not Student.IsEmpty() then
-                Error('A student with National ID %1 already exists (%2).', Application."National ID No.", Student."No.");
+            Customer.Reset();
+            Customer.SetRange("CHU National ID No.", Application."National ID No.");
+            if not Customer.IsEmpty() then begin
+                Customer.FindFirst();
+                Error('A student with National ID %1 already exists (%2).', Application."National ID No.", Customer."No.");
+            end;
         end;
     end;
 
     local procedure CreateStudentAndCustomer(var Application: Record "CHU Application")
     var
-        Student: Record "CHU Student";
         Customer: Record Customer;
         NoSeries: Codeunit "No. Series";
         SetupMgt: Codeunit "CHU Setup Management";
@@ -70,24 +74,8 @@ codeunit 50168 "CHU Admission Management"
 
         UnivSetup := SetupMgt.GetSetup();
 
-        Student.Init();
-        Student."No." := NoSeries.GetNextNo(SetupMgt.GetNoSeriesCode(true), WorkDate(), true);
-        Student."First Name" := Application."First Name";
-        Student."Middle Name" := Application."Middle Name";
-        Student."Last Name" := Application."Last Name";
-        Student."Date of Birth" := Application."Date of Birth";
-        Student.Gender := Application.Gender;
-        Student."National ID No." := Application."National ID No.";
-        Student.Email := Application.Email;
-        Student."Phone No." := Application."Phone No.";
-        Student."Programme Code" := Application."Programme Code";
-        Student."Academic Year Code" := Application."Academic Year Code";
-        Student."Application No." := Application."Application No.";
-        Student."Admission Date" := WorkDate();
-        Student.Insert(true);
-
         Customer.Init();
-        Customer."No." := Student."No."; // admission number doubles as the Customer No.
+        Customer."No." := NoSeries.GetNextNo(SetupMgt.GetNoSeriesCode(true), WorkDate(), true);
         Customer.Name := FullName;
         Customer.Contact := FullName;
         Customer.Validate("Customer Posting Group", UnivSetup."Default Customer Posting Group");
@@ -95,9 +83,17 @@ codeunit 50168 "CHU Admission Management"
         Customer.Validate("VAT Bus. Posting Group", UnivSetup."Default VAT Bus. Posting Group");
         Customer."Phone No." := Application."Phone No.";
         Customer."E-Mail" := Application.Email;
+        Customer."CHU First Name" := Application."First Name";
+        Customer."CHU Middle Name" := Application."Middle Name";
+        Customer."CHU Last Name" := Application."Last Name";
+        Customer."CHU Date of Birth" := Application."Date of Birth";
+        Customer."CHU Gender" := Application.Gender;
+        Customer."CHU National ID No." := Application."National ID No.";
+        Customer."CHU Programme Code" := Application."Programme Code";
+        Customer."CHU Academic Year Code" := Application."Academic Year Code";
+        Customer."CHU Application No." := Application."Application No.";
+        Customer."CHU Admission Date" := WorkDate();
+        Customer."CHU Student Blocked" := false;
         Customer.Insert(true);
-
-        Student."Customer No." := Customer."No.";
-        Student.Modify(true);
     end;
 }

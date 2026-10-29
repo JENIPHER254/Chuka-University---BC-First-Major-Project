@@ -59,7 +59,9 @@ export function createApplicationActionsService({ bc, applicationsResource }) {
     },
 
     async submit(applicationNo) {
-      await bc.postAction('SubmitApplication', { applicationNo });
+      const existing = await loadApplication(applicationNo);
+      const canonicalApplicationNo = existing.applicationNo.trim();
+      await bc.postAction('SubmitApplication', { applicationNo: canonicalApplicationNo });
 
       const { value, warnings } = await readBack('the application', () =>
         loadApplication(applicationNo),
@@ -69,8 +71,12 @@ export function createApplicationActionsService({ bc, applicationsResource }) {
     },
 
     async confirmPayment({ applicationNo, paymentCode, paymentDate, paymentAmount }) {
+      // Re-read first and use Business Central's canonical key. This prevents a
+      // stale or padded value from the browser popup from reaching the action.
+      const existing = await loadApplication(applicationNo);
+      const canonicalApplicationNo = existing.applicationNo.trim();
       await bc.postAction('ConfirmApplicationPayment', {
-        applicationNo,
+        applicationNo: canonicalApplicationNo,
         paymentCode,
         paymentDate,
         paymentAmount,

@@ -78,6 +78,22 @@ table 50110 "CHU University Setup"
             TableRelation = "No. Series";
         }
 
+        field(34; "Cash Receipt Journal Template"; Code[10])
+        {
+            Caption = 'Cash Receipt Journal Template';
+            TableRelation = "Gen. Journal Template".Name where(Type = const("Cash Receipts"));
+        }
+        field(35; "Cash Receipt Journal Batch"; Code[10])
+        {
+            Caption = 'Cash Receipt Journal Batch';
+            TableRelation = "Gen. Journal Batch".Name where("Journal Template Name" = field("Cash Receipt Journal Template"));
+        }
+        field(36; "Application Fee Bank Account"; Code[20])
+        {
+            Caption = 'Application Fee Bank Account';
+            TableRelation = "Bank Account";
+        }
+
         // ---- Signatory block used by Module 9 report layouts ----
         field(40; "VC Signatory Name"; Text[100])
         {

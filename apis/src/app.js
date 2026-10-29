@@ -34,6 +34,7 @@ import { createChargesRouter } from './modules/charges/charges.routes.js';
 import { createRegistrationRouter } from './modules/registration/registration.routes.js';
 import { createBillingRouter } from './modules/finance/billing.routes.js';
 import { createInvoiceLinksRouter } from './modules/finance/invoice-links/invoice-links.routes.js';
+import { createCashReceiptJournalsRouter } from './modules/finance/cash-receipt-journals/cash-receipt-journals.routes.js';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createDocsRouter } from './docs/openapi.js';
 
@@ -166,6 +167,7 @@ export function createApp({
   api.use('/registrations', createRegistrationRouter({ bc }));
   api.use('/finance', createBillingRouter({ bc }));
   api.use('/invoice-links', createInvoiceLinksRouter({ finance: resources.finance }));
+  api.use('/cash-receipt-journals', createCashReceiptJournalsRouter({ finance: resources.finance }));
   api.use('/users', createUsersRouter({ userRepository, logger }));
   // Counts derived from the read-only AL API pages; no writes, no new AL object.
   api.use(

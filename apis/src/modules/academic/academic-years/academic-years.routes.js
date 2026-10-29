@@ -23,13 +23,13 @@ export function createAcademicYearsRouter({ academic }) {
   // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(
     '/',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ query: listAcademicYearsQuerySchema }),
     controller.list,
   );
   router.get(
     '/:code',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ params: academicYearCodeBodySchema }),
     controller.getByCode,
   );
@@ -44,13 +44,13 @@ export function createAcademicYearsRouter({ academic }) {
 
   router.post(
     '/list',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: listAcademicYearsBodySchema }),
     controller.list,
   );
   router.post(
     '/get',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: academicYearCodeBodySchema }),
     controller.getByCode,
   );

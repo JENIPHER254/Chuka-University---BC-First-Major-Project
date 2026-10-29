@@ -13,7 +13,7 @@ permissionset 50169 "CHU ADM OFFICER"
 
     Permissions =
         tabledata "CHU Application" = RIMD,
-        tabledata "CHU Student" = R,
+        tabledata Customer = R,
         tabledata "CHU University Setup" = R,
         page "CHU Application" = X,
         page "CHU Application List" = X,

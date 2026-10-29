@@ -56,6 +56,31 @@ export type DashboardSummary = {
   students: { total: number; truncated: boolean }
 }
 
+export type CashReceiptJournal = {
+  id: string
+  journalTemplateName: string | null
+  journalBatchName: string | null
+  lineNo: number | null
+  postingDate: string | null
+  documentType: string | null
+  documentNo: string | null
+  accountType: string | null
+  accountNo: string | null
+  description: string | null
+  amount: number
+  amountLcy: number | null
+  balAccountType: string | null
+  balAccountNo: string | null
+  applied: boolean
+  appliesToDocType: string | null
+  appliesToDocNo: string | null
+  correction: boolean
+  departmentCode: string | null
+  programmeCode: string | null
+  applicationNo: string | null
+  paymentCode: string | null
+}
+
 /** A paged collection result, with the API's paging metadata. */
 export type Collection<T> = {
   items: T[]
@@ -417,6 +442,12 @@ export const api = {
   dashboard: {
     async summary(query: { academicYearCode?: string } = {}): Promise<DashboardSummary> {
       return (await request<DashboardSummary>('/api/v1/dashboard/summary', { query })).data
+    },
+  },
+
+  cashReceiptJournals: {
+    async list(query: { applicationNo?: string; paymentCode?: string; top?: number; skip?: number } = {}): Promise<Collection<CashReceiptJournal>> {
+      return toCollection(await request<CashReceiptJournal[]>('/api/v1/cash-receipt-journals', { query }))
     },
   },
 

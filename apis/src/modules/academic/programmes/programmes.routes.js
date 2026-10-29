@@ -41,13 +41,13 @@ export function createProgrammesRouter({ bc }) {
   // reach the same controller, so they cannot drift apart.
   router.get(
     '/',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ query: listProgrammesQuerySchema }),
     controller.list,
   );
   router.get(
     '/:code',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     // Same rules as the body key, so the path key reuses that schema.
     validateRequest({ params: programmeCodeBodySchema }),
     controller.getByCode,
@@ -62,13 +62,13 @@ export function createProgrammesRouter({ bc }) {
 
   router.post(
     '/list',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: listProgrammesBodySchema }),
     controller.list,
   );
   router.post(
     '/get',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: programmeCodeBodySchema }),
     controller.getByCode,
   );

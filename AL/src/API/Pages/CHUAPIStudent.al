@@ -12,7 +12,8 @@ page 50188 "CHU API Student"
     APIVersion = 'v1.0';
     EntityName = 'student';
     EntitySetName = 'students';
-    SourceTable = "CHU Student";
+    SourceTable = Customer;
+    SourceTableView = where("CHU Application No." = filter(<> ''));
     DelayedInsert = false;
     InsertAllowed = false;
     DeleteAllowed = false;
@@ -27,20 +28,20 @@ page 50188 "CHU API Student"
             repeater(Group)
             {
                 field(no; Rec."No.") { }
-                field(firstName; Rec."First Name") { }
-                field(middleName; Rec."Middle Name") { }
-                field(lastName; Rec."Last Name") { }
-                field(dateOfBirth; Rec."Date of Birth") { }
-                field(gender; Rec.Gender) { }
-                field(nationalIdNo; Rec."National ID No.") { }
-                field(email; Rec.Email) { }
+                field(firstName; Rec."CHU First Name") { }
+                field(middleName; Rec."CHU Middle Name") { }
+                field(lastName; Rec."CHU Last Name") { }
+                field(dateOfBirth; Rec."CHU Date of Birth") { }
+                field(gender; Rec."CHU Gender") { }
+                field(nationalIdNo; Rec."CHU National ID No.") { }
+                field(email; Rec."E-Mail") { }
                 field(phoneNo; Rec."Phone No.") { }
-                field(programmeCode; Rec."Programme Code") { }
-                field(academicYearCode; Rec."Academic Year Code") { }
-                field(customerNo; Rec."Customer No.") { }
-                field(applicationNo; Rec."Application No.") { }
-                field(admissionDate; Rec."Admission Date") { }
-                field(blocked; Rec.Blocked) { }
+                field(programmeCode; Rec."CHU Programme Code") { }
+                field(academicYearCode; Rec."CHU Academic Year Code") { }
+                field(customerNo; Rec."No.") { }
+                field(applicationNo; Rec."CHU Application No.") { }
+                field(admissionDate; Rec."CHU Admission Date") { }
+                field(blocked; Rec."CHU Student Blocked") { }
             }
         }
     }

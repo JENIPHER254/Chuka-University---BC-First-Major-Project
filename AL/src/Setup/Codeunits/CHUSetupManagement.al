@@ -36,12 +36,14 @@ codeunit 50112 "CHU Setup Management"
         if not UnivSetup.Get() then begin
             UnivSetup.Init();
             SeedDefaultSeries(UnivSetup);
+            SeedDefaultCashReceiptJournal(UnivSetup);
             UnivSetup.Insert(); // "Primary Key" is the empty Code[10]; Init trigger handles defaults
         end else begin
             // Repair setup rows created by an older extension version or before
             // the default-series action was run. Existing configured values are
             // preserved because SeedDefaultSeries only fills blanks.
             SeedDefaultSeries(UnivSetup);
+            SeedDefaultCashReceiptJournal(UnivSetup);
             UnivSetup.Modify();
         end;
         exit(UnivSetup);
@@ -58,12 +60,14 @@ codeunit 50112 "CHU Setup Management"
         if not UnivSetup.Get() then begin
             UnivSetup.Init();
             SeedDefaultSeries(UnivSetup);
+            SeedDefaultCashReceiptJournal(UnivSetup);
             UnivSetup.Insert();
         end else begin
             // Existing singleton rows must receive the same repair as newly
             // materialized rows; otherwise application creation can still see a
             // blank Application No. Series after an upgrade.
             SeedDefaultSeries(UnivSetup);
+            SeedDefaultCashReceiptJournal(UnivSetup);
             UnivSetup.Modify();
         end;
     end;
@@ -81,6 +85,7 @@ codeunit 50112 "CHU Setup Management"
     begin
         UnivSetup := GetSetup();
         SeedDefaultSeries(UnivSetup);
+        SeedDefaultCashReceiptJournal(UnivSetup);
         UnivSetup.Modify();
     end;
 
@@ -100,6 +105,47 @@ codeunit 50112 "CHU Setup Management"
         if UnivSetup."Registration No. Series" = '' then
             UnivSetup."Registration No. Series" :=
                 EnsureSeries('CHUREG', 'Semester registrations', 'REG00001', 'REG99999');
+    end;
+
+    /// <summary>
+    /// Selects an existing Cash Receipts journal template and batch for the
+    /// singleton setup. This removes the fragile blank-template failure on a
+    /// fresh company while preserving any administrator selection. If a
+    /// company has no cash-receipt template yet, create an extension-owned
+    /// one and a default batch so application-fee posting can start.
+    /// </summary>
+    local procedure SeedDefaultCashReceiptJournal(var UnivSetup: Record "CHU University Setup")
+    var
+        JournalTemplate: Record "Gen. Journal Template";
+        JournalBatch: Record "Gen. Journal Batch";
+    begin
+        if UnivSetup."Cash Receipt Journal Template" = '' then begin
+            JournalTemplate.SetRange(Type, JournalTemplate.Type::"Cash Receipts");
+            if JournalTemplate.FindFirst() then
+                UnivSetup."Cash Receipt Journal Template" := JournalTemplate.Name
+            else begin
+                JournalTemplate.Init();
+                JournalTemplate.Name := 'CHURECEIPT';
+                JournalTemplate.Type := JournalTemplate.Type::"Cash Receipts";
+                JournalTemplate.Description := 'Chuka application fee receipts';
+                JournalTemplate.Insert(true);
+                UnivSetup."Cash Receipt Journal Template" := JournalTemplate.Name;
+            end;
+        end;
+
+        if UnivSetup."Cash Receipt Journal Batch" = '' then begin
+            JournalBatch.SetRange("Journal Template Name", UnivSetup."Cash Receipt Journal Template");
+            if JournalBatch.FindFirst() then
+                UnivSetup."Cash Receipt Journal Batch" := JournalBatch.Name
+            else begin
+                JournalBatch.Init();
+                JournalBatch."Journal Template Name" := UnivSetup."Cash Receipt Journal Template";
+                JournalBatch.Name := 'CHUDEFAULT';
+                JournalBatch.Description := 'Chuka application fee receipts';
+                JournalBatch.Insert(true);
+                UnivSetup."Cash Receipt Journal Batch" := JournalBatch.Name;
+            end;
+        end;
     end;
 
     /// <summary>
@@ -159,6 +205,24 @@ codeunit 50112 "CHU Setup Management"
     procedure CheckRegistrationSetup()
     begin
         FailOnMissing(CollectMissing(false, false, true));
+    end;
+
+    /// <summary>
+    /// Gate for application-fee posting. The journal template and batch are
+    /// bootstrapped automatically; bank and G/L accounts remain explicit
+    /// company configuration and are reported together when missing.
+    /// </summary>
+    procedure CheckCashReceiptSetup()
+    var
+        UnivSetup: Record "CHU University Setup";
+        Missing: Text;
+    begin
+        UnivSetup := GetSetup();
+        AssertFilled(Missing, UnivSetup."Cash Receipt Journal Template", 'Cash Receipt Journal Template');
+        AssertFilled(Missing, UnivSetup."Cash Receipt Journal Batch", 'Cash Receipt Journal Batch');
+        AssertFilled(Missing, UnivSetup."Application Fee Bank Account", 'Application Fee Bank Account');
+        AssertFilled(Missing, UnivSetup."Application Fee Account", 'Application Fee Account');
+        FailOnMissing(Missing);
     end;
 
     procedure GetRegistrationNoSeries(): Code[20]

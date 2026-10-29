@@ -13,7 +13,7 @@ permissionset 50171 "CHU DEAN"
 
     Permissions =
         tabledata "CHU Application" = RIM,
-        tabledata "CHU Student" = RI,
+        tabledata Customer = RIM,
         page "CHU Application" = X,
         page "CHU Application List" = X,
         page "CHU Student" = X,

@@ -20,6 +20,10 @@ import {
  * must stay on a trusted network.
  */
 const LABEL = 'student application';
+const enumText = (record, key) => {
+  const value = optionalText(record, key);
+  return value?.replaceAll('_x0020_', ' ') ?? value;
+};
 
 export function toApplication(record) {
   if (!record || typeof record !== 'object') {
@@ -33,7 +37,7 @@ export function toApplication(record) {
     lastName: textOrEmpty(record, 'lastName'),
     dateOfBirth: optionalDate(record, 'dateOfBirth', LABEL),
     // Enum "CHU Gender" (50106)
-    gender: optionalText(record, 'gender'),
+    gender: enumText(record, 'gender'),
     nationalIdNo: optionalText(record, 'nationalIdNo'),
     passportNo: optionalText(record, 'passportNo'),
     email: optionalText(record, 'email'),
@@ -44,13 +48,13 @@ export function toApplication(record) {
     academicYearCode: optionalText(record, 'academicYearCode'),
     applicationDate: optionalDate(record, 'applicationDate', LABEL),
     // Enum "CHU Application Fee Status" (50107)
-    applicationFeeStatus: optionalText(record, 'applicationFeeStatus'),
+    applicationFeeStatus: enumText(record, 'applicationFeeStatus'),
     paymentCode: optionalText(record, 'paymentCode'),
     paymentDate: optionalDate(record, 'paymentDate', LABEL),
     paymentAmount: record.paymentAmount == null || record.paymentAmount === '' ? null : Number(record.paymentAmount),
     // Enum "CHU Application Status" (50101):
     // Draft | Submitted | HOD Approved | Rejected | Approved
-    status: optionalText(record, 'status'),
+    status: enumText(record, 'status'),
     hodApprovedBy: optionalText(record, 'hodApprovedBy'),
     hodApprovalDate: optionalDate(record, 'hodApprovalDate', LABEL),
     // Text[250]: the HOD's note on the decision, blank until the HOD acts.

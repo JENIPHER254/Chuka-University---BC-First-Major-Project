@@ -28,7 +28,7 @@ export function createStudentsRouter({ students, customers, userRepository, logg
     service: createStudentsService({ resource: students, customers, userRepository, logger }),
   });
 
-  const readers = [ROLES.ADMISSIONS_OFFICER, ROLES.REGISTRAR, ROLES.FINANCE, ROLES.ADMIN];
+  const readers = [ROLES.ADMISSIONS_OFFICER, ROLES.REGISTRAR, ROLES.FINANCE, ROLES.ADMIN, ROLES.VICE_CHANCELLOR];
 
   router.get('/me', authorize(ROLES.STUDENT, ROLES.ADMIN), controller.me);
 

@@ -25,7 +25,7 @@ table 50195 "CHU Student Registration"
         field(10; "Student No."; Code[20])
         {
             Caption = 'Student No.';
-            TableRelation = "CHU Student";
+            TableRelation = Customer;
         }
         field(11; "Semester Code"; Code[10])
         {
@@ -57,7 +57,7 @@ table 50195 "CHU Student Registration"
             Caption = 'Student Name';
             Editable = false;
             FieldClass = FlowField;
-            CalcFormula = lookup("CHU Student"."First Name" where("No." = field("Student No.")));
+            CalcFormula = lookup(Customer."CHU First Name" where("No." = field("Student No.")));
             Description = 'First lookup; last name fetched by reports via a second lookup for order stability.';
         }
         field(21; "Programme Code"; Code[10])
@@ -65,14 +65,14 @@ table 50195 "CHU Student Registration"
             Caption = 'Programme Code';
             Editable = false;
             FieldClass = FlowField;
-            CalcFormula = lookup("CHU Student"."Programme Code" where("No." = field("Student No.")));
+            CalcFormula = lookup(Customer."CHU Programme Code" where("No." = field("Student No.")));
         }
         field(22; "Customer No."; Code[20])
         {
             Caption = 'Customer No.';
             Editable = false;
             FieldClass = FlowField;
-            CalcFormula = lookup("CHU Student"."Customer No." where("No." = field("Student No.")));
+            CalcFormula = lookup(Customer."No." where("No." = field("Student No.")));
         }
     }
 

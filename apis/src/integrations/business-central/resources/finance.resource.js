@@ -39,5 +39,12 @@ export function createFinanceResource({ bc }) {
 
       return bc.getAll('invoiceLinks', { query });
     },
+
+    async listCashReceiptJournals({ filter, top, skip }) {
+      const query = { $orderby: 'postingDate desc', $top: top };
+      if (skip) query.$skip = skip;
+      if (filter) query.$filter = filter;
+      return bc.getAll('cashReceiptJournals', { query });
+    },
   };
 }

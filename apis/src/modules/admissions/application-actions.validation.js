@@ -17,6 +17,10 @@ const isoDate = z
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be an ISO date (YYYY-MM-DD)');
 
+const paymentDate = isoDate.refine((value) => Number(value.slice(0, 4)) >= 1900, {
+  message: 'Payment date must use a real calendar year',
+});
+
 const optionalText = (max) => z.string().trim().max(max).optional();
 
 export const createApplicationBodySchema = z.strictObject({
@@ -43,7 +47,7 @@ export const applicationNoBodySchema = z.strictObject({
 export const applicationPaymentBodySchema = z.strictObject({
   applicationNo: z.string().trim().min(1).max(20),
   paymentCode: z.string().trim().min(1).max(50),
-  paymentDate: isoDate,
+  paymentDate,
   paymentAmount: z.number().finite().positive().max(1_000_000_000),
 });
 

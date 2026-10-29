@@ -26,9 +26,9 @@ Unit: PK `Code`, Name, `Credit Hours` ≥ 0, Blocked; delete blocked by allocati
 
 PK `Application No.` (setup series, OnInsert). Applicant identity/contacts (DataClassification EndUserIdentityName where personal), Parent/Guardian block, `Programme Code`+`Academic Year Code` → master data, `Application Date` (OnInsert default), `Application Fee Status` (50107), Status (50101), audit fields per stage (HOD/Dean/Reject: by/date/comments). Keys: DupKey (National ID, Year), PassportKey (Passport, Year), StatusKey. OnDelete allowed only Draft/Rejected.
 
-## CHU Student (50165)
+## Customer extension (50199)
 
-PK `No.` = admission number = **Customer No.** of the standard Customer created at admission. First/Middle/Last names, DOB, Gender, National ID (IdentityKey), email/phone, `Programme Code`, `Academic Year Code`, `Customer No.` (CustomerKey), `Application No.` (ApplicationKey), `Admission Date`, Blocked. No tableextension on Customer: student academic data stays here; the Customer carries only posting data.
+An admitted student is a standard Business Central **Customer**. The extension stores university fields on that Customer: first/middle/last name, DOB, gender, National ID, programme, academic year, application number, admission date, and student-blocked flag. The Customer No. is the admission number and the receivables account. The former `CHU Student` table (50165) is obsolete and no longer receives records.
 
 ## CHU Charge (50180)
 

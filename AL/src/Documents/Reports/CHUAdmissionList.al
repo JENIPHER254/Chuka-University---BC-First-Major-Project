@@ -13,31 +13,31 @@ report 50157 "CHU Admission List"
 
     dataset
     {
-        dataitem(Student; "CHU Student")
+        dataitem(Student; Customer)
         {
-            RequestFilterFields = "Application No.", "Programme Code", "Academic Year Code";
+            RequestFilterFields = "CHU Application No.", "CHU Programme Code", "CHU Academic Year Code";
 
             column(StudentNo; "No.") { }
             column(FullName; FullName) { }
             column(ProgrammeName; ProgrammeName) { }
             column(AcademicYearDesc; AcademicYearDesc) { }
             column(AdmissionDateText; AdmissionDateText) { }
-            column(CustomerNo; "Customer No.") { }
+            column(CustomerNo; "No.") { }
 
             trigger OnAfterGetRecord()
             var
                 Programme: Record "CHU Programme";
                 AcademicYear: Record "CHU Academic Year";
             begin
-                FullName := "First Name";
-                if "Middle Name" <> '' then
-                    FullName += ' ' + "Middle Name";
-                FullName += ' ' + "Last Name";
-                if Programme.Get("Programme Code") then
+                FullName := "CHU First Name";
+                if "CHU Middle Name" <> '' then
+                    FullName += ' ' + "CHU Middle Name";
+                FullName += ' ' + "CHU Last Name";
+                if Programme.Get("CHU Programme Code") then
                     ProgrammeName := Programme.Name;
-                if AcademicYear.Get("Academic Year Code") then
+                if AcademicYear.Get("CHU Academic Year Code") then
                     AcademicYearDesc := AcademicYear.Description;
-                AdmissionDateText := Format("Admission Date");
+                AdmissionDateText := Format("CHU Admission Date");
             end;
         }
     }

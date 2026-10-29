@@ -32,7 +32,7 @@ export function createRegistrationRouter({ bc }) {
   });
 
   const writes = [ROLES.REGISTRAR, ROLES.ADMIN];
-  const readers = [ROLES.REGISTRAR, ROLES.ADMISSIONS_OFFICER, ROLES.FINANCE, ROLES.ADMIN];
+  const readers = [ROLES.REGISTRAR, ROLES.ADMISSIONS_OFFICER, ROLES.FINANCE, ROLES.ADMIN, ROLES.LECTURER, ROLES.VICE_CHANCELLOR];
 
   router.post(
     '/',

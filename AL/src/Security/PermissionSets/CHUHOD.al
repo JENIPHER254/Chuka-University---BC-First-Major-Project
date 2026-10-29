@@ -14,7 +14,7 @@ permissionset 50170 "CHU HOD"
 
     Permissions =
         tabledata "CHU Application" = RIM,
-        tabledata "CHU Student" = R,
+        tabledata Customer = R,
         page "CHU Application" = X,
         page "CHU Application List" = X,
         codeunit "CHU HOD Approval" = X;

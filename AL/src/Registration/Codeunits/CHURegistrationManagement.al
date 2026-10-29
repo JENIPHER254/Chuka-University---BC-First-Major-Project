@@ -19,16 +19,17 @@ codeunit 50145 "CHU Registration Management"
     procedure CreateSemesterRegistration(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
     var
         Registration: Record "CHU Student Registration";
-        Student: Record "CHU Student";
+        Student: Record Customer;
         Semester: Record "CHU Semester";
         Programme: Record "CHU Programme";
     begin
         Student.Get(StudentNo);
-        Student.TestField("Customer No."); // billing (Module 8) hangs off the Customer
-        if Student.Blocked then
-            Student.FieldError(Blocked, 'cannot be registered');
+        if Student."CHU Application No." = '' then
+            Error('Customer %1 is not an admitted student.', StudentNo);
+        if Student."CHU Student Blocked" then
+            Student.FieldError("CHU Student Blocked", 'cannot be registered');
 
-        Programme.Get(Student."Programme Code");
+        Programme.Get(Student."CHU Programme Code");
         if Programme.Blocked then
             Programme.FieldError(Blocked, 'prevents new registrations');
 
@@ -56,7 +57,7 @@ codeunit 50145 "CHU Registration Management"
     /// </summary>
     procedure ValidateUnitForRegistration(var Registration: Record "CHU Student Registration"; UnitCode: Code[10]; Stage: Integer)
     var
-        Student: Record "CHU Student";
+        Student: Record Customer;
         Unit: Record "CHU Unit";
         ProgUnit: Record "CHU Programme Unit";
         RegHeader2: Record "CHU Student Registration";
@@ -73,7 +74,7 @@ codeunit 50145 "CHU Registration Management"
             Registration.FieldError(Status, 'is not open for unit registrations');
 
         Student.Get(Registration."Student No.");
-        ProgUnit.Get(Student."Programme Code", UnitCode, Stage); // fails cleanly if the programme does not allocate the unit at this stage
+        ProgUnit.Get(Student."CHU Programme Code", UnitCode, Stage); // fails cleanly if the programme does not allocate the unit at this stage
 
         // Duplicate within this registration.
         RegLines2.SetRange("Registration No.", Registration."Registration No.");
@@ -97,7 +98,7 @@ codeunit 50145 "CHU Registration Management"
 
         // Payment threshold, evaluated NOW (documented formula in Finance Mgt).
         QualifyingPercent := FinanceMgt.CalcQualifyingPaymentPercent(Registration."Student No.", Registration."Semester Code");
-        RequiredPercent := FinanceMgt.EffectiveThresholdPercent(Student."Programme Code");
+        RequiredPercent := FinanceMgt.EffectiveThresholdPercent(Student."CHU Programme Code");
         if QualifyingPercent < RequiredPercent then
             Error(PayThreshErr, Registration."Student No.", Registration."Semester Code", QualifyingPercent, RequiredPercent);
     end;
@@ -135,7 +136,7 @@ codeunit 50145 "CHU Registration Management"
         FinanceMgt: Codeunit "CHU Finance Management";
         QualifyingPercent: Decimal;
         RequiredPercent: Decimal;
-        Student: Record "CHU Student";
+        Student: Record Customer;
     begin
         Registration.Get(RegistrationNo);
         if Registration.Status <> Registration.Status::Open then
@@ -147,7 +148,7 @@ codeunit 50145 "CHU Registration Management"
 
         Student.Get(Registration."Student No.");
         QualifyingPercent := FinanceMgt.CalcQualifyingPaymentPercent(Registration."Student No.", Registration."Semester Code");
-        RequiredPercent := FinanceMgt.EffectiveThresholdPercent(Student."Programme Code");
+        RequiredPercent := FinanceMgt.EffectiveThresholdPercent(Student."CHU Programme Code");
         if QualifyingPercent < RequiredPercent then
             Error(PayThreshErr, Registration."Student No.", Registration."Semester Code", QualifyingPercent, RequiredPercent);
 

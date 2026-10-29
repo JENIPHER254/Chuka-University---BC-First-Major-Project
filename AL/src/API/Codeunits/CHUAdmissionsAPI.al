@@ -74,13 +74,13 @@ codeunit 50193 "CHU Admissions API"
     [ServiceEnabled]
     procedure StudentNoForApplication(ApplicationNo: Code[20]): Code[20]
     var
-        Student: Record "CHU Student";
+        Customer: Record Customer;
     begin
         // Read-style operation for the Node layer after Dean approval: the
         // admission number without crawling OData.
-        Student.SetRange("Application No.", ApplicationNo);
-        Student.FindFirst();
-        exit(Student."No.");
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        Customer.FindFirst();
+        exit(Customer."No.");
     end;
 
     [ServiceEnabled]

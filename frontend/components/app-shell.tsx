@@ -115,7 +115,11 @@ function Header({ page, onMenu, onLogout, role, userName }: { page: string; onMe
 function Dashboard({ setPage, role }: { setPage: (value: string) => void; role: Role }) {
   // Dean / HOD have a scoped department workspace instead of the admissions overview.
   if (role === 'Head of Department' || role === 'Dean') return <DepartmentWorkspace role={role} userName="" setPage={setPage} />
-  return <AdmissionsOverview setPage={setPage} />
+  return <AdmissionsOverview setPage={setPage} role={role} />
+}
+
+function AccessDenied({ message }: { message: string }) {
+  return <section className="panel"><div className="form-error-banner" role="alert">{message}</div></section>
 }
 
 /**
@@ -128,7 +132,7 @@ function Dashboard({ setPage, role }: { setPage: (value: string) => void; role: 
  * qualifying percentage is computed inside AL codeunit 50148 and is not exposed, so
  * there was no way to produce that number honestly.
  */
-function AdmissionsOverview({ setPage }: { setPage: (value: string) => void }) {
+function AdmissionsOverview({ setPage, role }: { setPage: (value: string) => void; role: Role }) {
   const { status, error, data, reload } = useApi(() => api.dashboard.summary(), [])
 
   const applicationCounts = data?.applications
@@ -140,7 +144,7 @@ function AdmissionsOverview({ setPage }: { setPage: (value: string) => void }) {
 
   return <>
 
-    <div className="page-heading"><div><p className="eyebrow">Admissions</p><h2>Admissions overview</h2><p className="muted">Here&apos;s what&apos;s happening across admissions today.</p></div><button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button></div>
+    <div className="page-heading"><div><p className="eyebrow">Admissions</p><h2>Admissions overview</h2><p className="muted">Here&apos;s what&apos;s happening across admissions today.</p></div>{(role === 'Admissions Officer' || role === 'System Administrator') && <button className="button primary" onClick={() => setPage('New Application')}><Plus /> New application</button>}</div>
     {status === 'error' && <div className="form-error-banner" role="alert">{apiErrorMessage(error)} <button className="link-button" onClick={reload}>Retry</button></div>}
     <div className="stat-grid"><StatCard label="Total Applications" value={count(applicationCounts?.total)} note={applicationCounts?.truncated ? 'at least — Business Central page cap reached' : 'in Business Central'} icon={FileText} tone="green" showTrend={false} /><StatCard label="Awaiting Review" value={count(applicationCounts?.awaitingReview)} note="submitted or with the Dean" icon={ClipboardCheck} tone="amber" showTrend={false} /><StatCard label="Approved Applications" value={count(applicationCounts?.byStatus.approved)} note="final approval recorded" icon={Check} tone="green" showTrend={false} /><StatCard label="Admitted Students" value={count(students?.total)} note={students?.truncated ? 'at least — Business Central page cap reached' : 'student records created'} icon={GraduationCap} tone="purple" showTrend={false} /></div>
     <div className="content-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h3>Applications overview</h3><p className="muted">Application volume by month</p></div><button className="select-button">This year <ChevronDown /></button></div><div className="table-empty">A monthly application trend is not available: Business Central reports current counts, not a time series.</div><div className="legend"><span><i className="dot green" />Applications</span><span><i className="dot gold" />Approved</span></div></section><section className="panel"><div className="panel-heading"><div><h3>Application status</h3><p className="muted">Current academic year</p></div><button className="more-button"><MoreHorizontal /></button></div><div className="donut-wrap"><div className="donut"><div><strong>{count(applicationCounts?.total)}</strong><span>Total</span></div></div><div className="donut-legend"><span><i className="dot green" />Approved <b>{percentOf(applicationCounts?.byStatus.approved)}</b></span><span><i className="dot gold" />Pending <b>{percentOf(applicationCounts?.byStatus.submitted)}</b></span><span><i className="dot green" />Under review <b>{percentOf(applicationCounts?.byStatus.hodApproved)}</b></span><span><i className="dot gray" />Rejected <b>{percentOf(applicationCounts?.byStatus.rejected)}</b></span></div></div></section></div>
@@ -406,7 +410,7 @@ export default function AppShell() {
     : page === 'Profile' ? <Profile name={userName} email={userEmail} role={role} />
     : page === 'Applications' ? <ApplicationsPage setPage={setPage} role={role} />
     : page === 'Application Approvals' ? <ApprovalStatusPage role={role} setPage={setPage} />
-    : page === 'New Application' ? <NewApplicationPage setPage={setPage} role={role} />
+    : page === 'New Application' ? (role === 'Admissions Officer' || role === 'System Administrator' ? <NewApplicationPage setPage={setPage} role={role} /> : <AccessDenied message="Only Admissions Officers and Administrators may create applications." />)
     : page === 'HOD Review' ? <HodWorkspace setPage={setPage} userName={userName} />
     : page === 'Dean Approval' ? <DeanWorkspace setPage={setPage} userName={userName} />
     : page === 'VC Signatures' ? <VcWorkspace setPage={setPage} userName={userName} />
@@ -414,8 +418,8 @@ export default function AppShell() {
     : page === 'Lecturers' ? <LecturersPage role={role} setPage={setPage} />
     : page === 'Programs' ? <ProgramsPage role={role} setPage={setPage} />
     : page === 'Program Units' ? <UnitsPage role={role} setPage={setPage} />
-    : page === 'Academic Years' ? <AcademicYearsPage />
-    : page === 'Semesters' ? <SemestersPage />
+    : page === 'Academic Years' ? <AcademicYearsPage role={role} setPage={setPage} />
+    : page === 'Semesters' ? <SemestersPage role={role} setPage={setPage} />
     : page === 'Semester Registration' ? <SemesterRegistrationsPage role={role} setPage={setPage} />
     : page === 'Unit Registration' ? <UnitRegistrationsPage role={role} setPage={setPage} />
     : page === 'Student Charges' ? <ChargesPage role={role} setPage={setPage} />

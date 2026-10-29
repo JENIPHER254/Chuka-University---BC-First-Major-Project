@@ -6,7 +6,7 @@ page 50167 "CHU Student List"
 {
     Caption = 'Students';
     PageType = List;
-    SourceTable = "CHU Student";
+    SourceTable = Customer;
     Editable = false;
     UsageCategory = Lists;
     ApplicationArea = All;
@@ -22,37 +22,37 @@ page 50167 "CHU Student List"
                     ApplicationArea = All;
                     ToolTip = 'Admission number.';
                 }
-                field("First Name"; Rec."First Name")
+                field("First Name"; Rec."CHU First Name")
                 {
                     ApplicationArea = All;
                     ToolTip = 'First name.';
                 }
-                field("Last Name"; Rec."Last Name")
+                field("Last Name"; Rec."CHU Last Name")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Last name.';
                 }
-                field("Programme Code"; Rec."Programme Code")
+                field("Programme Code"; Rec."CHU Programme Code")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Programme.';
                 }
-                field("Academic Year Code"; Rec."Academic Year Code")
+                field("Academic Year Code"; Rec."CHU Academic Year Code")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Academic year of admission.';
                 }
-                field("Customer No."; Rec."Customer No.")
+                field("Customer No."; Rec."No.")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Linked Customer record.';
                 }
-                field("Admission Date"; Rec."Admission Date")
+                field("Admission Date"; Rec."CHU Admission Date")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Date of admission.';
                 }
-                field(Blocked; Rec.Blocked)
+                field(Blocked; Rec."CHU Student Blocked")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Blocked students cannot get new registrations or invoices.';

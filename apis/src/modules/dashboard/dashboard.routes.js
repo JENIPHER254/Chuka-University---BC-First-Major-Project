@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { authorize } from '../../middleware/authorize.js';
-import { STAFF_ROLES } from '../../shared/constants/roles.js';
+import { UNIVERSITY_READ_ROLES } from '../../shared/constants/roles.js';
 import { createDashboardService } from './dashboard.service.js';
 import { createDashboardController } from './dashboard.controller.js';
 import { dashboardSummaryQuerySchema } from './dashboard.validation.js';
@@ -28,7 +28,7 @@ export function createDashboardRouter({ applications, students }) {
 
   router.get(
     '/summary',
-    authorize(...STAFF_ROLES),
+    authorize(...UNIVERSITY_READ_ROLES),
     validateRequest({ query: dashboardSummaryQuerySchema }),
     controller.summary,
   );

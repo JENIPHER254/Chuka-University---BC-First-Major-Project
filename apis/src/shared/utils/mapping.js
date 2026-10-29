@@ -68,7 +68,11 @@ export function requireBoolean(record, field, label) {
 export function optionalDate(record, field, label) {
   const value = record[field];
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  // Business Central serialises an uninitialised Date as year 0001. Treat it
+  // as blank so clients do not render or submit 0001-xx-xx as a real date.
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return Number(value.slice(0, 4)) < 1900 ? null : value;
+  }
   throw invalidRecord(label, `${field} must be a YYYY-MM-DD date`, record);
 }
 

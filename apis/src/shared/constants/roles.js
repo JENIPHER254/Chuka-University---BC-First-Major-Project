@@ -14,8 +14,7 @@ export const ROLES = Object.freeze({
   FINANCE: 'FINANCE',
   ADMIN: 'ADMIN',
   STUDENT: 'STUDENT',
-  // Offered by the existing User Management screen. They have no data surface
-  // yet, so an account with one of these roles can sign in and nothing more.
+  // Academic and executive read-only portal roles.
   LECTURER: 'LECTURER',
   VICE_CHANCELLOR: 'VICE_CHANCELLOR',
 });
@@ -44,4 +43,14 @@ export const STAFF_ROLES = Object.freeze([
   ROLES.REGISTRAR,
   ROLES.FINANCE,
   ROLES.ADMIN,
+  ROLES.LECTURER,
+]);
+
+/** Executive read access. This role is intentionally absent from every write list. */
+export const VC_READ_ROLES = Object.freeze([ROLES.VICE_CHANCELLOR]);
+
+/** All roles allowed to read shared university records. */
+export const UNIVERSITY_READ_ROLES = Object.freeze([
+  ...STAFF_ROLES,
+  ROLES.VICE_CHANCELLOR,
 ]);

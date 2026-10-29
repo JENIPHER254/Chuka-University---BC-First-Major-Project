@@ -20,13 +20,13 @@ export function createSemestersRouter({ academic }) {
   // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(
     '/',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ query: listSemestersQuerySchema }),
     controller.list,
   );
   router.get(
     '/:code',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ params: semesterCodeBodySchema }),
     controller.getByCode,
   );
@@ -42,13 +42,13 @@ export function createSemestersRouter({ academic }) {
 
   router.post(
     '/list',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: listSemestersBodySchema }),
     controller.list,
   );
   router.post(
     '/get',
-    authorize(...STAFF_ROLES),
+    authorize(...STAFF_ROLES, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: semesterCodeBodySchema }),
     controller.getByCode,
   );

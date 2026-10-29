@@ -114,7 +114,7 @@ codeunit 50108 "CHU Smoke Tests"
         AppMgt: Codeunit "CHU Application Management";
         HodApproval: Codeunit "CHU HOD Approval";
         DeanApproval: Codeunit "CHU Dean Approval";
-        Student: Record "CHU Student";
+        Student: Record Customer;
         TestNameTok: Label 'ApprovalOrderAndAdmission';
     begin
         Clear(Application);
@@ -144,10 +144,10 @@ codeunit 50108 "CHU Smoke Tests"
         Application.Get(ApplicationNo);
         FailIf(TestNameTok, Application.Status = Application.Status::Approved);
 
-        Student.SetRange("Application No.", ApplicationNo);
+        Student.SetRange("CHU Application No.", ApplicationNo);
         if not Student.FindFirst() then
             Fail(TestNameTok);
-        FailIf(TestNameTok, Student."Customer No." <> '');
+        FailIf(TestNameTok, Student."No." = '');
         StudentNo := Student."No.";
     end;
 
@@ -373,7 +373,6 @@ codeunit 50108 "CHU Smoke Tests"
         RegLines: Record "CHU Registered Unit";
         Links: Record "CHU Invoice Link";
         Application: Record "CHU Application";
-        Student: Record "CHU Student";
         Customer: Record Customer;
         Charge: Record "CHU Charge";
         UnivSetup: Record "CHU University Setup";
@@ -401,10 +400,6 @@ codeunit 50108 "CHU Smoke Tests"
         // during cleanup.
         Application.SetRange("Application No.", ApplicationNo);
         Application.DeleteAll(false);
-        Student.Reset();
-        Student.SetRange("No.", StudentNo);
-        Student.DeleteAll(false);
-
         Charge.SetRange("Charge Code", 'TSTFEE');
         Charge.DeleteAll();
         ProgUnit.Delete();

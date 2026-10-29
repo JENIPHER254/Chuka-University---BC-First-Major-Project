@@ -28,7 +28,7 @@ codeunit 50148 "CHU Finance Management"
     /// </summary>
     procedure CalcQualifyingPaymentPercent(StudentNo: Code[20]; SemesterCode: Code[10]): Decimal
     var
-        Student: Record "CHU Student";
+        Student: Record Customer;
         Links: Record "CHU Invoice Link";
         CustLedgEntry: Record "Cust. Ledger Entry";
         TotalDue: Decimal;
@@ -44,7 +44,7 @@ codeunit 50148 "CHU Finance Management"
         repeat
             TotalDue += Links.Amount;
             CustLedgEntry.Reset();
-            CustLedgEntry.SetRange("Customer No.", Student."Customer No.");
+            CustLedgEntry.SetRange("Customer No.", Student."No.");
             CustLedgEntry.SetRange("Document Type", CustLedgEntry."Document Type"::Invoice);
             CustLedgEntry.SetRange("Document No.", Links."Invoice No.");
             if CustLedgEntry.FindFirst() then
@@ -93,7 +93,7 @@ codeunit 50148 "CHU Finance Management"
     /// </summary>
     procedure GenerateStudentInvoice(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
     var
-        Student: Record "CHU Student";
+        Student: Record Customer;
         Semester: Record "CHU Semester";
         Charge: Record "CHU Charge";
         Links: Record "CHU Invoice Link";
@@ -109,9 +109,10 @@ codeunit 50148 "CHU Finance Management"
         // posting groups), not the application or registration series.
         SetupMgt.CheckAdmissionSetup();
         Student.Get(StudentNo);
-        Student.TestField("Customer No.");
-        if Student.Blocked then
-            Student.FieldError(Blocked, 'cannot be invoiced');
+        if Student."CHU Application No." = '' then
+            Error('Customer %1 is not an admitted student.', StudentNo);
+        if Student."CHU Student Blocked" then
+            Student.FieldError("CHU Student Blocked", 'cannot be invoiced');
         Semester.Get(SemesterCode);
 
         CheckEligibleChargesExist(Student, SemesterCode); // fail BEFORE creating an empty invoice
@@ -123,13 +124,13 @@ codeunit 50148 "CHU Finance Management"
         SalesHeader."Document Type" := SalesHeader."Document Type"::Invoice;
         SalesHeader."No." := NoSeries.GetNextNo(SalesSetup."Invoice Nos.", WorkDate(), true);
         SalesHeader.Insert(true);
-        SalesHeader.Validate("Sell-to Customer No.", Student."Customer No.");
+        SalesHeader.Validate("Sell-to Customer No.", Student."No.");
         SalesHeader."Posting Date" := WorkDate();
         SalesHeader.Modify(true);
         InvoiceNo := SalesHeader."No.";
 
         Charge.Reset();
-        Charge.SetFilter("Programme Code", '%1|%2', '', Student."Programme Code");
+        Charge.SetFilter("Programme Code", '%1|%2', '', Student."CHU Programme Code");
         Charge.SetRange(Stage, 0); // stage-scoped charges are billed by their own flow, not batch billing
         Charge.SetFilter("Semester Code", '%1|%2', '', SemesterCode);
         Charge.SetRange(Mandatory, true);
@@ -145,14 +146,14 @@ codeunit 50148 "CHU Finance Management"
         exit(InvoiceNo);
     end;
 
-    local procedure CheckEligibleChargesExist(var Student: Record "CHU Student"; SemesterCode: Code[10])
+    local procedure CheckEligibleChargesExist(var Student: Record Customer; SemesterCode: Code[10])
     var
         Charge: Record "CHU Charge";
         Links: Record "CHU Invoice Link";
         Found: Boolean;
     begin
         Charge.Reset();
-        Charge.SetFilter("Programme Code", '%1|%2', '', Student."Programme Code");
+        Charge.SetFilter("Programme Code", '%1|%2', '', Student."CHU Programme Code");
         Charge.SetRange(Stage, 0);
         Charge.SetFilter("Semester Code", '%1|%2', '', SemesterCode);
         Charge.SetRange(Mandatory, true);
@@ -219,7 +220,7 @@ codeunit 50148 "CHU Finance Management"
     /// </summary>
     procedure CreateCreditMemo(StudentNo: Code[20]; SemesterCode: Code[10]; ChargeCode: Code[10]): Code[20]
     var
-        Student: Record "CHU Student";
+        Student: Record Customer;
         Charge: Record "CHU Charge";
         Links: Record "CHU Invoice Link";
         SalesSetup: Record "Sales & Receivables Setup";
@@ -230,7 +231,8 @@ codeunit 50148 "CHU Finance Management"
         CreditMemoNo: Code[20];
     begin
         Student.Get(StudentNo);
-        Student.TestField("Customer No.");
+        if Student."CHU Application No." = '' then
+            Error('Customer %1 is not an admitted student.', StudentNo);
         Charge.Get(ChargeCode);
 
         Links.SetRange("Student No.", StudentNo);
@@ -250,7 +252,7 @@ codeunit 50148 "CHU Finance Management"
         SalesHeader."Document Type" := SalesHeader."Document Type"::"Credit Memo";
         SalesHeader."No." := NoSeries.GetNextNo(SalesSetup."Credit Memo Nos.", WorkDate(), true);
         SalesHeader.Insert(true);
-        SalesHeader.Validate("Sell-to Customer No.", Student."Customer No.");
+        SalesHeader.Validate("Sell-to Customer No.", Student."No.");
         SalesHeader."Posting Date" := WorkDate();
         SalesHeader.Modify(true);
         CreditMemoNo := SalesHeader."No.";

@@ -35,7 +35,10 @@ codeunit 50153 "CHU Application Management"
     var
         Application: Record "CHU Application";
     begin
-        Application.Get(ApplicationNo);
+        ApplicationNo := CopyStr(DelChr(ApplicationNo, '<>', ' '), 1, MaxStrLen(ApplicationNo));
+        Application.SetRange("Application No.", ApplicationNo);
+        if not Application.FindFirst() then
+            Error('Application %1 does not exist in Business Central. Refresh the applications list and try again.', ApplicationNo);
 
         if Application.Status <> Application.Status::Draft then
             Application.FieldError(Status, 'must be Draft before the application fee is confirmed');
@@ -54,6 +57,50 @@ codeunit 50153 "CHU Application Management"
         Application."Payment Amount" := PaymentAmount;
         Application."Application Fee Status" := Application."Application Fee Status"::Paid;
         Application.Modify(true);
+        CreateCashReceiptJournalLine(Application);
+    end;
+
+    local procedure CreateCashReceiptJournalLine(Application: Record "CHU Application")
+    var
+        Setup: Record "CHU University Setup";
+        JournalLine: Record "Gen. Journal Line";
+        LastJournalLine: Record "Gen. Journal Line";
+        SetupMgt: Codeunit "CHU Setup Management";
+        NextLineNo: Integer;
+    begin
+        SetupMgt.CheckCashReceiptSetup();
+        Setup.Get();
+
+        JournalLine.SetRange("Journal Template Name", Setup."Cash Receipt Journal Template");
+        JournalLine.SetRange("Journal Batch Name", Setup."Cash Receipt Journal Batch");
+        JournalLine.SetRange("CHU Application No.", Application."Application No.");
+        if not JournalLine.IsEmpty() then
+            Error('A cash receipt journal line already exists for application %1.', Application."Application No.");
+
+        LastJournalLine.SetRange("Journal Template Name", Setup."Cash Receipt Journal Template");
+        LastJournalLine.SetRange("Journal Batch Name", Setup."Cash Receipt Journal Batch");
+        if LastJournalLine.FindLast() then
+            NextLineNo := LastJournalLine."Line No." + 10000
+        else
+            NextLineNo := 10000;
+
+        JournalLine.Init();
+        JournalLine."Journal Template Name" := Setup."Cash Receipt Journal Template";
+        JournalLine."Journal Batch Name" := Setup."Cash Receipt Journal Batch";
+        JournalLine."Line No." := NextLineNo;
+        JournalLine.Validate("Posting Date", Application."Payment Date");
+        JournalLine.Validate("Document Type", JournalLine."Document Type"::Payment);
+        JournalLine.Validate("Document No.", Application."Payment Code");
+        JournalLine.Validate("Account Type", JournalLine."Account Type"::"Bank Account");
+        JournalLine.Validate("Account No.", Setup."Application Fee Bank Account");
+        JournalLine.Validate(Description, StrSubstNo('Application fee %1', Application."Application No."));
+        JournalLine.Validate(Amount, Application."Payment Amount");
+        JournalLine.Validate("Bal. Account Type", JournalLine."Bal. Account Type"::"G/L Account");
+        JournalLine.Validate("Bal. Account No.", Setup."Application Fee Account");
+        JournalLine."CHU Application No." := Application."Application No.";
+        JournalLine."CHU Payment Code" := Application."Payment Code";
+        JournalLine."CHU Programme Code" := Application."Programme Code";
+        JournalLine.Insert(true);
     end;
 
     procedure ValidateSubmission(var Application: Record "CHU Application")

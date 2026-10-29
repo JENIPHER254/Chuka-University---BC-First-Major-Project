@@ -28,15 +28,15 @@ report 50158 "CHU Semester Registration List"
 
             trigger OnAfterGetRecord()
             var
-                Student: Record "CHU Student";
+                Student: Record Customer;
                 Programme: Record "CHU Programme";
             begin
                 if Student.Get("Student No.") then begin
-                    FullName := Student."First Name";
-                    if Student."Middle Name" <> '' then
-                        FullName += ' ' + Student."Middle Name";
-                    FullName += ' ' + Student."Last Name";
-                    if Programme.Get(Student."Programme Code") then
+                    FullName := Student."CHU First Name";
+                    if Student."CHU Middle Name" <> '' then
+                        FullName += ' ' + Student."CHU Middle Name";
+                    FullName += ' ' + Student."CHU Last Name";
+                    if Programme.Get(Student."CHU Programme Code") then
                         ProgrammeName := Programme.Name;
                 end;
                 RegistrationDateText := Format("Registration Date");

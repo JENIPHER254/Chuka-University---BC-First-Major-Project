@@ -49,7 +49,7 @@ Order enforcement is a status check inside the codeunits, valid regardless of th
 
 ## Module 5 — Admission and Customer creation
 
-`CHU Student` (50165: admission no. = PK = Customer No; pageextension deliberately NOT used — academic data lives here), pages 50166/50167, codeunit 50168 `CHU Admission Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates the Student row and the standard `Customer` with posting groups from setup in one transaction.
+`Customer` + `CHU Customer Extension` (50199: admission no. = Customer No.), pages 50166/50167 are Customer-backed student views, codeunit 50168 `CHU Admission Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates one standard Customer with university fields and posting groups from setup in one transaction. The former `CHU Student` table (50165) is retained as obsolete migration residue and is not populated.
 
 ## Module 6 — Charges
 

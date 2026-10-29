@@ -8,7 +8,7 @@ page 50166 "CHU Student"
 {
     Caption = 'Student';
     PageType = Card;
-    SourceTable = "CHU Student";
+    SourceTable = Customer;
     UsageCategory = None;
     ApplicationArea = All;
 
@@ -25,37 +25,37 @@ page 50166 "CHU Student"
                     ApplicationArea = All;
                     ToolTip = 'Admission number; also used as the Customer No.';
                 }
-                field("First Name"; Rec."First Name")
+                field("First Name"; Rec."CHU First Name")
                 {
                     ApplicationArea = All;
                     ToolTip = 'First name, preserved from the application.';
                 }
-                field("Middle Name"; Rec."Middle Name")
+                field("Middle Name"; Rec."CHU Middle Name")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Middle name, preserved from the application.';
                 }
-                field("Last Name"; Rec."Last Name")
+                field("Last Name"; Rec."CHU Last Name")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Last name, preserved from the application.';
                 }
-                field("Date of Birth"; Rec."Date of Birth")
+                field("Date of Birth"; Rec."CHU Date of Birth")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Date of birth.';
                 }
-                field(Gender; Rec.Gender)
+                field(Gender; Rec."CHU Gender")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Gender.';
                 }
-                field("National ID No."; Rec."National ID No.")
+                field("National ID No."; Rec."CHU National ID No.")
                 {
                     ApplicationArea = All;
                     ToolTip = 'National identity number.';
                 }
-                field(Email; Rec.Email)
+                field(Email; Rec."E-Mail")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Contact email.';
@@ -65,7 +65,7 @@ page 50166 "CHU Student"
                     ApplicationArea = All;
                     ToolTip = 'Contact phone number.';
                 }
-                field(Blocked; Rec.Blocked)
+                field(Blocked; Rec."CHU Student Blocked")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Blocked students cannot get new registrations or invoices.';
@@ -75,22 +75,22 @@ page 50166 "CHU Student"
             {
                 Caption = 'Academic Details';
 
-                field("Programme Code"; Rec."Programme Code")
+                field("Programme Code"; Rec."CHU Programme Code")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Programme the student was admitted to.';
                 }
-                field("Academic Year Code"; Rec."Academic Year Code")
+                field("Academic Year Code"; Rec."CHU Academic Year Code")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Academic year of admission.';
                 }
-                field("Application No."; Rec."Application No.")
+                field("Application No."; Rec."CHU Application No.")
                 {
                     ApplicationArea = All;
                     ToolTip = 'The application this admission came from.';
                 }
-                field("Admission Date"; Rec."Admission Date")
+                field("Admission Date"; Rec."CHU Admission Date")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Date of admission.';
@@ -100,7 +100,7 @@ page 50166 "CHU Student"
             {
                 Caption = 'Customer';
 
-                field("Customer No."; Rec."Customer No.")
+                field("Customer No."; Rec."No.")
                 {
                     ApplicationArea = All;
                     ToolTip = 'Standard Customer record that carries the student''s receivables.';
@@ -120,7 +120,7 @@ page 50166 "CHU Student"
                 Image = Customer;
                 ToolTip = 'Open the student''s standard Customer card.';
                 RunObject = page "Customer Card";
-                RunPageLink = "No." = field("Customer No.");
+                RunPageLink = "No." = field("No.");
             }
         }
     }

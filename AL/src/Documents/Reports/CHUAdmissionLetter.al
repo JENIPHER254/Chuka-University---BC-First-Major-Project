@@ -14,7 +14,7 @@ report 50156 "CHU Admission Letter"
 
     dataset
     {
-        dataitem(Student; "CHU Student")
+        dataitem(Student; Customer)
         {
             RequestFilterFields = "No.";
 
@@ -32,19 +32,19 @@ report 50156 "CHU Admission Letter"
                 AcademicYear: Record "CHU Academic Year";
                 UnivSetup: Record "CHU University Setup";
             begin
-                FullName := "First Name";
-                if "Middle Name" <> '' then
-                    FullName += ' ' + "Middle Name";
-                FullName += ' ' + "Last Name";
-                if Programme.Get("Programme Code") then
+                FullName := "CHU First Name";
+                if "CHU Middle Name" <> '' then
+                    FullName += ' ' + "CHU Middle Name";
+                FullName += ' ' + "CHU Last Name";
+                if Programme.Get("CHU Programme Code") then
                     ProgrammeName := Programme.Name;
-                if AcademicYear.Get("Academic Year Code") then
+                if AcademicYear.Get("CHU Academic Year Code") then
                     AcademicYearDesc := AcademicYear.Description;
                 if UnivSetup.Get() then begin
                     VCName := UnivSetup."VC Signatory Name";
                     VCTitle := UnivSetup."VC Signatory Title";
                 end;
-                AdmissionDateText := Format("Admission Date");
+                AdmissionDateText := Format("CHU Admission Date");
             end;
         }
     }

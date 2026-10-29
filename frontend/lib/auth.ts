@@ -50,8 +50,9 @@ type LoginResponse = {
  * the UI labels predate them. The mapping lives here, in one place, so a rename on
  * either side is a one-line change instead of a hunt through components.
  *
- * `Vice-Chancellor` and `Lecturer` have no API role, so no real sign-in can reach
- * them; they remain unreachable until AL gains those permission sets.
+ * These roles are issued by the API from the Business Central portal-user record.
+ * Keep every API role explicit: the safe fallback is Student, so omitting a role
+ * here silently gives a legitimate staff member the wrong dashboard.
  */
 const UI_ROLE_BY_API_ROLE: Record<string, string> = {
   ADMIN: 'System Administrator',
@@ -60,6 +61,8 @@ const UI_ROLE_BY_API_ROLE: Record<string, string> = {
   FINANCE: 'Finance Officer',
   HOD: 'Head of Department',
   DEAN: 'Dean',
+  LECTURER: 'Lecturer',
+  VICE_CHANCELLOR: 'Vice-Chancellor',
   STUDENT: 'Student',
 }
 

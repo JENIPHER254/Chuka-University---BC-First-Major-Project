@@ -21,7 +21,7 @@ export function createChargesRouter({ finance }) {
     service: createChargesService({ resource: finance }),
   });
 
-  const readers = [ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN];
+  const readers = [ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN, ROLES.VICE_CHANCELLOR];
 
   // GET is the portal's read contract; the POST forms are kept as aliases.
   router.get(

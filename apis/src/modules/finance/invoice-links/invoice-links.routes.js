@@ -28,14 +28,14 @@ export function createInvoiceLinksRouter({ finance }) {
   // addressed by filtering the list — which is how billing screens query it.
   router.get(
     '/',
-    authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN),
+    authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN, ROLES.VICE_CHANCELLOR),
     validateRequest({ query: listInvoiceLinksQuerySchema }),
     controller.list,
   );
 
   router.post(
     '/list',
-    authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN),
+    authorize(ROLES.FINANCE, ROLES.REGISTRAR, ROLES.ADMIN, ROLES.VICE_CHANCELLOR),
     validateRequest({ body: listInvoiceLinksBodySchema }),
     controller.list,
   );

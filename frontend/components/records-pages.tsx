@@ -383,6 +383,7 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
   const rows = data?.items ?? []
   const [viewing, setViewing] = useState<Application | null>(null)
+  const [paymentFor, setPaymentFor] = useState<Application | null>(null)
 
   const programmeOptions = Array.from(
     new Set(rows.map((a) => a.programmeCode).filter((code): code is string => Boolean(code))),
@@ -402,9 +403,9 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
           <button className="button outline" onClick={() => setPage('Approval Status')}>
             <ClipboardCheck /> Approval status
           </button>
-          <button className="button primary" onClick={() => setPage('New Application')}>
+          {(role === 'Admissions Officer' || role === 'System Administrator') && <button className="button primary" onClick={() => setPage('New Application')}>
             <Plus /> New application
-          </button>
+          </button>}
         </div>
       }
     >
@@ -480,14 +481,20 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
           { label: 'Applied', text: (a) => a.applicationDate ?? '', render: (a: Application) => formatBcDate(a.applicationDate) },
           {
             label: 'Actions',
-            text: () => 'View',
+            text: (a) => a.applicationFeeStatus === 'Paid' || a.applicationFeeStatus === 'Waived' ? 'View' : 'View Record payment',
             render: (a: Application) => (
-              <button className="view-button" onClick={() => setViewing(a)}>View details</button>
+              <div className="table-actions">
+                <button className="view-button" onClick={() => setViewing(a)}>View details</button>
+                {role === 'System Administrator' && a.status === 'Draft' && a.applicationFeeStatus !== 'Paid' && a.applicationFeeStatus !== 'Waived' && (
+                  <button className="view-button payment-action" onClick={() => setPaymentFor(a)}>Record payment</button>
+                )}
+              </div>
             ),
           },
         ]}
       />
       {viewing && <ApplicationRecordModal application={viewing} role={role} onClose={() => setViewing(null)} onUpdated={reload} />}
+      {paymentFor && <ApplicationPaymentModal application={paymentFor} onClose={() => setPaymentFor(null)} onUpdated={reload} />}
     </TablePage>
   )
 }
@@ -504,33 +511,11 @@ function applicationStatusTone(value: string | null): 'green' | 'amber' | 'red' 
 /** One application as Business Central stores it, with the approval audit trail. */
 function ApplicationRecordModal({ application, role, onClose, onUpdated }: { application: Application; role: Role; onClose: () => void; onUpdated: () => void }) {
   const [current, setCurrent] = useState(application)
-  const [paymentCode, setPaymentCode] = useState(application.paymentCode ?? '')
-  const [paymentDate, setPaymentDate] = useState(application.paymentDate ?? new Date().toISOString().slice(0, 10))
-  const [paymentAmount, setPaymentAmount] = useState(application.paymentAmount ? String(application.paymentAmount) : '')
+  const decided = current.hodApprovedBy || current.deanApprovedBy || current.rejectedBy
+  const canSubmit = role === 'System Administrator' || role === 'Admissions Officer'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const decided = current.hodApprovedBy || current.deanApprovedBy || current.rejectedBy
-  const canConfirmPayment = role === 'System Administrator'
-  const canSubmit = role === 'System Administrator' || role === 'Admissions Officer'
-
-  async function confirmPayment() {
-    setError(null)
-    const amount = Number(paymentAmount)
-    if (!paymentCode.trim() || !paymentDate || !Number.isFinite(amount) || amount <= 0) {
-      setError('Enter the payment code, payment date, and an amount greater than zero.')
-      return
-    }
-    setBusy(true)
-    try {
-      const result = await api.applications.confirmPayment({ applicationNo: current.applicationNo, paymentCode: paymentCode.trim(), paymentDate, paymentAmount: amount })
-      if (result.application) setCurrent(result.application)
-      onUpdated()
-    } catch (err) {
-      setError(apiErrorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const [confirmation, setConfirmation] = useState<'submit' | null>(null)
 
   async function submitApplication() {
     setError(null)
@@ -573,22 +558,26 @@ function ApplicationRecordModal({ application, role, onClose, onUpdated }: { app
             <div><span>Academic year</span><strong>{current.academicYearCode ?? '—'}</strong></div>
             <div><span>Application date</span><strong>{formatBcDate(current.applicationDate)}</strong></div>
             <div><span>Application fee</span><Badge tone={current.applicationFeeStatus === 'Paid' ? 'green' : 'amber'}>{current.applicationFeeStatus ?? '—'}</Badge></div>
-            <div><span>Payment code</span><strong>{current.paymentCode ?? '—'}</strong></div>
-            <div><span>Payment date</span><strong>{formatBcDate(current.paymentDate)}</strong></div>
-            <div><span>Payment amount</span><strong>{current.paymentAmount == null ? '—' : money(current.paymentAmount)}</strong></div>
+            {(current.paymentCode || current.paymentDate || current.paymentAmount != null || showPaymentForm) && <>
+              <div><span>Payment code</span><strong>{current.paymentCode ?? '—'}</strong></div>
+              <div><span>Payment date</span><strong>{formatBcDate(current.paymentDate)}</strong></div>
+              <div><span>Payment amount</span><strong>{current.paymentAmount == null ? '—' : money(current.paymentAmount)}</strong></div>
+            </>}
           </div>
-          {canConfirmPayment && current.status === 'Draft' && current.applicationFeeStatus !== 'Paid' && current.applicationFeeStatus !== 'Waived' && (
-            <div className="form-grid three" style={{ padding: '0 20px 20px' }}>
-              <label className="form-field">Payment code *<input value={paymentCode} onChange={(e) => setPaymentCode(e.target.value)} placeholder="Receipt or transaction code" /></label>
-              <label className="form-field">Payment date *<input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} /></label>
-              <label className="form-field">Amount *<input type="number" min="0.01" step="0.01" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="0.00" /></label>
-              <div className="form-actions" style={{ gridColumn: '1 / -1' }}><button className="button primary" onClick={confirmPayment} disabled={busy}>{busy ? 'Saving…' : 'Payment confirmed'}</button></div>
-            </div>
-          )}
           {canSubmit && current.status === 'Draft' && (current.applicationFeeStatus === 'Paid' || current.applicationFeeStatus === 'Waived') && (
-            <div className="form-actions" style={{ padding: '0 20px 20px' }}><button className="button primary" onClick={submitApplication} disabled={busy}>{busy ? 'Submitting…' : 'Submit application for review'}</button></div>
+            <div className="form-actions" style={{ padding: '0 20px 20px' }}><button className="button primary" onClick={() => setConfirmation('submit')} disabled={busy}>{busy ? 'Submitting…' : 'Submit application for review'}</button></div>
           )}
           {error && <div className="form-error-banner" style={{ margin: '0 20px 20px' }}>{error}</div>}
+          {confirmation && (
+            <div className="confirmation-box" role="alertdialog" aria-modal="true">
+              <strong>Submit application?</strong>
+              <p>Are you sure you want to submit this application for HOD review? This cannot be undone from this screen.</p>
+              <div className="form-actions">
+                <button className="button outline" onClick={() => setConfirmation(null)} disabled={busy}>Cancel</button>
+                <button className="button primary" onClick={async () => { setConfirmation(null); await submitApplication() }} disabled={busy}>Yes, continue</button>
+              </div>
+            </div>
+          )}
         </section>
         <section className="panel">
           <div className="panel-heading"><h3>Approval trail</h3></div>
@@ -605,6 +594,54 @@ function ApplicationRecordModal({ application, role, onClose, onUpdated }: { app
           </div>
           {!decided && <p className="muted" style={{ padding: '0 20px 16px' }}>No decision has been recorded yet.</p>}
         </section>
+      </div>
+    </div>
+  )
+}
+
+function ApplicationPaymentModal({ application, onClose, onUpdated }: { application: Application; onClose: () => void; onUpdated: () => void }) {
+  const [paymentCode, setPaymentCode] = useState(application.paymentCode ?? '')
+  const [paymentDate, setPaymentDate] = useState(toPaymentDateInput(application.paymentDate))
+  const [paymentAmount, setPaymentAmount] = useState(application.paymentAmount ? String(application.paymentAmount) : '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function confirm() {
+    const amount = Number(paymentAmount)
+    if (!paymentCode.trim() || !isRealDateInput(paymentDate) || !Number.isFinite(amount) || amount <= 0) {
+      setError('Enter a valid payment code, a real payment date, and an amount greater than zero.')
+      return
+    }
+    setError(null)
+    setBusy(true)
+    try {
+      await api.applications.confirmPayment({ applicationNo: application.applicationNo.trim(), paymentCode: paymentCode.trim(), paymentDate, paymentAmount: amount })
+      onUpdated()
+      onClose()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-card payment-modal" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        <p className="eyebrow">Application payment</p>
+        <h2>Record application fee</h2>
+        <p className="muted">{application.applicationNo} · {applicantName(application)}</p>
+        <div className="form-grid two">
+          <label className="form-field">Payment code *<input value={paymentCode} onChange={(e) => setPaymentCode(e.target.value)} placeholder="Receipt or transaction code" /></label>
+          <label className="form-field">Payment date *<input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} /></label>
+          <label className="form-field">Amount *<input type="number" min="0.01" step="0.01" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="0.00" /></label>
+        </div>
+        {error && <div className="form-error-banner" role="alert">{error}</div>}
+        <div className="form-actions">
+          <button className="button outline" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="button primary" onClick={() => void confirm()} disabled={busy}>{busy ? 'Saving…' : 'Confirm payment'}</button>
+        </div>
       </div>
     </div>
   )
@@ -1151,7 +1188,7 @@ export function LecturersPage({ role }: PageProps) {
 /* Programs                                                             */
 /* ------------------------------------------------------------------ */
 
-export function ProgramsPage(_props: PageProps) {
+export function ProgramsPage({ role }: PageProps) {
   // Programmes come from AL API page 50183. Fields the mock showed that AL does not
   // keep (department, faculty, duration, enrolment) are gone rather than left blank.
   const { status, data, error, reload } = useApi(() => api.programmes.list({ top: 100 }), [])
@@ -1163,9 +1200,7 @@ export function ProgramsPage(_props: PageProps) {
       eyebrow="Academic setup"
       title="Programs"
       subtitle="Programs as stored in Business Central."
-      action={
-        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button>
-      }
+      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button>}
     >
       <RecordTable
         rows={rows}
@@ -1299,7 +1334,7 @@ function FormModal({
 /* Program units                                                        */
 /* ------------------------------------------------------------------ */
 
-export function UnitsPage(_props: PageProps) {
+export function UnitsPage({ role }: PageProps) {
   // Units come from AL API page 50186. Programme allocation and lecturer assignment
   // are not on that page, so those columns are gone instead of being invented.
   const { status, data, error, reload } = useApi(() => api.units.list({ top: 100 }), [])
@@ -1311,9 +1346,7 @@ export function UnitsPage(_props: PageProps) {
       eyebrow="Academic setup"
       title="Program units"
       subtitle="Units as stored in Business Central."
-      action={
-        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button>
-      }
+      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button>}
     >
       <RecordTable
         rows={rows}
@@ -1408,7 +1441,7 @@ function formatBcDate(value: string | null): string {
   if (!value) return '—'
 
   const [year, month, day] = value.split('-').map(Number)
-  if (!year || !month || !day) return value
+  if (!year || year < 1900 || !month || !day) return '—'
 
   return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -1416,6 +1449,17 @@ function formatBcDate(value: string | null): string {
     year: 'numeric',
     timeZone: 'UTC',
   })
+}
+
+function isRealDateInput(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return year >= 1900 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+function toPaymentDateInput(value: string | null): string {
+  return value && isRealDateInput(value) ? value : new Date().toISOString().slice(0, 10)
 }
 
 /**
@@ -1426,7 +1470,7 @@ function formatBcDate(value: string | null): string {
  * does not keep (semester count, intakes, the open/planned flag) are gone rather
  * than left permanently empty; they are recorded in the parity matrix as AL gaps.
  */
-export function AcademicYearsPage() {
+export function AcademicYearsPage({ role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.academicYears.list({ top: 100 }), [])
 
   const rows = data?.items ?? []
@@ -1446,9 +1490,7 @@ export function AcademicYearsPage() {
       eyebrow="Academic setup"
       title="Academic years"
       subtitle="Academic years as stored in Business Central."
-      action={
-        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button>
-      }
+      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button>}
     >
       <RecordTable
         rows={rows}
@@ -1526,7 +1568,7 @@ function AddAcademicYearModal({ onClose, onSaved }: { onClose: () => void; onSav
   )
 }
 
-export function SemestersPage() {
+export function SemestersPage({ role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.semesters.list({ top: 100 }), [])
   const rows = data?.items ?? []
   const [adding, setAdding] = useState(false)
@@ -1536,9 +1578,7 @@ export function SemestersPage() {
       eyebrow="Academic setup"
       title="Semesters"
       subtitle="Teaching terms as stored in Business Central."
-      action={
-        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button>
-      }
+      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button>}
     >
       <RecordTable
         rows={rows}
@@ -1632,7 +1672,7 @@ function AddSemesterModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
 /* Semester registration                                                */
 /* ------------------------------------------------------------------ */
 
-export function SemesterRegistrationsPage({ setPage }: PageProps) {
+export function SemesterRegistrationsPage({ role, setPage }: PageProps) {
   // Registrations are readable only per student (`GET /registrations?studentNo=`):
   // there is no college-wide list endpoint, so the register is loaded by admission
   // number rather than shown as a partial guess. The button calls AL
@@ -1655,9 +1695,7 @@ export function SemesterRegistrationsPage({ setPage }: PageProps) {
       eyebrow="Registration"
       title="Semester registration"
       subtitle="Semester registrations stored in Business Central."
-      action={
-        <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register student</button>
-      }
+      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register student</button>}
     >
       {created && (
         <div className="success-banner inline-banner">
@@ -2002,45 +2040,34 @@ export function ChargesPage({ role }: PageProps) {
 }
 
 export function PaymentsPage({ role }: PageProps) {
-  // Receipts must be posted in Business Central; the API has no payment
-  // endpoint yet, so there is nothing to list and nothing can be "recorded"
-  // here. Showing an empty list is honest; faking a receipt is not.
-  const records: typeof feePayments = []
-  const isFinanceUser = role === 'Finance Officer' || role === 'System Administrator'
-  const rows = useMemo(() => scopeRows(records, role), [records, role])
+  const { status, data, error, reload } = useApi(() => api.cashReceiptJournals.list({ top: 100 }), [])
+  const rows = data?.items ?? []
 
   return (
     <TablePage
       eyebrow="Finance"
       title="Fee payments"
-      subtitle={isFinanceUser ? 'Fee payments posted in Business Central. Posting is done in Business Central until the payment endpoint exists.' : 'Your fee payments and their receipt status.'}
+      subtitle="Application fee receipts staged in the Business Central Cash Receipt Journal."
     >
       <RecordTable
         rows={rows}
-        emptyLabel="No fee payments are posted in Business Central yet."
-        keyOf={(p) => `${p.ref}-${p.admission}`}
-        searchPlaceholder="Search by student, ref or payment method…"
-        searchOf={(p) => `${p.name} ${p.admission} ${p.ref} ${p.method} ${p.detail}`}
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : undefined}
+        onRetry={reload}
+        emptyLabel="No application-fee cash receipt journal lines exist in Business Central yet."
+        keyOf={(p) => p.id}
+        searchPlaceholder="Search by application, payment code or account…"
+        searchOf={(p) => `${p.applicationNo ?? ''} ${p.paymentCode ?? ''} ${p.accountNo ?? ''} ${p.description ?? ''}`}
         exportName="fee-payments"
-        filters={[
-          { ariaLabel: 'Filter by payment method', options: statusOptions(['M-Pesa', 'Bank transfer', 'Card', 'Cheque'], 'All methods'), predicate: (p, v) => v.startsWith('All') || p.method === v },
-          { ariaLabel: 'Filter by status', options: statusOptions(['Paid', 'Pending', 'Open'], 'All statuses'), predicate: (p, v) => v.startsWith('All') || p.status === v },
-        ]}
+        filters={[]}
         columns={[
-          { label: 'Receipt', text: (p) => p.ref, render: (p) => <strong>{p.ref}</strong> },
-          {
-            label: 'Student', text: (p) => p.name, render: (p) => (
-              <div className="person-cell">
-                <div className="avatar applicant">{initials(p.name)}</div>
-                <div><strong>{p.name}</strong><span>{p.admission}</span></div>
-              </div>
-            ),
-          },
-          { label: 'Detail', text: (p) => p.detail, render: (p) => <span>{p.detail}<span className="cell-sub">{p.program}</span></span> },
+          { label: 'Posting date', text: (p) => p.postingDate ?? '—', render: (p) => p.postingDate ?? '—' },
+          { label: 'Payment code', text: (p) => p.paymentCode ?? '—', render: (p) => <strong>{p.paymentCode ?? '—'}</strong> },
+          { label: 'Application', text: (p) => p.applicationNo ?? '—', render: (p) => p.applicationNo ?? '—' },
+          { label: 'Account', text: (p) => p.accountNo ?? '—', render: (p) => <span>{p.accountNo ?? '—'}<span className="cell-sub">{p.accountType ?? ''}</span></span> },
+          { label: 'Description', text: (p) => p.description ?? '—', render: (p) => p.description ?? '—' },
           { label: 'Amount', text: (p) => `KES ${money(p.amount)}`, render: (p) => <strong>KES {money(p.amount)}</strong> },
-          { label: 'Method', text: (p) => p.method, render: (p) => p.method },
-          { label: 'Date', text: (p) => p.date, render: (p) => p.date },
-          { label: 'Status', text: (p) => p.status, render: (p) => <Badge tone={p.status === 'Paid' ? 'green' : p.status === 'Pending' ? 'amber' : 'neutral'}>{p.status}</Badge> },
+          { label: 'Bal. account', text: (p) => p.balAccountNo ?? '—', render: (p) => <span>{p.balAccountNo ?? '—'}<span className="cell-sub">{p.balAccountType ?? ''}</span></span> },
         ]}
       />
     </TablePage>

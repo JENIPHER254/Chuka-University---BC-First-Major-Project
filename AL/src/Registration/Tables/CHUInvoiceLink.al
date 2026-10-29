@@ -18,7 +18,7 @@ table 50147 "CHU Invoice Link"
         field(1; "Student No."; Code[20])
         {
             Caption = 'Student No.';
-            TableRelation = "CHU Student";
+            TableRelation = Customer;
         }
         field(2; "Charge Code"; Code[10])
         {

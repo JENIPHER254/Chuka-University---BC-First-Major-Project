@@ -14,6 +14,9 @@
 table 50165 "CHU Student"
 {
     Caption = 'Student';
+    ObsoleteState = Pending;
+    ObsoleteReason = 'Students are now stored as standard Customers with the CHU Customer Extension fields.';
+    ObsoleteTag = '1.0.1.3';
     DataClassification = CustomerContent;
     LookupPageId = "CHU Student List";
     DrillDownPageId = "CHU Student List";

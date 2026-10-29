@@ -19,8 +19,10 @@ permissionset 50162 "CHU Portal API"
 
     Permissions =
         tabledata "CHU Portal User" = RIMD,
+        tabledata "Gen. Journal Line" = RIMD,
         page "CHU Portal Users" = X,
         page "CHU Portal User Card" = X,
         page "CHU API Portal User" = X,
+        page "CHU API Cash Receipt Journal" = X,
         codeunit "CHU Portal User Management" = X;
 }

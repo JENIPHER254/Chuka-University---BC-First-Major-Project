@@ -80,6 +80,21 @@ page 50111 "CHU University Setup"
                     ApplicationArea = All;
                     ToolTip = 'G/L account that the application fee can be invoiced to.';
                 }
+                field("Cash Receipt Journal Template"; Rec."Cash Receipt Journal Template")
+                {
+                    ApplicationArea = All;
+                    ToolTip = 'Cash Receipt journal template used for application fee receipts.';
+                }
+                field("Cash Receipt Journal Batch"; Rec."Cash Receipt Journal Batch")
+                {
+                    ApplicationArea = All;
+                    ToolTip = 'Cash Receipt journal batch used for application fee receipts.';
+                }
+                field("Application Fee Bank Account"; Rec."Application Fee Bank Account")
+                {
+                    ApplicationArea = All;
+                    ToolTip = 'Bank account debited by application fee receipts.';
+                }
             }
             group(Signatory)
             {
