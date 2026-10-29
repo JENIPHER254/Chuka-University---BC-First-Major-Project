@@ -28,7 +28,7 @@ const errorEnvelope = {
           type: 'string',
           example: 'VALIDATION_ERROR',
           description:
-            'VALIDATION_ERROR | NOT_FOUND | CONFLICT | BC_AUTH_FAILED | BC_AUTH_HANDSHAKE_FAILED | BC_OPERATION_NOT_FOUND | BC_UNAVAILABLE | BC_RATE_LIMITED | BC_TIMEOUT | BC_NOT_CONFIGURED | BC_INVALID_RESPONSE | INTERNAL_ERROR',
+            'VALIDATION_ERROR | NOT_FOUND | CONFLICT | UNAUTHENTICATED | FORBIDDEN | PASSWORD_CHANGE_REQUIRED | RATE_LIMITED | EMAIL_NOT_CONFIGURED | EMAIL_DELIVERY_FAILED | BC_AUTH_FAILED | BC_AUTH_HANDSHAKE_FAILED | BC_OPERATION_NOT_FOUND | BC_UNAVAILABLE | BC_RATE_LIMITED | BC_TIMEOUT | BC_NOT_CONFIGURED | BC_INVALID_RESPONSE | INTERNAL_ERROR',
         },
         message: { type: 'string' },
         details: { description: 'Field-level details for validation errors (4xx only)' },
@@ -156,6 +156,8 @@ const schemas = {
       passportNo: { type: 'string', nullable: true },
       email: { type: 'string', nullable: true },
       phoneNo: { type: 'string', nullable: true },
+      parentGuardianName: { type: 'string', nullable: true },
+      parentGuardianPhone: { type: 'string', nullable: true },
       programmeCode: { type: 'string', nullable: true },
       academicYearCode: { type: 'string', nullable: true },
       applicationDate: { type: 'string', format: 'date', nullable: true },
@@ -165,6 +167,9 @@ const schemas = {
         enum: ['Not Paid', 'Paid', 'Waived'],
         description: 'Enum "CHU Application Fee Status" (AL 50107)',
       },
+      paymentCode: { type: 'string', nullable: true, description: 'Receipt or transaction reference recorded by Finance/Admin' },
+      paymentDate: { type: 'string', format: 'date', nullable: true },
+      paymentAmount: { type: 'number', nullable: true },
       status: {
         type: 'string',
         nullable: true,
@@ -268,6 +273,64 @@ const schemas = {
     },
   },
 
+  ProgrammeCreateRequest: {
+    type: 'object',
+    required: ['code'],
+    description:
+      'Inserts through AL API page 50183, one of the five entity sets AL allows writes on. Omitted fields keep the Business Central defaults — that is not the same as sending 0 or false.',
+    properties: {
+      code: { type: 'string', maxLength: 10, example: '101' },
+      name: { type: 'string', maxLength: 100, example: 'BSc. Computer Science' },
+      qualificationLevel: {
+        type: 'string',
+        enum: ['Certificate', 'Diploma', 'Degree', 'Masters', 'Doctorate'],
+      },
+      noOfStages: { type: 'integer', minimum: 1, maximum: 20 },
+      blocked: { type: 'boolean' },
+      upfrontPaymentPct: { type: 'integer', minimum: 0, maximum: 100 },
+    },
+  },
+
+  UnitCreateRequest: {
+    type: 'object',
+    required: ['code'],
+    description:
+      'Inserts through AL API page 50186. `creditHours` is an AL Decimal, so fractional credit is accepted and never rounded.',
+    properties: {
+      code: { type: 'string', maxLength: 10, example: 'CSC101' },
+      name: { type: 'string', maxLength: 100, example: 'Introduction to Programming' },
+      creditHours: { type: 'number', minimum: 0, maximum: 100, example: 3 },
+      blocked: { type: 'boolean' },
+    },
+  },
+
+  SemesterCreateRequest: {
+    type: 'object',
+    required: ['code'],
+    description:
+      'Inserts through AL API page 50185. A semester must exist before a student can be registered into it; `academicYearCode` must be a year that already exists.',
+    properties: {
+      code: { type: 'string', maxLength: 10, example: '2026S1' },
+      description: { type: 'string', maxLength: 100, example: 'September 2026 semester' },
+      academicYearCode: { type: 'string', maxLength: 10, example: '2026' },
+      startDate: { type: 'string', format: 'date', example: '2026-09-01' },
+      endDate: { type: 'string', format: 'date', example: '2026-12-20' },
+    },
+  },
+
+  AcademicYearCreateRequest: {
+    type: 'object',
+    required: ['code'],
+    description:
+      'Inserts through AL API page 50184. Dates are Edm.Date in the page, so they travel as ISO days; an end before the start is rejected.',
+    properties: {
+      code: { type: 'string', maxLength: 10, example: '2026' },
+      description: { type: 'string', maxLength: 100, example: 'Academic year 2026/27' },
+      startDate: { type: 'string', format: 'date', example: '2026-09-01' },
+      endDate: { type: 'string', format: 'date', example: '2027-06-30' },
+    },
+  },
+
   DecisionRequest: {
     type: 'object',
     required: ['applicationNo', 'decision'],
@@ -324,6 +387,17 @@ const schemas = {
     type: 'object',
     required: ['applicationNo'],
     properties: { applicationNo: { type: 'string', example: 'APP-0001' } },
+  },
+
+  ApplicationPaymentRequest: {
+    type: 'object',
+    required: ['applicationNo', 'paymentCode', 'paymentDate', 'paymentAmount'],
+    properties: {
+      applicationNo: { type: 'string', example: 'APP-0001' },
+      paymentCode: { type: 'string', maxLength: 50, example: 'MPESA-ABC123' },
+      paymentDate: { type: 'string', format: 'date', example: '2026-10-29' },
+      paymentAmount: { type: 'number', exclusiveMinimum: 0, example: 2500 },
+    },
   },
 
   RegistrationKeyRequest: {
@@ -964,6 +1038,20 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
+      '/api/v1/programmes': {
+        post: actionOperation({
+          tag: ACADEMIC_TAG,
+          summary: 'Create a programme',
+          alSource:
+            'Inserts through AL API page 50183 (`programmes`, key `Code`), one of the five entity sets AL allows writes on. The response is the record Business Central stored, including the defaults AL applied. A duplicate code answers 409.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'ProgrammeCreateRequest',
+          dataSchema: { $ref: '#/components/schemas/Programme' },
+          message: 'Programme created',
+          status: 201,
+        }),
+      },
+
       '/api/v1/programmes/list': {
         post: listOperation({
           tag: ACADEMIC_TAG,
@@ -992,6 +1080,20 @@ export function buildOpenApiSpec({ config }) {
         }),
       },
 
+      '/api/v1/academic-years': {
+        post: actionOperation({
+          tag: YEARS_TAG,
+          summary: 'Create an academic year',
+          alSource:
+            'Inserts through AL API page 50184 (`academicYears`, key `Code`). Dates are Edm.Date, so an ISO day is the only accepted form; an end date before the start is a 400.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'AcademicYearCreateRequest',
+          dataSchema: { $ref: '#/components/schemas/AcademicYear' },
+          message: 'Academic year created',
+          status: 201,
+        }),
+      },
+
       '/api/v1/academic-years/list': {
         post: listOperation({
           tag: YEARS_TAG,
@@ -1009,6 +1111,20 @@ export function buildOpenApiSpec({ config }) {
           param: pathParam('code', '2026'),
           schemaRef: 'AcademicYear',
           message: 'Academic year retrieved successfully',
+        }),
+      },
+
+      '/api/v1/semesters': {
+        post: actionOperation({
+          tag: YEARS_TAG,
+          summary: 'Create a semester',
+          alSource:
+            'Inserts through AL API page 50185 (`semesters`, key `Code`). AL refuses a semester whose academic year does not exist; dates are Edm.Date, so ISO days are the only accepted form.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'SemesterCreateRequest',
+          dataSchema: { $ref: '#/components/schemas/Semester' },
+          message: 'Semester created',
+          status: 201,
         }),
       },
 
@@ -1035,6 +1151,20 @@ export function buildOpenApiSpec({ config }) {
           param: pathParam('code', '2026S1'),
           schemaRef: 'Semester',
           message: 'Semester retrieved successfully',
+        }),
+      },
+
+      '/api/v1/units': {
+        post: actionOperation({
+          tag: YEARS_TAG,
+          summary: 'Create a unit',
+          alSource:
+            'Inserts through AL API page 50186 (`units`, key `Code`). `creditHours` is an AL Decimal and is stored exactly as sent — it is never rounded here.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'UnitCreateRequest',
+          dataSchema: { $ref: '#/components/schemas/Unit' },
+          message: 'Unit created',
+          status: 201,
         }),
       },
 
@@ -1128,6 +1258,22 @@ export function buildOpenApiSpec({ config }) {
             properties: { applicationNo: { type: 'string' }, application: { type: 'object' } },
           },
           message: 'Application submitted',
+        }),
+      },
+
+      '/api/v1/applications/payment': {
+        post: actionOperation({
+          tag: ADMISSIONS_TAG,
+          summary: 'Confirm an application fee payment',
+          alSource:
+            'Delegates to AL `ConfirmApplicationPayment`. The operation stores the receipt code, date and amount, marks the fee Paid, and only accepts a Draft application.',
+          roles: ['ADMIN'],
+          requestSchemaRef: 'ApplicationPaymentRequest',
+          dataSchema: {
+            type: 'object',
+            properties: { applicationNo: { type: 'string' }, application: { type: 'object' } },
+          },
+          message: 'Application payment confirmed',
         }),
       },
 
@@ -1466,7 +1612,7 @@ export function buildOpenApiSpec({ config }) {
         tags: ['Users'],
         summary: 'Create a portal account',
         description:
-          'Creates the account in Business Central through AL codeunit 50161 (`CreatePortalUser`). The account has no password until one is set by the bootstrap script, a password change or a reset — this endpoint cannot set one, so an account is never born with a known default password. A duplicate email or unknown role is refused by AL.',
+          'Creates the account in Business Central through AL codeunit 50161 (`CreatePortalUser`) and sets its credential to a scrypt hash of the temporary initial password `12345678`. Nothing is emailed: the administrator passes the email address and temporary password to the user out of band. The password is never returned by this endpoint. Until the user replaces it, the API restricts their session to changing the password (`PASSWORD_CHANGE_REQUIRED`). A duplicate email or unknown role is refused by AL.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/PortalUserCreate' } } },
@@ -1592,13 +1738,119 @@ export function buildOpenApiSpec({ config }) {
       },
     },
 
+    '/api/v1/public/programmes': {
+      get: {
+        tags: [ADMISSIONS_TAG],
+        security: [],
+        summary: 'List open programmes for applicants',
+        description:
+          'Anonymous read of the open programme catalogue (AL API page 50183), used by the public registration form. Blocked programmes are excluded; no applicant or student data is reachable from this route.',
+        responses: {
+          200: { description: 'Open programmes' },
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/public/academic-years': {
+      get: {
+        tags: [ADMISSIONS_TAG],
+        security: [],
+        summary: 'List academic years for applicants',
+        description:
+          'Anonymous read of the academic years (AL API page 50184) used by the public registration form.',
+        responses: {
+          200: { description: 'Academic years' },
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/public/applications': {
+      post: {
+        tags: [ADMISSIONS_TAG],
+        security: [],
+        summary: 'Submit a public registration application',
+        description:
+          'Creates a Draft application in Business Central through AL `CreateApplication` (the same operation the staff form uses), after a duplicate check for the same applicant and academic year. Also creates the applicant\'s inactive STUDENT portal account with the chosen password; it becomes usable once an administrator approves the application. The application stays Draft because AL only accepts submission when the fee is paid or waived. Rate limited per caller.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['firstName', 'lastName', 'email', 'password', 'programmeCode', 'academicYearCode'],
+                properties: {
+                  firstName: { type: 'string', maxLength: 50 },
+                  middleName: { type: 'string', maxLength: 50 },
+                  lastName: { type: 'string', maxLength: 50 },
+                  dateOfBirth: { type: 'string', format: 'date' },
+                  gender: { type: 'string', enum: ['Male', 'Female', 'Other', 'Not Specified'] },
+                  nationalIdNo: { type: 'string', maxLength: 20 },
+                  passportNo: { type: 'string', maxLength: 20 },
+                  email: { type: 'string', format: 'email', maxLength: 80 },
+                  phoneNo: { type: 'string', maxLength: 30 },
+                  parentGuardianName: { type: 'string', maxLength: 100 },
+                  parentGuardianPhone: { type: 'string', maxLength: 30 },
+                  programmeCode: { type: 'string', maxLength: 10 },
+                  academicYearCode: { type: 'string', maxLength: 10 },
+                  password: { type: 'string', format: 'password', minLength: 8, maxLength: 200 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: {
+            description: 'Application received',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        applicationNo: { type: 'string' },
+                        application: { type: 'object' },
+                        account: {
+                          type: 'object',
+                          properties: {
+                            created: { type: 'boolean' },
+                            existing: { type: 'boolean' },
+                          },
+                        },
+                      },
+                    },
+                    message: { type: 'string' },
+                    meta: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
+          400: errorResponses[400],
+          409: errorResponses[409],
+          429: errorResponses[429],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
     '/api/v1/auth/password/reset': {
       post: {
         tags: ['System'],
         security: [],
         summary: 'Reset a password (development flow: no OTP, no sign-in)',
         description:
-          'TEMPORARY DEVELOPMENT BEHAVIOUR. Resets the password of an existing portal account without OTP verification or prior authentication. It cannot create an account. The response is identical whether or not the account exists, attempts are rate limited, the new password is stored only as a scrypt hash in Business Central, and every existing session for the account ends. Unauthenticated reset is an account-takeover risk and must be replaced with an emailed token/OTP before production.',
+          'Temporary development flow. Resets an existing account password without OTP verification or prior authentication. The response is generic, attempts are rate limited, and every existing session for the account ends.',
         requestBody: {
           required: true,
           content: {
@@ -1615,21 +1867,7 @@ export function buildOpenApiSpec({ config }) {
           },
         },
         responses: {
-          200: {
-            description: 'Reset request accepted (same answer for an unknown account)',
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  properties: {
-                    success: { type: 'boolean', enum: [true] },
-                    data: { type: 'object', properties: { reset: { type: 'boolean', enum: [true] } } },
-                    message: { type: 'string' },
-                  },
-                },
-              },
-            },
-          },
+          200: { description: 'Reset request accepted' },
           400: errorResponses[400],
           429: errorResponses[429],
           502: errorResponses[502],

@@ -21,7 +21,12 @@ export function createUsersController({ service }) {
     async create(req, res) {
       const user = await service.create(req.validated.body);
 
-      return sendSuccess(res, { data: user, status: 201, message: 'Portal user created in Business Central' });
+      return sendSuccess(res, {
+        data: user,
+        status: 201,
+        message:
+          'Portal user created in Business Central. Give the user their email address and the temporary initial password.',
+      });
     },
 
     async update(req, res) {

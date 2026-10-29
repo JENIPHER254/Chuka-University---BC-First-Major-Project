@@ -72,6 +72,17 @@ export function optionalDate(record, field, label) {
   throw invalidRecord(label, `${field} must be a YYYY-MM-DD date`, record);
 }
 
+/**
+ * Drop keys whose value is `undefined`.
+ *
+ * Create payloads are built this way on purpose: AL applies its own defaults to
+ * fields that are not sent, while an explicit `null` would clear them. Sending
+ * only what the caller actually provided is what keeps those defaults intact.
+ */
+export function omitUndefined(input) {
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+}
+
 /** Map a collection, refusing anything that is not an array. */
 export function mapList(records, mapper, label) {
   if (!Array.isArray(records)) {

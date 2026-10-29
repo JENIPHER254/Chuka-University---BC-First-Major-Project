@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { UnauthorizedError } from '../../shared/errors/app-error.js';
 import { verifyAgainstDecoy, verifyPassword } from '../../shared/auth/password.js';
+import { TEMPORARY_PASSWORD } from '../../shared/auth/temporary-password.js';
 
 /**
  * Portal authentication: email + password in, short-lived JWT out.
@@ -29,12 +30,13 @@ export function createAuthService({ authConfig, userRepository, logger }) {
   const { issuer, audience, tokenTtlMinutes } = authConfig;
 
   /** Signs a token for a stored account. Shared by login and password change. */
-  async function issueToken(user) {
+  async function issueToken(user, { mustChangePassword = user.mustChangePassword === true } = {}) {
     const accessToken = await new SignJWT({
       role: user.role,
       name: user.name,
       email: user.email,
       ver: user.tokenVersion ?? 0,
+      mustChangePassword,
     })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(String(user.id || user.email))
@@ -80,7 +82,7 @@ export function createAuthService({ authConfig, userRepository, logger }) {
     void userRepository.touchLastLogin(user.email);
 
     logger.info('login succeeded', { userId: user.id, role: user.role });
-    return issueToken(user);
+    return issueToken(user, { mustChangePassword: password === TEMPORARY_PASSWORD });
   }
 
   /**
@@ -106,7 +108,14 @@ export function createAuthService({ authConfig, userRepository, logger }) {
 
     if (payload.ver === undefined) {
       // Legacy token (pre-BC). Bounded by the token lifetime; see the note above.
-      return { id: payload.sub, email: payload.email, name: payload.name, role: payload.role, customerNo: null };
+      return {
+        id: payload.sub,
+        email: payload.email,
+        name: payload.name,
+        role: payload.role,
+        customerNo: null,
+        mustChangePassword: payload.mustChangePassword === true,
+      };
     }
 
     // The account is the authority, not the token: a disabled account or a stale
@@ -123,6 +132,7 @@ export function createAuthService({ authConfig, userRepository, logger }) {
       name: user.name,
       role: user.role,
       customerNo: user.customerNo,
+      mustChangePassword: payload.mustChangePassword === true,
     };
   }
 

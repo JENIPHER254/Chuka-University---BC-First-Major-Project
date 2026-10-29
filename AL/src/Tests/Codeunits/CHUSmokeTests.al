@@ -30,6 +30,7 @@ codeunit 50108 "CHU Smoke Tests"
     local procedure BootstrapSetup()
     var
         UnivSetup: Record "CHU University Setup";
+        SetupMgt: Codeunit "CHU Setup Management";
     begin
         if UnivSetup.Get() then
             InitialSetupExisted := true
@@ -41,6 +42,12 @@ codeunit 50108 "CHU Smoke Tests"
             UnivSetup."Default Upfront Payment %" := 50;
             UnivSetup.Insert();
         end;
+
+        // An existing row created by an earlier version can still have blank
+        // series, which would make every gate below fail. Seeding fills blanks
+        // only, so the TST values just written are never replaced, and the
+        // CHU defaults it creates outlive the cleanup below.
+        SetupMgt.ApplyDefaultNumberSeries();
         EnsureNoSeries('TSTAPP');
         EnsureNoSeries('TSTADM');
         EnsureNoSeries('TSTREG');

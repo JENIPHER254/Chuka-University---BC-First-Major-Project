@@ -16,7 +16,7 @@ Symbol-dependent points the compiler may flag first (fix with IntelliSense, keep
 
 F5 (or `AL: Publish without debugging`), web client at `http://localhost:8080/BC260`.
 
-1. **Setup:** open *University Setup*; enter the three series after creating them via the Number Series action (e.g. `CHUAPP/CHUADM/CHUREG` with Starting/Ending/Incrementing Nos.), posting group defaults from your chart, upfront 50, fee + fee G/L account, VC signatory.
+1. **Setup:** open *University Setup*. A fresh company is materialized with the `CHUAPP`/`CHUADM`/`CHUREG` series already created and filled in; an existing row that still has blank series is repaired with the **Create Default Number Series** action. Then set the posting group defaults from your chart (required before the first admission, not before the first application), upfront 50, fee + fee G/L account, VC signatory.
 2. **Master data:** Programmes (code/name/stages, units part per stage), Academic Years → Semesters → Units; allocate units via Programme card.
 3. **Application → approval:** create an application (fee status Paid or Waived), **Submit** → **HOD Approve** → **Dean Approve**. Expect: student + standard Customer appear (Customer No. = admission No.), application Approved.
 4. **Charges + invoice:** create `TUITION01` (G/L account, amount, VAT group as needed) → on the Student card or via the API codeunit generate the invoice → finance user opens/post it from standard Sales Invoices → apply the payment from Cash Receipts.

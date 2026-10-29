@@ -193,6 +193,31 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
   }
 
   /**
+   * Create a record through a writable AL API page.
+   *
+   * Only five entity sets allow insert (programmes, academicYears, semesters,
+   * units, studentCharges); the rest are business records whose state changes are
+   * AL operations, so there is no generic write path for them.
+   *
+   * Returns the record Business Central stored, not the payload that was sent: AL
+   * applies its own defaults, and echoing the request would show values BC may
+   * not hold. A duplicate key comes back as 409 and is mapped to CONFLICT.
+   */
+  async function create(entitySet, body, { requestId, timeoutMs } = {}) {
+    assertConfigured();
+    const url = urls.apiPageUrl(entitySet);
+    const { status, body: created } = await request({
+      method: 'POST',
+      url,
+      body,
+      requestId,
+      timeoutMs,
+    });
+
+    return { status, record: created };
+  }
+
+  /**
    * Read every page of a collection, following `@odata.nextLink`.
    * Returns `{ items, truncated, pages }` so callers can disclose partial results.
    */
@@ -270,6 +295,7 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
     getText,
     getOne,
     getAll,
+    create,
     postAction,
     postActionFor,
     getStandardOne,

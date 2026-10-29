@@ -38,11 +38,16 @@ export function toApplication(record) {
     passportNo: optionalText(record, 'passportNo'),
     email: optionalText(record, 'email'),
     phoneNo: optionalText(record, 'phoneNo'),
+    parentGuardianName: optionalText(record, 'parentGuardianName'),
+    parentGuardianPhone: optionalText(record, 'parentGuardianPhone'),
     programmeCode: optionalText(record, 'programmeCode'),
     academicYearCode: optionalText(record, 'academicYearCode'),
     applicationDate: optionalDate(record, 'applicationDate', LABEL),
     // Enum "CHU Application Fee Status" (50107)
     applicationFeeStatus: optionalText(record, 'applicationFeeStatus'),
+    paymentCode: optionalText(record, 'paymentCode'),
+    paymentDate: optionalDate(record, 'paymentDate', LABEL),
+    paymentAmount: record.paymentAmount == null || record.paymentAmount === '' ? null : Number(record.paymentAmount),
     // Enum "CHU Application Status" (50101):
     // Draft | Submitted | HOD Approved | Rejected | Approved
     status: optionalText(record, 'status'),

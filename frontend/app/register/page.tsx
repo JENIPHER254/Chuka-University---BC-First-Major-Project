@@ -1,18 +1,28 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Check, CheckCircle2, ClipboardCheck, Clock3, FileText, X } from 'lucide-react'
+import { CheckCircle2, Clock3, FileText } from 'lucide-react'
 
 import { AuthBrand, AuthShell } from '@/components/auth-shell'
 import { getSession, onSessionChange, validateEmail, validatePassword } from '@/lib/auth'
+import { api, type PublicApplicationResult } from '@/lib/api/endpoints'
+import { apiErrorMessage } from '@/lib/api/client'
+import { useApi } from '@/lib/api/hooks'
 
 /**
- * Public student registration — guided, multi-step (UI prototype only).
- * Collects the same information as the staff-side "New Application" flow so
- * students never re-enter details. Submission is purely visual: it shows the
- * pending-confirmation screen and stores nothing.
+ * Public student registration.
+ *
+ * The form is the existing guided flow without the progress bar: Previous and Next
+ * move between steps, and Submit on the final step sends the completed application to
+ * the API. Programmes and academic years are Business Central master data, read from
+ * the public catalogue endpoints; nothing in the dropdowns is hardcoded.
+ *
+ * The API creates a Draft application through the same AL operation the staff form
+ * uses and creates the applicant's inactive portal account. The confirmation says
+ * exactly that: the application is received, the fee is still due, and sign-in works
+ * once an administrator approves the account.
  */
 
 type FormValues = {
@@ -21,9 +31,9 @@ type FormValues = {
   // Personal information
   firstName: string; middleName: string; lastName: string; dob: string; gender: string; nationality: string; nationalId: string
   // Contact details
-  phone: string; address: string
+  phone: string; address: string; nextOfKinName: string; nextOfKinPhone: string
   // Programme selection
-  program: string; intake: string; academicYear: string
+  programmeCode: string; intake: string; academicYear: string
   // Documents (UI-only)
   documents: string[]
 }
@@ -31,8 +41,8 @@ type FormValues = {
 const initial: FormValues = {
   name: '', email: '', password: '', confirm: '',
   firstName: '', middleName: '', lastName: '', dob: '', gender: '', nationality: '', nationalId: '',
-  phone: '', address: '',
-  program: '', intake: '', academicYear: '2026/27',
+  phone: '', address: '', nextOfKinName: '', nextOfKinPhone: '',
+  programmeCode: '', intake: '', academicYear: '',
   documents: [],
 }
 
@@ -52,8 +62,17 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({})
   const [stepError, setStepError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [submitted, setSubmitted] = useState<{ name: string; email: string; program: string; intake: string } | null>(null)
+  const [submitted, setSubmitted] = useState<PublicApplicationResult | null>(null)
   const [namePrefilled, setNamePrefilled] = useState(false)
+  // A ref, not the state flag: two clicks in one render both see `submitting === false`.
+  const inFlight = useRef(false)
+
+  // Real master data for the choices an applicant makes. These are the only public
+  // reads in the API; they cannot see applicants or students.
+  const programmesQuery = useApi(() => api.public.programmes(), [])
+  const yearsQuery = useApi(() => api.public.academicYears(), [])
+  const programmes = programmesQuery.data?.items ?? []
+  const academicYears = yearsQuery.data?.items ?? []
 
   const [checked, setChecked] = useState(false)
   useEffect(() => {
@@ -64,6 +83,12 @@ export default function RegisterPage() {
     go()
     return onSessionChange(go)
   }, [router])
+
+  // Prefill the academic year once the catalogue answers; the applicant can change it.
+  useEffect(() => {
+    if (values.academicYear || academicYears.length === 0) return
+    setValues((current) => ({ ...current, academicYear: academicYears[0].code }))
+  }, [academicYears, values.academicYear])
 
   function set<K extends keyof FormValues>(field: K, value: FormValues[K]) {
     setValues((v) => ({ ...v, [field]: value }))
@@ -90,36 +115,41 @@ export default function RegisterPage() {
 
   function validateStep(index: number): Partial<Record<keyof FormValues, string>> | null {
     const v = values
+    const onlyIfInvalid = (stepErrors: Partial<Record<keyof FormValues, string>>) =>
+      Object.values(stepErrors).some(Boolean) ? stepErrors : null
+
     if (index === 0) {
-      return {
+      return onlyIfInvalid({
         name: v.name.trim().length < 2 ? 'Enter your full name.' : undefined,
         email: validateEmail(v.email) ?? undefined,
         password: validatePassword(v.password) ?? undefined,
         confirm: v.confirm !== v.password ? 'Passwords do not match.' : undefined,
-      }
+      })
     }
     if (index === 1) {
-      return {
+      return onlyIfInvalid({
         firstName: v.firstName.trim() ? undefined : 'Enter your first name.',
         lastName: v.lastName.trim() ? undefined : 'Enter your last name.',
         dob: v.dob ? undefined : 'Enter your date of birth.',
         gender: v.gender ? undefined : 'Select your gender.',
         nationality: v.nationality ? undefined : 'Select your nationality.',
         nationalId: v.nationalId.trim() ? undefined : 'Enter your national ID or passport number.',
-      }
+      })
     }
     if (index === 2) {
-      return {
+      return onlyIfInvalid({
         phone: v.phone.trim().length >= 9 ? undefined : 'Enter a valid phone number.',
         address: v.address.trim() ? undefined : 'Enter your residential address.',
-      }
+        nextOfKinName: v.nextOfKinName.trim() ? undefined : 'Enter the next of kin name.',
+        nextOfKinPhone: v.nextOfKinPhone.trim().length >= 9 ? undefined : 'Enter a valid next of kin phone number.',
+      })
     }
     if (index === 3) {
-      return {
-        program: v.program ? undefined : 'Select a programme.',
+      return onlyIfInvalid({
+        programmeCode: v.programmeCode ? undefined : 'Select a programme.',
         intake: v.intake ? undefined : 'Select an intake.',
         academicYear: v.academicYear ? undefined : 'Select the academic year.',
-      }
+      })
     }
     return null
   }
@@ -142,48 +172,95 @@ export default function RegisterPage() {
     setStep((s) => Math.max(0, s - 1))
   }
 
-  function handleSubmit() {
-    // There is no public submission endpoint: `POST /api/v1/applications` requires an
-    // Admissions Officer or Administrator token, and a self-service endpoint has not
-    // been approved yet. Reporting "Application submitted" here would be a false
-    // success, so the form says what is actually true instead.
-    setStepError(
-      'Application submission is not available yet — the API has no public application endpoint. Ask the admissions office to create the application, or sign in as staff to create it from the Applications screen.',
-    )
-  }
+  /**
+   * Final step. Every step is re-validated, so a field edited via a review shortcut
+   * cannot slip through. The `submitting` guard plus the disabled button prevents a
+   * double click from creating two applications.
+   */
+  async function handleSubmit() {
+    if (inFlight.current) return
 
-  const progress = useMemo(() => Math.round(((step + 1) / STEPS.length) * 100), [step])
+    for (let index = 0; index < STEPS.length - 1; index += 1) {
+      const found = validateStep(index)
+      if (found) {
+        setStep(index)
+        setErrors(found)
+        setStepError('Please complete the highlighted fields before submitting.')
+        return
+      }
+    }
+
+    setErrors({})
+    setStepError(null)
+    inFlight.current = true
+    setSubmitting(true)
+
+    try {
+      const result = await api.public.apply({
+        firstName: values.firstName.trim(),
+        middleName: values.middleName.trim() || undefined,
+        lastName: values.lastName.trim(),
+        dateOfBirth: values.dob || undefined,
+        gender: values.gender === 'Female' ? 'Female' : 'Male',
+        nationalIdNo: values.nationalId.trim() || undefined,
+        email: values.email.trim(),
+        phoneNo: values.phone.trim() || undefined,
+        parentGuardianName: values.nextOfKinName.trim() || undefined,
+        parentGuardianPhone: values.nextOfKinPhone.trim() || undefined,
+        programmeCode: values.programmeCode,
+        academicYearCode: values.academicYear,
+        password: values.password,
+      })
+
+      setSubmitted(result)
+    } catch (err) {
+      setStepError(apiErrorMessage(err))
+    } finally {
+      inFlight.current = false
+      setSubmitting(false)
+    }
+  }
 
   if (!checked) return <div className="auth-loading" />
 
   if (submitted) {
+    const applicant = values.firstName || values.name.split(' ')[0] || 'applicant'
+    const warnings = submitted.warnings ?? []
+
     return (
       <AuthShell>
         <AuthBrand />
         <div className="reg-confirmation">
-          <div className="empty-icon pending-icon"><ClipboardCheck /></div>
-          <h1 className="auth-title">Application submitted</h1>
+          <div className="empty-icon pending-icon"><CheckCircle2 /></div>
+          <h1 className="auth-title">Application received</h1>
           <p className="auth-subtitle" style={{ margin: '6px 0 0' }}>
-            Thanks, {submitted.name.split(' ')[0]} — your registration is <strong>pending administrator approval</strong>.
+            Thanks, {applicant} — application <strong>{submitted.applicationNo}</strong> was created in
+            Business Central and is <strong>pending fee payment and admissions review</strong>.
           </p>
           <div className="status-banner pending standalone">
             <Clock3 />
             <div>
               <strong>Pending approval</strong>
               <p>
-                {submitted.program} · {submitted.intake} intake. The Chuka University admissions office will review your details.
-                You will be able to sign in and register for units once an administrator approves your account.
+                {programmeLabel(programmes, values.programmeCode) || values.programmeCode} · {values.academicYear}. Your
+                portal account
+                {submitted.account?.created
+                  ? ' has been created and is inactive'
+                  : submitted.account?.existing
+                    ? ' already exists; it becomes active once an administrator approves your application'
+                    : ' will be created by the admissions office'}.
+                You can sign in once an administrator approves it and registers you for units.
               </p>
             </div>
           </div>
+          {warnings.map((warning) => (
+            <div className="form-error-banner" role="alert" key={warning.code}>{warning.message}</div>
+          ))}
           <Link href="/login" className="button primary auth-submit">Back to Sign In</Link>
         </div>
       </AuthShell>
     )
   }
-
-  const readOnly = step === STEPS.length - 1 // review step: no edits, view only
-  const disabled = readOnly
 
   return (
     <AuthShell wide>
@@ -191,26 +268,22 @@ export default function RegisterPage() {
       <h1 className="auth-title">Student Application</h1>
       <p className="auth-subtitle">Apply for admission to Chuka University — one guided form, no duplicate entry after sign-in.</p>
 
-      {/* ---------------- Step indicator ---------------- */}
-      <div className="wizard-progress" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-        <div className="wizard-progress-fill" style={{ width: `${progress}%` }} />
-      </div>
-      <ol className="wizard-steps">
-        {STEPS.map((s, i) => (
-          <li key={s.title} className={i < step ? 'done' : i === step ? 'current' : ''}>
-            <span className="wizard-step-dot">{i < step ? <Check /> : i + 1}</span>
-            <span className="wizard-step-title">{s.title}</span>
-          </li>
-        ))}
-      </ol>
-
-      {stepError && <div className="form-error-banner" role="alert">{stepError}</div>}
+      {stepError && (
+        <div className="form-error-banner" role="alert">
+          <span>{stepError}</span>
+          {step === STEPS.length - 1 && !submitting && (
+            <button type="button" className="link-button retry-submit" onClick={handleSubmit}>
+              Retry submission
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ---------------- Step 1 · Account ---------------- */}
       {step === 0 && (
         <section className="wizard-panel">
           <h3>Create your account</h3>
-          <p className="muted">Your portal sign-in. The email also identifies you to the admissions office.</p>
+          <p className="muted">Your portal sign-in. It stays inactive until an administrator approves your application.</p>
           <div className="form-grid two">
             <label className="form-field">Full Name *
               <input value={values.name} onChange={(e) => setName(e.target.value)} className={errors.name ? 'invalid' : ''} placeholder="e.g. Amina Wanjiku Mumo" autoComplete="name" />
@@ -221,7 +294,7 @@ export default function RegisterPage() {
               {errors.email && <span className="field-error">{errors.email}</span>}
             </label>
             <label className="form-field">Password *
-              <input type="password" value={values.password} onChange={(e) => set('password', e.target.value)} className={errors.password ? 'invalid' : ''} placeholder="At least 6 characters" autoComplete="new-password" />
+              <input type="password" value={values.password} onChange={(e) => set('password', e.target.value)} className={errors.password ? 'invalid' : ''} placeholder="At least 8 characters" autoComplete="new-password" />
               {errors.password && <span className="field-error">{errors.password}</span>}
             </label>
             <label className="form-field">Confirm Password *
@@ -290,6 +363,12 @@ export default function RegisterPage() {
               <textarea value={values.address} onChange={(e) => set('address', e.target.value)} className={errors.address ? 'invalid' : ''} rows={3} placeholder="Enter residential address" />
               {errors.address && <span className="field-error">{errors.address}</span>}
             </label>
+            <label className="form-field">Next of kin name *
+              <input value={values.nextOfKinName} onChange={(e) => set('nextOfKinName', e.target.value)} placeholder="Full name" />
+            </label>
+            <label className="form-field">Next of kin phone *
+              <input value={values.nextOfKinPhone} onChange={(e) => set('nextOfKinPhone', e.target.value)} placeholder="+254 700 000 000" autoComplete="tel" />
+            </label>
           </div>
         </section>
       )}
@@ -298,14 +377,31 @@ export default function RegisterPage() {
       {step === 3 && (
         <section className="wizard-panel">
           <h3>Programme selection</h3>
-          <p className="muted">Pick the programme and intake you are applying for.</p>
+          <p className="muted">Pick the programme and intake you are applying for. Programmes come from Business Central.</p>
+
+          {programmesQuery.status === 'loading' && <p className="muted">Loading programmes…</p>}
+          {programmesQuery.status === 'error' && (
+            <div className="form-error-banner" role="alert">
+              {apiErrorMessage(programmesQuery.error)}{' '}
+              <button type="button" className="link-button" onClick={programmesQuery.reload}>Retry</button>
+            </div>
+          )}
+          {yearsQuery.status === 'error' && (
+            <div className="form-error-banner" role="alert">
+              {apiErrorMessage(yearsQuery.error)}{' '}
+              <button type="button" className="link-button" onClick={yearsQuery.reload}>Retry</button>
+            </div>
+          )}
+
           <div className="form-grid three">
             <label className="form-field">Programme *
-              <select value={values.program} onChange={(e) => set('program', e.target.value)} className={errors.program ? 'invalid' : ''}>
-                <option value="">Select a programme</option>
-                <option>BSc. Computer Science</option><option>BCom. Finance</option><option>BSc. Agriculture</option><option>BSc. Nursing</option><option>LLB. Law</option>
+              <select value={values.programmeCode} onChange={(e) => set('programmeCode', e.target.value)} className={errors.programmeCode ? 'invalid' : ''} disabled={programmes.length === 0}>
+                <option value="">{programmes.length === 0 ? 'No programmes available' : 'Select a programme'}</option>
+                {programmes.map((programme) => (
+                  <option key={programme.code} value={programme.code}>{programme.name || programme.code}</option>
+                ))}
               </select>
-              {errors.program && <span className="field-error">{errors.program}</span>}
+              {errors.programmeCode && <span className="field-error">{errors.programmeCode}</span>}
             </label>
             <label className="form-field">Intake *
               <select value={values.intake} onChange={(e) => set('intake', e.target.value)} className={errors.intake ? 'invalid' : ''}>
@@ -314,8 +410,11 @@ export default function RegisterPage() {
               {errors.intake && <span className="field-error">{errors.intake}</span>}
             </label>
             <label className="form-field">Academic year *
-              <select value={values.academicYear} onChange={(e) => set('academicYear', e.target.value)} className={errors.academicYear ? 'invalid' : ''}>
-                <option value="">Select year</option><option>2026/27</option>
+              <select value={values.academicYear} onChange={(e) => set('academicYear', e.target.value)} className={errors.academicYear ? 'invalid' : ''} disabled={academicYears.length === 0}>
+                <option value="">{academicYears.length === 0 ? 'No academic years available' : 'Select year'}</option>
+                {academicYears.map((year) => (
+                  <option key={year.code} value={year.code}>{year.description || year.code}</option>
+                ))}
               </select>
               {errors.academicYear && <span className="field-error">{errors.academicYear}</span>}
             </label>
@@ -328,8 +427,30 @@ export default function RegisterPage() {
         <section className="wizard-panel">
           <h3>Supporting documents</h3>
           <p className="muted">Upload clear PDF or image copies. Maximum file size is 5MB per document.</p>
-          <div className="upload-box"><FileText /><strong>Drop files here or <span>browse</span></strong><small>National ID, academic certificates and passport photo</small></div>
-          <p className="muted">Documents are not required to complete this step — you can continue and verify them later.</p>
+          <label className="upload-box" htmlFor="supporting-documents">
+            <FileText /><strong>Select files to upload</strong><small>PDF, JPG or PNG · maximum 5MB per document</small>
+            <input
+              id="supporting-documents"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              multiple
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? [])
+                const invalid = selected.find((file) => file.size > 5 * 1024 * 1024)
+                if (invalid) {
+                  setStepError(`${invalid.name} is larger than 5MB.`)
+                  event.currentTarget.value = ''
+                  return
+                }
+                set('documents', selected.map((file) => file.name))
+              }}
+            />
+          </label>
+          {values.documents.length > 0 ? (
+            <div className="detail-list upload-list">
+              {values.documents.map((name) => <div key={name}><span>Selected document</span><strong>{name}</strong></div>)}
+            </div>
+          ) : <p className="muted">No documents selected. You can continue and verify them later.</p>}
         </section>
       )}
 
@@ -337,15 +458,16 @@ export default function RegisterPage() {
       {step === 5 && (
         <section className="wizard-panel">
           <h3>Review your application</h3>
-          <p className="muted">Verify your details before submitting. Use Back to make corrections.</p>
+          <p className="muted">Verify your details before submitting. Use Previous to make corrections.</p>
           {[
             { title: 'Account', edit: 0, rows: [['Full name', values.name], ['Email address', values.email]] },
             { title: 'Personal information', edit: 1, rows: [['First name', values.firstName], ['Middle name', values.middleName], ['Last name', values.lastName], ['Date of birth', values.dob], ['Gender', values.gender], ['Nationality', values.nationality], ['National ID / Passport', values.nationalId]] },
-            { title: 'Contact details', edit: 2, rows: [['Email address', values.email], ['Phone number', values.phone], ['Physical address', values.address]] },
-            { title: 'Programme selection', edit: 3, rows: [['Programme', values.program], ['Intake', values.intake], ['Academic year', values.academicYear]] },
+            { title: 'Contact details', edit: 2, rows: [['Email address', values.email], ['Phone number', values.phone], ['Physical address', values.address], ['Next of kin', values.nextOfKinName], ['Next of kin phone', values.nextOfKinPhone]] },
+            { title: 'Programme selection', edit: 3, rows: [['Programme', programmeLabel(programmes, values.programmeCode)], ['Intake', values.intake], ['Academic year', values.academicYear]] },
+            { title: 'Supporting documents', edit: 4, rows: [['Documents selected', values.documents.length ? values.documents.join(', ') : 'None']] },
           ].map((group) => (
             <div className="review-group" key={group.title}>
-              <div className="review-group-head"><strong>{group.title}</strong><button type="button" className="link-button" onClick={() => setStep(group.edit)} /></div>
+              <div className="review-group-head"><strong>{group.title}</strong><button type="button" className="link-button" onClick={() => setStep(group.edit)}>Edit</button></div>
               <div className="detail-list review-list">
                 {group.rows.map(([k, val]) => (
                   <div key={k}><span>{k}</span><strong>{val || <em className="review-empty">Not provided</em>}</strong></div>
@@ -358,12 +480,12 @@ export default function RegisterPage() {
 
       {/* ---------------- Navigation ---------------- */}
       <div className="wizard-nav">
-        <button type="button" className="button outline" onClick={goBack} disabled={step === 0}>Back</button>
+        <button type="button" className="button outline" onClick={goBack} disabled={step === 0 || submitting}>Previous</button>
         {step < STEPS.length - 1 ? (
           <button type="button" className="button primary" onClick={goNext}>Next</button>
         ) : (
           <button type="button" className="button primary" onClick={handleSubmit} disabled={submitting}>
-            {submitting ? 'Submitting…' : (<><CheckCircle2 /> Submit registration</>)}
+            {submitting ? 'Submitting…' : (<><CheckCircle2 /> Submit</>)}
           </button>
         )}
       </div>
@@ -373,4 +495,11 @@ export default function RegisterPage() {
       </p>
     </AuthShell>
   )
+}
+
+/** Programme name for the review step; falls back to the code while the catalogue loads. */
+function programmeLabel(programmes: { code: string; name: string }[], code: string): string {
+  if (!code) return ''
+  const match = programmes.find((programme) => programme.code === code)
+  return match?.name ? `${match.name} (${code})` : code
 }

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
+  ArrowUp,
   Check,
   ClipboardCheck,
   Download,
@@ -16,13 +17,18 @@ import {
   GraduationCap,
   Plus,
   Search,
-  Settings,
   Users,
   XCircle,
 } from 'lucide-react'
 
 import { Badge, Pagination, useTablePagination } from '@/components/shared'
-import type { Application, Student as ApiStudent } from '@/lib/api/endpoints'
+import type {
+  Application,
+  ApplicationInput,
+  SemesterRegistration,
+  Student as ApiStudent,
+  UnitRegistrationLine,
+} from '@/lib/api/endpoints'
 import {
   admissionLetters,
   applications,
@@ -38,7 +44,6 @@ import {
   studentCharges,
   systemActivity,
   units,
-  unitRegistrations,
   workflowApplications,
   workflowStatusTone,
   type FeeBalance,
@@ -360,6 +365,481 @@ function statusOptions(values: readonly string[], allLabel: string) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Applications                                                         */
+/* ------------------------------------------------------------------ */
+
+const applicantName = (a: Application) => [a.firstName, a.middleName, a.lastName].filter(Boolean).join(' ')
+
+/**
+ * Applications — the sidebar's Admissions entry.
+ *
+ * Rows come from AL API page 50187 through `GET /api/v1/applications`, so this is
+ * the same register the HOD/Dean workflow writes; the page holds no copy of its
+ * own. "View" opens the record as Business Central stores it, including the audit
+ * trail, instead of navigating to a page that cannot know which application was
+ * meant.
+ */
+export function ApplicationsPage({ setPage, role }: PageProps) {
+  const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
+  const rows = data?.items ?? []
+  const [viewing, setViewing] = useState<Application | null>(null)
+
+  const programmeOptions = Array.from(
+    new Set(rows.map((a) => a.programmeCode).filter((code): code is string => Boolean(code))),
+  )
+
+  return (
+    <TablePage
+      eyebrow="Admissions"
+      title="Applications"
+      subtitle={
+        status === 'ready'
+          ? rows.length + ' application records from Business Central.'
+          : 'Applications are read from Business Central.'
+      }
+      action={
+        <div className="heading-actions">
+          <button className="button outline" onClick={() => setPage('Approval Status')}>
+            <ClipboardCheck /> Approval status
+          </button>
+          <button className="button primary" onClick={() => setPage('New Application')}>
+            <Plus /> New application
+          </button>
+        </div>
+      }
+    >
+      <RecordTable
+        rows={rows}
+        keyOf={(a) => a.applicationNo}
+        searchPlaceholder="Search by name, application no. or program…"
+        searchOf={(a) =>
+          [a.applicationNo, applicantName(a), a.programmeCode, a.academicYearCode, a.status]
+            .filter(Boolean)
+            .join(' ')
+        }
+        exportName="applications"
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : undefined}
+        onRetry={reload}
+        emptyLabel="No applications are stored in Business Central yet."
+        filters={[
+          {
+            ariaLabel: 'Filter by status',
+            options: statusOptions(['Draft', 'Submitted', 'HOD Approved', 'Approved', 'Rejected'], 'All statuses'),
+            predicate: (a, v) => v.startsWith('All') || a.status === v,
+          },
+          {
+            ariaLabel: 'Filter by program',
+            options: statusOptions(programmeOptions, 'All programs'),
+            predicate: (a, v) => v.startsWith('All') || a.programmeCode === v,
+          },
+          {
+            ariaLabel: 'Filter by academic year',
+            options: statusOptions(
+              Array.from(new Set(rows.map((a) => a.academicYearCode).filter((y): y is string => Boolean(y)))),
+              'All academic years',
+            ),
+            predicate: (a, v) => v.startsWith('All') || a.academicYearCode === v,
+          },
+        ]}
+        columns={[
+          { label: 'Application', text: (a) => a.applicationNo, render: (a) => <strong>{a.applicationNo}</strong> },
+          {
+            label: 'Applicant',
+            text: applicantName,
+            render: (a: Application) => (
+              <div className="person-cell">
+                <div className="avatar applicant">{initials(applicantName(a) || '?')}</div>
+                <div>
+                  <strong>{applicantName(a) || '—'}</strong>
+                  <span>{a.email || a.phoneNo || '—'}</span>
+                </div>
+              </div>
+            ),
+          },
+          { label: 'Program', text: (a) => a.programmeCode ?? '—', render: (a: Application) => a.programmeCode ?? '—' },
+          {
+            label: 'Academic year',
+            text: (a) => a.academicYearCode ?? '—',
+            render: (a: Application) => a.academicYearCode ?? '—',
+          },
+          {
+            label: 'Fee',
+            text: (a) => a.applicationFeeStatus ?? '—',
+            render: (a: Application) => (
+              <Badge tone={a.applicationFeeStatus === 'Paid' ? 'green' : a.applicationFeeStatus ? 'amber' : 'neutral'}>
+                {a.applicationFeeStatus ?? '—'}
+              </Badge>
+            ),
+          },
+          {
+            label: 'Status',
+            text: (a) => a.status ?? '—',
+            render: (a: Application) => <Badge tone={applicationStatusTone(a.status)}>{a.status ?? '—'}</Badge>,
+          },
+          { label: 'Applied', text: (a) => a.applicationDate ?? '', render: (a: Application) => formatBcDate(a.applicationDate) },
+          {
+            label: 'Actions',
+            text: () => 'View',
+            render: (a: Application) => (
+              <button className="view-button" onClick={() => setViewing(a)}>View details</button>
+            ),
+          },
+        ]}
+      />
+      {viewing && <ApplicationRecordModal application={viewing} role={role} onClose={() => setViewing(null)} onUpdated={reload} />}
+    </TablePage>
+  )
+}
+
+/** AL enum "CHU Application Status" (50101): Draft → Submitted → HOD Approved → Approved / Rejected. */
+function applicationStatusTone(value: string | null): 'green' | 'amber' | 'red' | 'neutral' | 'blue' {
+  if (value === 'Approved') return 'green'
+  if (value === 'Rejected') return 'red'
+  if (value === 'HOD Approved') return 'blue'
+  if (value === 'Draft') return 'neutral'
+  return 'amber'
+}
+
+/** One application as Business Central stores it, with the approval audit trail. */
+function ApplicationRecordModal({ application, role, onClose, onUpdated }: { application: Application; role: Role; onClose: () => void; onUpdated: () => void }) {
+  const [current, setCurrent] = useState(application)
+  const [paymentCode, setPaymentCode] = useState(application.paymentCode ?? '')
+  const [paymentDate, setPaymentDate] = useState(application.paymentDate ?? new Date().toISOString().slice(0, 10))
+  const [paymentAmount, setPaymentAmount] = useState(application.paymentAmount ? String(application.paymentAmount) : '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const decided = current.hodApprovedBy || current.deanApprovedBy || current.rejectedBy
+  const canConfirmPayment = role === 'System Administrator'
+  const canSubmit = role === 'System Administrator' || role === 'Admissions Officer'
+
+  async function confirmPayment() {
+    setError(null)
+    const amount = Number(paymentAmount)
+    if (!paymentCode.trim() || !paymentDate || !Number.isFinite(amount) || amount <= 0) {
+      setError('Enter the payment code, payment date, and an amount greater than zero.')
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await api.applications.confirmPayment({ applicationNo: current.applicationNo, paymentCode: paymentCode.trim(), paymentDate, paymentAmount: amount })
+      if (result.application) setCurrent(result.application)
+      onUpdated()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitApplication() {
+    setError(null)
+    setBusy(true)
+    try {
+      const result = await api.applications.submit(current.applicationNo)
+      if (result.application) setCurrent(result.application)
+      onUpdated()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        <h2>{applicantName(current) || current.applicationNo}</h2>
+        <p>{current.applicationNo} · {current.programmeCode ?? 'no programme'}</p>
+        <section className="panel">
+          <div className="panel-heading"><h3>Applicant information</h3><Badge tone={applicationStatusTone(current.status)}>{current.status ?? '—'}</Badge></div>
+          <div className="detail-list">
+            <div><span>Application no.</span><strong>{current.applicationNo}</strong></div>
+            <div><span>Gender</span><strong>{current.gender ?? '—'}</strong></div>
+            <div><span>Date of birth</span><strong>{formatBcDate(current.dateOfBirth)}</strong></div>
+            <div><span>National ID</span><strong>{current.nationalIdNo ?? '—'}</strong></div>
+            <div><span>Passport no.</span><strong>{current.passportNo ?? '—'}</strong></div>
+            <div><span>Email address</span><strong>{current.email ?? '—'}</strong></div>
+            <div><span>Phone number</span><strong>{current.phoneNo ?? '—'}</strong></div>
+            <div><span>Next of kin</span><strong>{current.parentGuardianName ?? '—'}</strong></div>
+            <div><span>Next of kin phone</span><strong>{current.parentGuardianPhone ?? '—'}</strong></div>
+          </div>
+        </section>
+        <section className="panel">
+          <div className="panel-heading"><h3>Program &amp; fee</h3></div>
+          <div className="detail-list">
+            <div><span>Program</span><strong>{current.programmeCode ?? '—'}</strong></div>
+            <div><span>Academic year</span><strong>{current.academicYearCode ?? '—'}</strong></div>
+            <div><span>Application date</span><strong>{formatBcDate(current.applicationDate)}</strong></div>
+            <div><span>Application fee</span><Badge tone={current.applicationFeeStatus === 'Paid' ? 'green' : 'amber'}>{current.applicationFeeStatus ?? '—'}</Badge></div>
+            <div><span>Payment code</span><strong>{current.paymentCode ?? '—'}</strong></div>
+            <div><span>Payment date</span><strong>{formatBcDate(current.paymentDate)}</strong></div>
+            <div><span>Payment amount</span><strong>{current.paymentAmount == null ? '—' : money(current.paymentAmount)}</strong></div>
+          </div>
+          {canConfirmPayment && current.status === 'Draft' && current.applicationFeeStatus !== 'Paid' && current.applicationFeeStatus !== 'Waived' && (
+            <div className="form-grid three" style={{ padding: '0 20px 20px' }}>
+              <label className="form-field">Payment code *<input value={paymentCode} onChange={(e) => setPaymentCode(e.target.value)} placeholder="Receipt or transaction code" /></label>
+              <label className="form-field">Payment date *<input type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} /></label>
+              <label className="form-field">Amount *<input type="number" min="0.01" step="0.01" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="0.00" /></label>
+              <div className="form-actions" style={{ gridColumn: '1 / -1' }}><button className="button primary" onClick={confirmPayment} disabled={busy}>{busy ? 'Saving…' : 'Payment confirmed'}</button></div>
+            </div>
+          )}
+          {canSubmit && current.status === 'Draft' && (current.applicationFeeStatus === 'Paid' || current.applicationFeeStatus === 'Waived') && (
+            <div className="form-actions" style={{ padding: '0 20px 20px' }}><button className="button primary" onClick={submitApplication} disabled={busy}>{busy ? 'Submitting…' : 'Submit application for review'}</button></div>
+          )}
+          {error && <div className="form-error-banner" style={{ margin: '0 20px 20px' }}>{error}</div>}
+        </section>
+        <section className="panel">
+          <div className="panel-heading"><h3>Approval trail</h3></div>
+          <div className="detail-list">
+            <div><span>HOD decision</span><strong>{current.hodApprovedBy ?? '—'}</strong></div>
+            <div><span>HOD date</span><strong>{formatBcDate(current.hodApprovalDate)}</strong></div>
+            <div><span>HOD comments</span><strong>{current.hodComments ?? '—'}</strong></div>
+            <div><span>Dean decision</span><strong>{current.deanApprovedBy ?? '—'}</strong></div>
+            <div><span>Dean date</span><strong>{formatBcDate(current.deanApprovalDate)}</strong></div>
+            <div><span>Dean comments</span><strong>{current.deanComments ?? '—'}</strong></div>
+            {current.rejectedBy && <div><span>Rejected by</span><strong>{current.rejectedBy}</strong></div>}
+            {current.rejectionDate && <div><span>Rejection date</span><strong>{formatBcDate(current.rejectionDate)}</strong></div>}
+            {current.rejectionReason && <div><span>Rejection reason</span><strong>{current.rejectionReason}</strong></div>}
+          </div>
+          {!decided && <p className="muted" style={{ padding: '0 20px 16px' }}>No decision has been recorded yet.</p>}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* New application                                                      */
+/* ------------------------------------------------------------------ */
+
+type NewApplicationForm = {
+  firstName: string
+  middleName: string
+  lastName: string
+  dateOfBirth: string
+  gender: string
+  nationalIdNo: string
+  passportNo: string
+  email: string
+  phoneNo: string
+  parentGuardianName: string
+  parentGuardianPhone: string
+  programmeCode: string
+  academicYearCode: string
+}
+
+const emptyApplicationForm: NewApplicationForm = {
+  firstName: '', middleName: '', lastName: '', dateOfBirth: '', gender: '', nationalIdNo: '',
+  passportNo: '', email: '', phoneNo: '', parentGuardianName: '', parentGuardianPhone: '',
+  programmeCode: '', academicYearCode: '',
+}
+
+const GENDERS = ['Male', 'Female', 'Other', 'Not Specified'] as const
+
+/**
+ * New application — the intake form for AL `CreateApplication` (codeunit 50193).
+ *
+ * The API does the writing; this form only collects what AL accepts and reports
+ * what AL answers. The number is AL's (from the number series), never generated
+ * here, and the record starts in Draft with the fee unpaid — so the screen shows
+ * the created number rather than inventing a status.
+ */
+export function NewApplicationPage({ setPage }: PageProps) {
+  const programmes = useApi(() => api.programmes.list({ top: 100 }), [])
+  const academicYears = useApi(() => api.academicYears.list({ top: 100 }), [])
+
+  const [form, setForm] = useState<NewApplicationForm>(emptyApplicationForm)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [created, setCreated] = useState<{ applicationNo: string; submitted: boolean } | null>(null)
+
+  const set = (key: keyof NewApplicationForm) => (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => setForm((current) => ({ ...current, [key]: e.target.value }))
+
+  const optional = (value: string) => (value.trim() === '' ? undefined : value.trim())
+
+  const save = async (alsoSubmit: boolean) => {
+    setError(null)
+
+    if (!form.firstName.trim() || !form.lastName.trim()) return setError('First name and last name are required.')
+    if (!form.programmeCode.trim()) return setError('A programme code is required.')
+    if (!form.academicYearCode.trim()) return setError('An academic year code is required.')
+
+    setSaving(true)
+    try {
+      const result = await api.applications.create({
+        firstName: form.firstName.trim(),
+        middleName: optional(form.middleName),
+        lastName: form.lastName.trim(),
+        dateOfBirth: optional(form.dateOfBirth),
+        gender: form.gender === '' ? undefined : (form.gender as ApplicationInput['gender']),
+        nationalIdNo: optional(form.nationalIdNo),
+        passportNo: optional(form.passportNo),
+        email: optional(form.email),
+        phoneNo: optional(form.phoneNo),
+        parentGuardianName: optional(form.parentGuardianName),
+        parentGuardianPhone: optional(form.parentGuardianPhone),
+        programmeCode: form.programmeCode.trim(),
+        academicYearCode: form.academicYearCode.trim(),
+      })
+
+      if (alsoSubmit) await api.applications.submit(result.applicationNo)
+      setCreated({ applicationNo: result.applicationNo, submitted: alsoSubmit })
+      setForm(emptyApplicationForm)
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (created) {
+    return (
+      <TablePage eyebrow="Admissions / Applications" title="Application created" subtitle={`Business Central assigned application number ${created.applicationNo}.`}>
+        <div className="form-main">
+          <div className="success-banner">
+            <Check />
+            Application <strong>{created.applicationNo}</strong> was created in Business Central{created.submitted ? ' and submitted for review' : ' as a Draft'}. The application fee is unpaid until Finance posts it.
+          </div>
+          <div className="form-actions">
+            <button className="button outline" onClick={() => setPage('Applications')}>View applications</button>
+            {!created.submitted && (
+              <button
+                className="button primary"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true)
+                  setError(null)
+                  try {
+                    await api.applications.submit(created.applicationNo)
+                    setCreated({ applicationNo: created.applicationNo, submitted: true })
+                  } catch (err) {
+                    setError(apiErrorMessage(err))
+                  } finally {
+                    setSaving(false)
+                  }
+                }}
+              >
+                Submit for review
+              </button>
+            )}
+            <button className="button outline" onClick={() => { setCreated(null); setError(null) }}>Create another</button>
+          </div>
+          {error && <div className="form-error-banner" role="alert">{error}</div>}
+        </div>
+      </TablePage>
+    )
+  }
+
+  const programmeCodes = programmes.data?.items.map((p) => p.code) ?? []
+  const academicYearCodes = academicYears.data?.items.map((y) => y.code) ?? []
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Admissions / Applications</p>
+          <h2>New application</h2>
+          <p className="muted">Creates a Draft application in Business Central through codeunit 50193.</p>
+        </div>
+        <button className="button outline" onClick={() => setPage('Applications')}>Cancel</button>
+      </div>
+
+      <div className="form-layout">
+        <div className="form-main">
+          {error && <div className="form-error-banner" role="alert">{error}</div>}
+
+          <section className="panel form-panel">
+            <div className="form-section">
+              <h3>Personal information</h3>
+              <p className="muted">Enter the applicant&apos;s details as they appear on official documents.</p>
+              <div className="form-grid three">
+                <label>First name *<input value={form.firstName} onChange={set('firstName')} maxLength={50} /></label>
+                <label>Middle name<input value={form.middleName} onChange={set('middleName')} maxLength={50} /></label>
+                <label>Last name *<input value={form.lastName} onChange={set('lastName')} maxLength={50} /></label>
+                <label>Date of birth<input type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} /></label>
+                <label>
+                  Gender
+                  <select value={form.gender} onChange={set('gender')}>
+                    <option value="">Not specified</option>
+                    {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                </label>
+                <label>National ID<input value={form.nationalIdNo} onChange={set('nationalIdNo')} maxLength={20} /></label>
+                <label>Passport no.<input value={form.passportNo} onChange={set('passportNo')} maxLength={20} /></label>
+              </div>
+            </div>
+
+            <div className="form-section">
+              <h3>Contact information</h3>
+              <div className="form-grid two">
+                <label>Email address<input type="email" value={form.email} onChange={set('email')} placeholder="applicant@example.com" maxLength={80} /></label>
+                <label>Phone number<input value={form.phoneNo} onChange={set('phoneNo')} placeholder="+254 700 000 000" maxLength={30} /></label>
+                <label>Parent / guardian name<input value={form.parentGuardianName} onChange={set('parentGuardianName')} maxLength={100} /></label>
+                <label>Parent / guardian phone<input value={form.parentGuardianPhone} onChange={set('parentGuardianPhone')} maxLength={30} /></label>
+              </div>
+            </div>
+
+            <div className="form-section">
+              <h3>Programme selection</h3>
+              <p className="muted">Codes are validated by Business Central; the lists below come from the AL API pages.</p>
+              <div className="form-grid two">
+                <label>
+                  Programme code *
+                  <input list="programme-codes" value={form.programmeCode} onChange={set('programmeCode')} maxLength={10} placeholder="e.g. BSC-CS" />
+                  <datalist id="programme-codes">
+                    {programmeCodes.map((code) => <option key={code} value={code} />)}
+                  </datalist>
+                </label>
+                <label>
+                  Academic year code *
+                  <input list="academic-year-codes" value={form.academicYearCode} onChange={set('academicYearCode')} maxLength={10} placeholder="e.g. 2026/27" />
+                  <datalist id="academic-year-codes">
+                    {academicYearCodes.map((code) => <option key={code} value={code} />)}
+                  </datalist>
+                </label>
+              </div>
+              {programmes.status === 'ready' && programmeCodes.length === 0 && (
+                <p className="muted">No programmes exist in Business Central yet — add one under Academic Setup first, or type the code AL expects.</p>
+              )}
+              {academicYears.status === 'ready' && academicYearCodes.length === 0 && (
+                <p className="muted">No academic years exist in Business Central yet — add one under Academic Setup first, or type the code AL expects.</p>
+              )}
+            </div>
+
+            <div className="form-actions">
+              <button className="button outline" disabled={saving} onClick={() => save(false)}>
+                {saving ? 'Saving…' : 'Save as draft'}
+              </button>
+              <button className="button primary" disabled={saving} onClick={() => save(true)}>
+                {saving ? 'Saving…' : 'Create & submit'} <ArrowUp />
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <aside className="form-aside">
+          <div className="panel info-panel">
+            <AlertCircle />
+            <div>
+              <strong>What Business Central does</strong>
+              <p>
+                <code>CreateApplication</code> assigns the number from the AL number series and leaves the
+                application in <strong>Draft</strong> with the fee unpaid. <code>SubmitApplication</code> is a
+                separate AL operation and only accepts a Draft.
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
 /* Admitted students                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -371,9 +851,56 @@ export function StudentsPage({ role }: PageProps) {
   const rows = data?.items ?? []
   const [viewing, setViewing] = useState<ApiStudent | null>(null)
 
+  // Admission is the Dean's final approval, so the only eligible candidates are
+  // applications AL has already moved to "HOD Approved". This list comes from the same
+  // register the approval screens use; nothing is inferred.
+  const candidatesQuery = useApi(() => api.applications.list({ status: 'HOD Approved', top: 100 }), [])
+  // The API applies the status filter in Business Central; re-checking here means an
+  // ineligible record can never be offered a button, and an already-approved
+  // application (and therefore an already-admitted student) can never be admitted twice.
+  const candidates = (candidatesQuery.data?.items ?? []).filter((application) => application.status === 'HOD Approved')
+
+  const canAdmit = role === 'Dean' || role === 'System Administrator'
+  const [admitOpen, setAdmitOpen] = useState(false)
+  const [admitting, setAdmitting] = useState<string | null>(null)
+  const [admitError, setAdmitError] = useState<string | null>(null)
+  const [admitNotice, setAdmitNotice] = useState<string | null>(null)
+
   const programmeOptions = Array.from(
     new Set(rows.map((student) => student.programmeCode).filter((code): code is string => Boolean(code))),
   )
+
+  /**
+   * Admits one HOD-approved application through the existing Dean-decision endpoint,
+   * which delegates to AL `ApproveAsDean`: approval and student creation commit in one
+   * transaction, and AL refuses a second admission for the same application or national
+   * ID. The list and the table are reloaded from Business Central afterwards.
+   */
+  async function admit(application: Application) {
+    setAdmitting(application.applicationNo)
+    setAdmitError(null)
+    setAdmitNotice(null)
+
+    try {
+      const result = await api.applications.deanDecision({
+        applicationNo: application.applicationNo,
+        decision: 'approve',
+        comments: 'Admitted from the Admitted Students screen',
+      })
+
+      setAdmitNotice(
+        `${[application.firstName, application.middleName, application.lastName].filter(Boolean).join(' ')} was admitted` +
+          (result.studentNo ? ` with admission number ${result.studentNo}.` : '. Reload the table to see the new student.'),
+      )
+      setAdmitOpen(false)
+      reload()
+      candidatesQuery.reload()
+    } catch (err) {
+      setAdmitError(apiErrorMessage(err))
+    } finally {
+      setAdmitting(null)
+    }
+  }
 
   return (
     <TablePage
@@ -384,7 +911,18 @@ export function StudentsPage({ role }: PageProps) {
           ? rows.length + ' admitted student records from Business Central.'
           : 'Admitted students are read from Business Central.'
       }
+      action={
+        canAdmit ? (
+          <button
+            className="button primary"
+            onClick={() => { setAdmitOpen(true); setAdmitError(null); candidatesQuery.reload() }}
+          >
+            <Plus /> Admit student
+          </button>
+        ) : undefined
+      }
     >
+      {admitNotice && <div className="success-banner inline-banner" role="status"><Check /> {admitNotice}</div>}
       <RecordTable
         rows={rows}
         keyOf={(s) => s.no}
@@ -464,6 +1002,76 @@ export function StudentsPage({ role }: PageProps) {
         ]}
       />
       {viewing && <StudentRecordModal student={viewing} onClose={() => setViewing(null)} />}
+
+      {admitOpen && (
+        <div className="modal-backdrop" onClick={() => setAdmitOpen(false)} role="dialog" aria-modal="true">
+          <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setAdmitOpen(false)} aria-label="Close">×</button>
+            <h2>Admit a student</h2>
+            <p>
+              Only applications the HOD has approved can be admitted. Admission is the Dean&apos;s final
+              approval and creates the student record and Customer in Business Central in one transaction.
+            </p>
+
+            {admitError && <div className="form-error-banner" role="alert">{admitError}</div>}
+
+            {candidatesQuery.status === 'loading' && <p className="muted">Loading eligible applications…</p>}
+            {candidatesQuery.status === 'error' && (
+              <div className="form-error-banner" role="alert">
+                {apiErrorMessage(candidatesQuery.error)}{' '}
+                <button className="link-button" onClick={candidatesQuery.reload}>Retry</button>
+              </div>
+            )}
+
+            {candidatesQuery.status === 'ready' && candidates.length === 0 && (
+              <div className="empty-state">
+                <div className="empty-icon"><ClipboardCheck /></div>
+                <h3>No applications are awaiting admission</h3>
+                <p>An application appears here once the HOD has approved it.</p>
+              </div>
+            )}
+
+            {candidates.length > 0 && (
+              <div className="settings-list">
+                {candidates.map((application) => {
+                  const name = [application.firstName, application.middleName, application.lastName]
+                    .filter(Boolean)
+                    .join(' ')
+                  const feeCleared =
+                    application.applicationFeeStatus === 'Paid' || application.applicationFeeStatus === 'Waived'
+
+                  return (
+                    <div className="settings-row" key={application.applicationNo}>
+                      <div>
+                        <strong>{name || application.applicationNo}</strong>
+                        <p className="muted">
+                          {application.applicationNo} · {application.programmeCode ?? 'no programme'} ·{' '}
+                          {application.academicYearCode ?? 'no academic year'}
+                        </p>
+                        <Badge tone={feeCleared ? 'green' : 'amber'}>
+                          {application.applicationFeeStatus ?? 'Fee status unknown'}
+                        </Badge>
+                      </div>
+                      <button
+                        className="button primary"
+                        disabled={admitting !== null || !feeCleared}
+                        title={feeCleared ? 'Admit this applicant' : 'The application fee must be paid or waived before admission'}
+                        onClick={() => admit(application)}
+                      >
+                        {admitting === application.applicationNo ? 'Admitting…' : 'Admit'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            <div className="status-actions">
+              <button className="button outline" onClick={() => setAdmitOpen(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </TablePage>
   )
 }
@@ -548,9 +1156,17 @@ export function ProgramsPage(_props: PageProps) {
   // keep (department, faculty, duration, enrolment) are gone rather than left blank.
   const { status, data, error, reload } = useApi(() => api.programmes.list({ top: 100 }), [])
   const rows = data?.items ?? []
+  const [adding, setAdding] = useState(false)
 
   return (
-    <TablePage eyebrow="Academic setup" title="Programs" subtitle="Programs as stored in Business Central.">
+    <TablePage
+      eyebrow="Academic setup"
+      title="Programs"
+      subtitle="Programs as stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button>
+      }
+    >
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -581,7 +1197,101 @@ export function ProgramsPage(_props: PageProps) {
           },
         ]}
       />
+      {adding && (
+        <AddProgrammeModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * New programme — inserts through AL API page 50183.
+ *
+ * Only the fields the page actually stores are offered. `code` is required and
+ * capped at 10 characters by BC; the rest are optional because AL applies its own
+ * defaults (blocked flag, stage count, upfront percentage).
+ */
+function AddProgrammeModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [code, setCode] = useState('')
+  const [name, setName] = useState('')
+  const [level, setLevel] = useState('')
+  const [stages, setStages] = useState('')
+  const [upfront, setUpfront] = useState('')
+  const [blocked, setBlocked] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async () => {
+    if (!code.trim()) return setError('A programme code is required.')
+    setSaving(true)
+    setError(null)
+    try {
+      await api.programmes.create({
+        code: code.trim(),
+        name: name.trim() === '' ? undefined : name.trim(),
+        qualificationLevel: level === '' ? undefined : level,
+        noOfStages: stages === '' ? undefined : Number(stages),
+        upfrontPaymentPct: upfront === '' ? undefined : Number(upfront),
+        blocked,
+      })
+      onSaved()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Add programme" submitLabel="Create programme" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. BSC-CS" /></label>
+      <label className="field"><span className="field-label">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></label>
+      <label className="field">
+        <span className="field-label">Qualification level</span>
+        <select value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="">Let Business Central decide</option>
+          {QUALIFICATION_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
+        </select>
+      </label>
+      <div className="form-grid two">
+        <label>Stages<input type="number" min={1} max={20} value={stages} onChange={(e) => setStages(e.target.value)} /></label>
+        <label>Upfront payment %<input type="number" min={0} max={100} value={upfront} onChange={(e) => setUpfront(e.target.value)} /></label>
+      </div>
+      <label className="field checkbox-field"><input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} /> <span>Blocked</span></label>
+    </FormModal>
+  )
+}
+
+/** Enum "CHU Qualification Level" (50105). */
+const QUALIFICATION_LEVELS = ['Certificate', 'Diploma', 'Degree', 'Masters', 'Doctorate'] as const
+
+/** Shared modal shell for the academic-setup create forms. */
+function FormModal({
+  title, submitLabel, onClose, onSubmit, saving, error, children,
+}: {
+  title: string
+  submitLabel: string
+  onClose: () => void
+  onSubmit: () => void
+  saving: boolean
+  error: string | null
+  children: React.ReactNode
+}) {
+  return (
+    <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
+        <h2>{title}</h2>
+        {error && <div className="form-error-banner" role="alert">{error}</div>}
+        <form className="auth-form" onSubmit={(e) => { e.preventDefault(); onSubmit() }} noValidate>
+          {children}
+          <div className="status-actions">
+            <button type="button" className="button outline" onClick={onClose}>Cancel</button>
+            <button type="submit" className="button primary" disabled={saving}>{saving ? 'Saving…' : submitLabel}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   )
 }
 
@@ -594,9 +1304,17 @@ export function UnitsPage(_props: PageProps) {
   // are not on that page, so those columns are gone instead of being invented.
   const { status, data, error, reload } = useApi(() => api.units.list({ top: 100 }), [])
   const rows = data?.items ?? []
+  const [adding, setAdding] = useState(false)
 
   return (
-    <TablePage eyebrow="Academic setup" title="Program units" subtitle="Units as stored in Business Central.">
+    <TablePage
+      eyebrow="Academic setup"
+      title="Program units"
+      subtitle="Units as stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button>
+      }
+    >
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -625,7 +1343,53 @@ export function UnitsPage(_props: PageProps) {
           },
         ]}
       />
+      {adding && (
+        <AddUnitModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * New unit — inserts through AL API page 50186.
+ *
+ * `creditHours` accepts fractional values because AL stores it as a Decimal
+ * (1.5 is a real allocation); the field is a number input, never an integer one.
+ */
+function AddUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [code, setCode] = useState('')
+  const [name, setName] = useState('')
+  const [creditHours, setCreditHours] = useState('')
+  const [blocked, setBlocked] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async () => {
+    if (!code.trim()) return setError('A unit code is required.')
+    setSaving(true)
+    setError(null)
+    try {
+      await api.units.create({
+        code: code.trim(),
+        name: name.trim() === '' ? undefined : name.trim(),
+        creditHours: creditHours === '' ? undefined : Number(creditHours),
+        blocked,
+      })
+      onSaved()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Add unit" submitLabel="Create unit" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. CSC101" /></label>
+      <label className="field"><span className="field-label">Unit title</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></label>
+      <label className="field"><span className="field-label">Credit hours</span><input type="number" min={0} max={100} step="0.5" value={creditHours} onChange={(e) => setCreditHours(e.target.value)} /></label>
+      <label className="field checkbox-field"><input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} /> <span>Blocked</span></label>
+    </FormModal>
   )
 }
 
@@ -667,6 +1431,7 @@ export function AcademicYearsPage() {
 
   const rows = data?.items ?? []
   const page = data?.page
+  const [adding, setAdding] = useState(false)
 
   // The list endpoint caps a single request at 100 records. Saying so is honest;
   // the Phase 3 paging rework replaces this note with real server-side paging.
@@ -681,6 +1446,9 @@ export function AcademicYearsPage() {
       eyebrow="Academic setup"
       title="Academic years"
       subtitle="Academic years as stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button>
+      }
     >
       <RecordTable
         rows={rows}
@@ -704,16 +1472,74 @@ export function AcademicYearsPage() {
           { label: 'Ends', text: (y) => y.endDate ?? '', render: (y) => formatBcDate(y.endDate) },
         ]}
       />
+      {adding && (
+        <AddAcademicYearModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * New academic year — inserts through AL API page 50184.
+ *
+ * Dates are `Edm.Date` in the page, so they travel as ISO days. An end date before
+ * the start is refused by the API's schema and by AL, so it is also refused here
+ * before the round trip.
+ */
+function AddAcademicYearModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const [code, setCode] = useState('')
+  const [description, setDescription] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const save = async () => {
+    if (!code.trim()) return setError('An academic year code is required.')
+    if (startDate && endDate && endDate < startDate) return setError('The end date cannot be before the start date.')
+    setSaving(true)
+    setError(null)
+    try {
+      await api.academicYears.create({
+        code: code.trim(),
+        description: description.trim() === '' ? undefined : description.trim(),
+        startDate: startDate === '' ? undefined : startDate,
+        endDate: endDate === '' ? undefined : endDate,
+      })
+      onSaved()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Add academic year" submitLabel="Create academic year" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026/27" /></label>
+      <label className="field"><span className="field-label">Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} /></label>
+      <div className="form-grid two">
+        <label>Starts<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+        <label>Ends<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+      </div>
+    </FormModal>
   )
 }
 
 export function SemestersPage() {
   const { status, data, error, reload } = useApi(() => api.semesters.list({ top: 100 }), [])
   const rows = data?.items ?? []
+  const [adding, setAdding] = useState(false)
 
   return (
-    <TablePage eyebrow="Academic setup" title="Semesters" subtitle="Teaching terms as stored in Business Central.">
+    <TablePage
+      eyebrow="Academic setup"
+      title="Semesters"
+      subtitle="Teaching terms as stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button>
+      }
+    >
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -732,7 +1558,73 @@ export function SemestersPage() {
           { label: 'Ends', text: (s) => s.endDate ?? '', render: (s) => formatBcDate(s.endDate) },
         ]}
       />
+      {adding && (
+        <AddSemesterModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * New semester — inserts through AL API page 50185.
+ *
+ * A semester must exist before `CreateSemesterRegistration` will accept a code, so
+ * this form is the step that unblocks student registration for a term. The
+ * academic year is suggested from the years Business Central actually holds; AL
+ * rejects a semester that points at one that does not exist.
+ */
+function AddSemesterModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const academicYears = useApi(() => api.academicYears.list({ top: 100 }), [])
+  const [code, setCode] = useState('')
+  const [description, setDescription] = useState('')
+  const [academicYearCode, setAcademicYearCode] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const yearCodes = academicYears.data?.items.map((y) => y.code) ?? []
+
+  const save = async () => {
+    if (!code.trim()) return setError('A semester code is required.')
+    if (startDate && endDate && endDate < startDate) return setError('The end date cannot be before the start date.')
+    setSaving(true)
+    setError(null)
+    try {
+      await api.semesters.create({
+        code: code.trim(),
+        description: description.trim() === '' ? undefined : description.trim(),
+        academicYearCode: academicYearCode.trim() === '' ? undefined : academicYearCode.trim(),
+        startDate: startDate === '' ? undefined : startDate,
+        endDate: endDate === '' ? undefined : endDate,
+      })
+      onSaved()
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Add semester" submitLabel="Create semester" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026S1" /></label>
+      <label className="field"><span className="field-label">Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} placeholder="e.g. September 2026 semester" /></label>
+      <label className="field">
+        <span className="field-label">Academic year</span>
+        <input list="semester-year-codes" value={academicYearCode} onChange={(e) => setAcademicYearCode(e.target.value)} maxLength={10} placeholder="e.g. 2026" />
+        <datalist id="semester-year-codes">
+          {yearCodes.map((year) => <option key={year} value={year} />)}
+        </datalist>
+      </label>
+      <div className="form-grid two">
+        <label>Starts<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
+        <label>Ends<input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
+      </div>
+      {academicYears.status === 'ready' && yearCodes.length === 0 && (
+        <p className="muted">No academic years exist yet — create one first, or AL will reject this semester for pointing at a year that does not exist.</p>
+      )}
+    </FormModal>
   )
 }
 
@@ -740,51 +1632,153 @@ export function SemestersPage() {
 /* Semester registration                                                */
 /* ------------------------------------------------------------------ */
 
-export function SemesterRegistrationsPage({ role }: PageProps) {
-  // Registrations are readable only per student (`GET /registrations?studentNo=`);
-  // there is no college-wide list endpoint, so this register stays empty instead
-  // of showing fixtures or offering an action that would only change local state.
-  const records: typeof semesterRegistrations = []
-  const rows = useMemo(() => scopeRows(records, role), [records, role])
+export function SemesterRegistrationsPage({ setPage }: PageProps) {
+  // Registrations are readable only per student (`GET /registrations?studentNo=`):
+  // there is no college-wide list endpoint, so the register is loaded by admission
+  // number rather than shown as a partial guess. The button calls AL
+  // `CreateSemesterRegistration` and shows the number Business Central assigned.
+  const [studentNo, setStudentNo] = useState('')
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const { status, data, error, reload } = useApi(
+    () =>
+      loadedFor
+        ? api.registrations.listForStudent(loadedFor)
+        : Promise.resolve({ registrations: [] as SemesterRegistration[], truncated: false }),
+    [loadedFor],
+  )
+  const rows = data?.registrations ?? []
+  const [registering, setRegistering] = useState(false)
+  const [created, setCreated] = useState<{ registrationNo: string; registration?: SemesterRegistration } | null>(null)
 
   return (
     <TablePage
       eyebrow="Registration"
       title="Semester registration"
       subtitle="Semester registrations stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register student</button>
+      }
     >
+      {created && (
+        <div className="success-banner inline-banner">
+          <Check />
+          Registration <strong>{created.registrationNo}</strong> created for {created.registration?.studentNo ?? 'the student'} ·{' '}
+          {created.registration?.semesterCode ?? 'semester'} · status {created.registration?.status ?? 'Open'}.{' '}
+          <button className="link-button" onClick={() => setPage('Unit Registration')}>Add units</button>
+        </div>
+      )}
+      <div className="toolbar">
+        <div className="search">
+          <Search />
+          <input
+            placeholder="Admission number, e.g. STU-0001"
+            value={studentNo}
+            onChange={(e) => setStudentNo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') setLoadedFor(studentNo.trim() || null) }}
+          />
+        </div>
+        <button className="button outline" disabled={!studentNo.trim()} onClick={() => setLoadedFor(studentNo.trim())}>
+          Load registrations
+        </button>
+        {loadedFor && <button className="button outline" onClick={reload}>Refresh</button>}
+      </div>
+
       <RecordTable
         rows={rows}
-        emptyLabel="No semester registrations are listed yet: the API exposes them per student, not as a college-wide register."
-        keyOf={(r) => r.ref}
-        searchPlaceholder="Search by name, admission no. or program…"
-        searchOf={(r) => `${r.name} ${r.admission} ${r.program} ${r.ref}`}
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : null}
+        onRetry={reload}
+        emptyLabel={
+          loadedFor
+            ? `No semester registrations exist in Business Central for ${loadedFor}.`
+            : 'Enter an admission number to load that student\u2019s registrations — Business Central exposes them per student.'
+        }
+        keyOf={(r) => r.registrationNo}
+        searchPlaceholder="Search by registration no., semester or status…"
+        searchOf={(r) => `${r.registrationNo} ${r.semesterCode ?? ''} ${r.status ?? ''} ${r.registeredBy ?? ''}`}
         exportName="semester-registrations"
         filters={[
-          { ariaLabel: 'Filter by program', options: statusOptions(programOptions, 'All programs'), predicate: (r, v) => v.startsWith('All') || r.program === v },
-          { ariaLabel: 'Filter by academic year', options: statusOptions(['2026/27', '2025/26'], 'All academic years'), predicate: (r, v) => v.startsWith('All') || r.academicYear === v },
-          { ariaLabel: 'Filter by status', options: statusOptions(['Approved', 'Pending', 'Rejected', 'Deferred'], 'All statuses'), predicate: (r, v) => v.startsWith('All') || r.status === v },
-        ]}
-        columns={[
-          { label: 'Ref', text: (r) => r.ref, render: (r) => <strong>{r.ref}</strong> },
           {
-            label: 'Student', text: (r) => r.name, render: (r) => (
-              <div className="person-cell">
-                <div className="avatar applicant">{initials(r.name)}</div>
-                <div><strong>{r.name}</strong><span>{r.admission}</span></div>
-              </div>
-            ),
+            ariaLabel: 'Filter by status',
+            options: statusOptions(['Open', 'Registered', 'Cancelled'], 'All statuses'),
+            predicate: (r, v) => v.startsWith('All') || r.status === v,
           },
-          { label: 'Program', text: (r) => r.program, render: (r) => r.program },
-          { label: 'Semester', text: (r) => `Sem ${r.semester} · ${r.academicYear}`, render: (r) => <span>Sem {r.semester} · {r.academicYear}<span className="cell-sub">{r.units} units</span></span> },
-          { label: 'Submitted', text: (r) => r.submitted, render: (r) => r.submitted },
-          { label: 'Status', text: (r) => r.status, render: (r) => <Badge tone={r.status === 'Approved' ? 'green' : r.status === 'Pending' ? 'amber' : r.status === 'Deferred' ? 'blue' : 'red'}>{r.status}</Badge> },
+        ]}
+        footerNote={data?.truncated ? 'This result was truncated by the API\u2019s Business Central page cap and may be incomplete.' : undefined}
+        columns={[
+          { label: 'Registration', text: (r) => r.registrationNo, render: (r) => <strong>{r.registrationNo}</strong> },
+          { label: 'Student', text: (r) => r.studentNo ?? '', render: (r) => r.studentNo ?? '—' },
+          { label: 'Program', text: (r) => r.programmeCode ?? '', render: (r) => r.programmeCode ?? '—' },
+          { label: 'Semester', text: (r) => r.semesterCode ?? '', render: (r) => r.semesterCode ?? '—' },
+          { label: 'Registered', text: (r) => r.registrationDate ?? '', render: (r) => formatBcDate(r.registrationDate) },
           {
-            label: 'Actions', text: () => '', render: () => <span className="cell-sub">—</span>,
+            label: 'Status',
+            text: (r) => r.status ?? '',
+            render: (r) => (
+              <Badge tone={r.status === 'Registered' ? 'green' : r.status === 'Cancelled' ? 'red' : 'amber'}>
+                {r.status ?? '—'}
+              </Badge>
+            ),
           },
         ]}
       />
+      {registering && (
+        <RegisterStudentModal
+          onClose={() => setRegistering(false)}
+          onCreated={(result) => { setRegistering(false); setCreated(result) }}
+        />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * Register a student for a semester — AL `CreateSemesterRegistration`.
+ *
+ * The registration number comes from AL. The record starts Open: units are added
+ * next and `CommitRegistration` re-checks the payment threshold, so this form
+ * deliberately offers no "commit" shortcut.
+ */
+function RegisterStudentModal({ onClose, onCreated }: {
+  onClose: () => void
+  onCreated: (result: { registrationNo: string; registration?: SemesterRegistration }) => void
+}) {
+  const semesters = useApi(() => api.semesters.list({ top: 100 }), [])
+  const [studentNo, setStudentNo] = useState('')
+  const [semesterCode, setSemesterCode] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const semesterCodes = semesters.data?.items.map((s) => s.code) ?? []
+
+  const save = async () => {
+    if (!studentNo.trim()) return setError('An admission (student) number is required.')
+    if (!semesterCode.trim()) return setError('A semester code is required.')
+    setSaving(true)
+    setError(null)
+    try {
+      onCreated(await api.registrations.create({ studentNo: studentNo.trim(), semesterCode: semesterCode.trim() }))
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Register student for a semester" submitLabel="Create registration" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Admission (student) number *</span><input value={studentNo} onChange={(e) => setStudentNo(e.target.value)} maxLength={20} placeholder="e.g. STU-0001" /></label>
+      <label className="field">
+        <span className="field-label">Semester code *</span>
+        <input list="semester-codes" value={semesterCode} onChange={(e) => setSemesterCode(e.target.value)} maxLength={10} placeholder="e.g. 2026S1" />
+        <datalist id="semester-codes">
+          {semesterCodes.map((code) => <option key={code} value={code} />)}
+        </datalist>
+      </label>
+      {semesters.status === 'ready' && semesterCodes.length === 0 && (
+        <p className="muted">No semesters exist in Business Central yet — AL will reject the registration until one is created.</p>
+      )}
+    </FormModal>
   )
 }
 
@@ -792,45 +1786,169 @@ export function SemesterRegistrationsPage({ role }: PageProps) {
 /* Unit registration                                                    */
 /* ------------------------------------------------------------------ */
 
-export function UnitRegistrationsPage({ role }: PageProps) {
-  // Same limitation as semester registration: unit rows are listed per
-  // registration number, so no college-wide fixture list is presented here.
-  const records: typeof unitRegistrations = []
-  const rows = useMemo(() => scopeRows(records, role), [records, role])
+export function UnitRegistrationsPage({ setPage }: PageProps) {
+  // Unit lines are listed per registration number (AL page 50190 has no
+  // college-wide register either), so the screen loads one registration at a time.
+  // The button calls AL `RegisterUnit`, which refuses a header that is not Open.
+  const [registrationNo, setRegistrationNo] = useState('')
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const { status, data, error, reload } = useApi(
+    () =>
+      loadedFor
+        ? api.registrations.listUnits(loadedFor)
+        : Promise.resolve({ units: [] as UnitRegistrationLine[], truncated: false }),
+    [loadedFor],
+  )
+  const rows = data?.units ?? []
+  const [registering, setRegistering] = useState(false)
+  const [added, setAdded] = useState<{ registrationNo: string; units?: UnitRegistrationLine[] } | null>(null)
 
   return (
-    <TablePage eyebrow="Registration" title="Unit registration" subtitle="Unit registrations stored in Business Central.">
+    <TablePage
+      eyebrow="Registration"
+      title="Unit registration"
+      subtitle="Unit registrations stored in Business Central."
+      action={
+        <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register unit</button>
+      }
+    >
+      {added && (
+        <div className="success-banner inline-banner">
+          <Check />
+          Unit registered on <strong>{added.registrationNo}</strong>
+          {added.units && added.units.length > 0
+            ? ` — the registration now holds ${added.units.length} unit${added.units.length === 1 ? '' : 's'} (${added.units.map((u) => u.unitCode).join(', ')}).`
+            : '.'}
+        </div>
+      )}
+      <div className="toolbar">
+        <div className="search">
+          <Search />
+          <input
+            placeholder="Registration number, e.g. REG-0001"
+            value={registrationNo}
+            onChange={(e) => setRegistrationNo(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') setLoadedFor(registrationNo.trim() || null) }}
+          />
+        </div>
+        <button className="button outline" disabled={!registrationNo.trim()} onClick={() => setLoadedFor(registrationNo.trim())}>
+          Load units
+        </button>
+        {loadedFor && <button className="button outline" onClick={reload}>Refresh</button>}
+      </div>
+
       <RecordTable
         rows={rows}
-        emptyLabel="No unit registrations are listed yet: the API exposes them per registration number, not as a college-wide register."
-        keyOf={(r) => r.ref}
-        searchPlaceholder="Search by student, unit code or program…"
-        searchOf={(r) => `${r.name} ${r.admission} ${r.unit} ${r.unitTitle} ${r.program}`}
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : null}
+        onRetry={reload}
+        emptyLabel={
+          loadedFor
+            ? `No units are registered on ${loadedFor} in Business Central.`
+            : 'Enter a registration number to load its unit lines — Business Central exposes them per registration.'
+        }
+        keyOf={(r) => `${r.registrationNo}-${r.lineNo}`}
+        searchPlaceholder="Search by unit code, stage or status…"
+        searchOf={(r) => `${r.unitCode} ${r.stage} ${r.status ?? ''}`}
         exportName="unit-registrations"
         filters={[
-          { ariaLabel: 'Filter by program', options: statusOptions(programOptions, 'All programs'), predicate: (r, v) => v.startsWith('All') || r.program === v },
-          { ariaLabel: 'Filter by status', options: statusOptions(['Approved', 'Pending', 'Rejected'], 'All statuses'), predicate: (r, v) => v.startsWith('All') || r.status === v },
-        ]}
-        columns={[
-          { label: 'Ref', text: (r) => r.ref, render: (r) => <strong>{r.ref}</strong> },
           {
-            label: 'Student', text: (r) => r.name, render: (r) => (
-              <div className="person-cell">
-                <div className="avatar applicant">{initials(r.name)}</div>
-                <div><strong>{r.name}</strong><span>{r.admission}</span></div>
-              </div>
-            ),
+            ariaLabel: 'Filter by mandate',
+            options: statusOptions(['Mandatory', 'Elective'], 'All units'),
+            predicate: (r, v) => v.startsWith('All') || (v === 'Mandatory' ? r.mandatory : !r.mandatory),
           },
-          { label: 'Unit', text: (r) => r.unit, render: (r) => <strong>{r.unit}</strong> },
-          { label: 'Program', text: (r) => r.program, render: (r) => r.program },
-          { label: 'Academic year', text: (r) => r.academicYear, render: (r) => <span>{r.academicYear}<span className="cell-sub">{r.date}</span></span> },
-          { label: 'Status', text: (r) => r.status, render: (r) => <Badge tone={r.status === 'Approved' ? 'green' : r.status === 'Pending' ? 'amber' : 'red'}>{r.status}</Badge> },
+        ]}
+        footerNote={data?.truncated ? 'This result was truncated by the API\u2019s Business Central page cap and may be incomplete.' : undefined}
+        columns={[
+          { label: 'Line', text: (r) => String(r.lineNo), render: (r) => <span className="row-number">{r.lineNo}</span> },
+          { label: 'Unit', text: (r) => r.unitCode, render: (r) => <strong>{r.unitCode}</strong> },
+          { label: 'Stage', text: (r) => String(r.stage), render: (r) => r.stage },
           {
-            label: 'Actions', text: () => '', render: () => <span className="cell-sub">—</span>,
+            label: 'Type',
+            text: (r) => (r.mandatory ? 'Mandatory' : 'Elective'),
+            render: (r) => <Badge tone={r.mandatory ? 'blue' : 'neutral'}>{r.mandatory ? 'Mandatory' : 'Elective'}</Badge>,
+          },
+          {
+            label: 'Status',
+            text: (r) => r.status ?? '',
+            render: (r) => <Badge tone={r.status === 'Registered' ? 'green' : 'amber'}>{r.status ?? '—'}</Badge>,
           },
         ]}
       />
+      {registering && (
+        <RegisterUnitModal
+          onClose={() => setRegistering(false)}
+          onRegistered={(result) => {
+            setRegistering(false)
+            setAdded(result)
+            setRegistrationNo(result.registrationNo)
+            setLoadedFor(result.registrationNo)
+          }}
+        />
+      )}
     </TablePage>
+  )
+}
+
+/**
+ * Register one unit on an open semester registration — AL `RegisterUnit`.
+ *
+ * The stage is asked for explicitly because AL validates it against the
+ * programme's stage count; guessing it here would produce a rejection the user
+ * cannot explain. The response carries every line on the registration, so the
+ * screen shows what AL actually holds rather than only what was submitted.
+ */
+function RegisterUnitModal({ onClose, onRegistered }: {
+  onClose: () => void
+  onRegistered: (result: { registrationNo: string; units?: UnitRegistrationLine[] }) => void
+}) {
+  const unitsPage = useApi(() => api.units.list({ top: 100 }), [])
+  const [registrationNo, setRegistrationNo] = useState('')
+  const [unitCode, setUnitCode] = useState('')
+  const [stage, setStage] = useState('1')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const unitCodes = unitsPage.data?.items.map((u) => u.code) ?? []
+
+  const save = async () => {
+    if (!registrationNo.trim()) return setError('A registration number is required.')
+    if (!unitCode.trim()) return setError('A unit code is required.')
+    const stageNumber = Number(stage)
+    if (!Number.isInteger(stageNumber) || stageNumber < 1) return setError('Stage must be a whole number of 1 or more.')
+
+    setSaving(true)
+    setError(null)
+    try {
+      onRegistered(
+        await api.registrations.registerUnit({
+          registrationNo: registrationNo.trim(),
+          unitCode: unitCode.trim(),
+          stage: stageNumber,
+        }),
+      )
+    } catch (err) {
+      setError(apiErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <FormModal title="Register a unit" submitLabel="Register unit" onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Registration number *</span><input value={registrationNo} onChange={(e) => setRegistrationNo(e.target.value)} maxLength={20} placeholder="From semester registration" /></label>
+      <label className="field">
+        <span className="field-label">Unit code *</span>
+        <input list="unit-codes" value={unitCode} onChange={(e) => setUnitCode(e.target.value)} maxLength={10} />
+        <datalist id="unit-codes">
+          {unitCodes.map((code) => <option key={code} value={code} />)}
+        </datalist>
+      </label>
+      <label className="field"><span className="field-label">Stage *</span><input type="number" min={1} max={20} value={stage} onChange={(e) => setStage(e.target.value)} /></label>
+      {unitsPage.status === 'ready' && unitCodes.length === 0 && (
+        <p className="muted">No units exist in Business Central yet — create one under Program units first, or type the code AL expects.</p>
+      )}
+    </FormModal>
   )
 }
 
@@ -1324,35 +2442,40 @@ export function PlaceholderPage({ page, setPage }: { page: string; setPage: (v: 
   )
 }
 
-const SETTINGS_TAGS = ['Enable two-factor authentication', 'Send email notifications on approvals', 'Lock academic records after registration closes', 'Publish admission letters on approval'] as const
+const SETTINGS_TAGS = ['Enable two-factor authentication', 'Lock academic records after registration closes', 'Publish admission letters on approval'] as const
 
+/**
+ * System settings.
+ *
+ * The only configuration this screen carries is a set of module preferences that are
+ * session-only UI toggles, labelled as such rather than presented as saved server
+ * settings. There is no mail configuration here: the API sends no email, and its SMTP
+ * settings were removed along with the OTP flows.
+ */
 export function SystemSettingsPage() {
-  const [values, setValues] = useState(() => Object.fromEntries(SETTINGS_TAGS.map((t) => [t, t.startsWith('Lock') ? false : true])) as Record<string, boolean>)
-  const [banner, setBanner] = useState<string | null>(null)
+  const [values, setValues] = useState(
+    () => Object.fromEntries(SETTINGS_TAGS.map((tag) => [tag, true])) as Record<string, boolean>,
+  )
   const toggle = (tag: string) => setValues((prev) => ({ ...prev, [tag]: !prev[tag] }))
-  const save = () => {
-    setBanner('Settings saved to this browser session (UI demo).')
-    window.setTimeout(() => setBanner(null), 4000)
-  }
+
   return (
     <>
       <div className="page-heading">
         <div>
           <p className="eyebrow">Administration</p>
           <h2>System settings</h2>
-          <p className="muted">Global preferences for the admissions and registration modules. Demo only — values persist for this session.</p>
+          <p className="muted">Module preferences for this workspace.</p>
         </div>
-        <button className="button primary" onClick={save}><Settings /> Save changes</button>
       </div>
-      {banner && <div className="success-banner inline-banner"><Check /> {banner}</div>}
+
       <section className="panel">
-        <div className="panel-heading"><div><h3>Module preferences</h3><p className="muted">These toggles drive how the prototype behaves in this session.</p></div></div>
+        <div className="panel-heading"><div><h3>Module preferences</h3><p className="muted">These toggles are UI-only in this session; they are not saved to the API.</p></div></div>
         <div className="settings-list">
           {SETTINGS_TAGS.map((tag) => (
             <label key={tag} className="settings-row">
               <div>
                 <strong>{tag}</strong>
-                <p className="muted">Applies across every role in this demo.</p>
+                <p className="muted">Applies across every role in this session.</p>
               </div>
               <input type="checkbox" checked={values[tag]} onChange={() => toggle(tag)} />
             </label>

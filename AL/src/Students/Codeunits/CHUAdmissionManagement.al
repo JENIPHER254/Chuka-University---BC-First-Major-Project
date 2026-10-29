@@ -28,7 +28,9 @@ codeunit 50168 "CHU Admission Management"
         Student: Record "CHU Student";
         SetupMgt: Codeunit "CHU Setup Management";
     begin
-        SetupMgt.CheckRequiredSetupFields();
+        // Admission creates the student's Customer, so the posting groups it
+        // is created with are part of this phase's required setup.
+        SetupMgt.CheckAdmissionSetup();
 
         if Application.Status <> Application.Status::Approved then
             Application.FieldError(Status, 'must be Approved before admission');

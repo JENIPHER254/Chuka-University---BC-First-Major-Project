@@ -5,8 +5,9 @@
 /// G/L Account). Every field here is consumed by later modules: number series
 /// by application/admission creation, posting groups by Customer creation,
 /// the payment % by registration eligibility, signatory details by reports.
-/// CheckRequiredSetupFields() is the gate later modules must call before
-/// dependent operations.
+/// The gates in codeunit 50112 (CheckApplicationSetup / CheckAdmissionSetup /
+/// CheckRegistrationSetup) are what later modules call before dependent
+/// operations, each asking only for the fields its own phase consumes.
 /// </summary>
 table 50110 "CHU University Setup"
 {

@@ -111,6 +111,22 @@ page 50111 "CHU University Setup"
                 ToolTip = 'Open the standard Number Series list to create or edit series.';
                 RunObject = page "No. Series";
             }
+
+            action(CreateDefaultNumberSeries)
+            {
+                ApplicationArea = All;
+                Caption = 'Create Default Number Series';
+                Image = NumberSetup;
+                ToolTip = 'Create the CHUAPP, CHUADM and CHUREG series and fill in any blank series field. Existing values are kept.';
+
+                trigger OnAction()
+                var
+                    SetupMgt: Codeunit "CHU Setup Management";
+                begin
+                    SetupMgt.ApplyDefaultNumberSeries();
+                    CurrPage.Update(false);
+                end;
+            }
         }
     }
 

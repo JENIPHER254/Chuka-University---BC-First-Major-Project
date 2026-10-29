@@ -39,10 +39,15 @@ page 50187 "CHU API Application"
                 field(passportNo; Rec."Passport No.") { }
                 field(email; Rec.Email) { }
                 field(phoneNo; Rec."Phone No.") { }
+                field(parentGuardianName; Rec."Parent/Guardian Name") { }
+                field(parentGuardianPhone; Rec."Parent/Guardian Phone") { }
                 field(programmeCode; Rec."Programme Code") { }
                 field(academicYearCode; Rec."Academic Year Code") { }
                 field(applicationDate; Rec."Application Date") { }
                 field(applicationFeeStatus; Rec."Application Fee Status") { }
+                field(paymentCode; Rec."Payment Code") { }
+                field(paymentDate; Rec."Payment Date") { }
+                field(paymentAmount; Rec."Payment Amount") { }
                 field(status; Rec.Status) { }
                 field(hodApprovedBy; Rec."HOD Approved By") { }
                 field(hodApprovalDate; Rec."HOD Approval Date") { }

@@ -152,6 +152,9 @@ export function createNtlmTransport({
       'Business Central did not provide a usable NTLM challenge. Check the Windows authentication configuration.',
       'BC_AUTH_HANDSHAKE_FAILED',
       {
+        // Both the raw header and the scheme: the scheme is what an operator acts on,
+        // the full header is what the test/log needs to diagnose an unexpected value.
+        challenge: typeof challenge === 'string' ? challenge : '(missing WWW-Authenticate header)',
         challengeScheme:
           typeof challenge === 'string'
             ? challenge.split(/\s+/)[0]

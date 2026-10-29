@@ -95,6 +95,21 @@ table 50150 "CHU Application"
             Caption = 'Application Fee Status';
             InitValue = "Not Paid";
         }
+        field(35; "Payment Code"; Code[50])
+        {
+            Caption = 'Payment Code';
+            DataClassification = CustomerContent;
+        }
+        field(36; "Payment Date"; Date)
+        {
+            Caption = 'Payment Date';
+            DataClassification = CustomerContent;
+        }
+        field(37; "Payment Amount"; Decimal)
+        {
+            Caption = 'Payment Amount';
+            DataClassification = CustomerContent;
+        }
         field(34; Status; Enum "CHU Application Status")
         {
             Caption = 'Status';
@@ -171,9 +186,10 @@ table 50150 "CHU Application"
         SetupMgt: Codeunit "CHU Setup Management";
     begin
         if "Application No." = '' then begin
-            // Fail fast when setup is missing; the setup gate is the same
-            // check every dependent module uses.
-            SetupMgt.CheckRequiredSetupFields();
+            // Fail fast when setup is missing. Only the application series is
+            // required to number a Draft: posting groups are admission's
+            // business and must not block public intake.
+            SetupMgt.CheckApplicationSetup();
             "Application No." := NoSeries.GetNextNo(SetupMgt.GetNoSeriesCode(false), WorkDate(), true);
         end;
         if "Application Date" = 0D then

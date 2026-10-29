@@ -18,5 +18,15 @@ export function createAcademicYearsController({ service }) {
 
       return sendSuccess(res, { data: academicYear, message: 'Academic year retrieved successfully' });
     },
+
+    async create(req, res) {
+      const academicYear = await service.create(req.validated.body);
+
+      return sendSuccess(res, {
+        data: academicYear,
+        message: 'Academic year created successfully',
+        status: 201,
+      });
+    },
   };
 }

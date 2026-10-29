@@ -68,6 +68,21 @@ export function createApplicationActionsService({ bc, applicationsResource }) {
       return { applicationNo, application: value, warnings };
     },
 
+    async confirmPayment({ applicationNo, paymentCode, paymentDate, paymentAmount }) {
+      await bc.postAction('ConfirmApplicationPayment', {
+        applicationNo,
+        paymentCode,
+        paymentDate,
+        paymentAmount,
+      });
+
+      const { value, warnings } = await readBack('the application', () =>
+        loadApplication(applicationNo),
+      );
+
+      return { applicationNo, application: value, warnings };
+    },
+
     /**
      * Approve/reject at one stage. The stage is chosen by the route (and gated by
      * role), never by a `stage` field in the body — a Dean must not be able to

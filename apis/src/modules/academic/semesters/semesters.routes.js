@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { validateRequest } from '../../../middleware/validateRequest.js';
 import { authorize } from '../../../middleware/authorize.js';
-import { STAFF_ROLES } from '../../../shared/constants/roles.js';
+import { ROLES, STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createSemestersController } from './semesters.controller.js';
 import { createSemestersService } from './semesters.service.js';
 import {
+  createSemesterBodySchema,
   listSemestersBodySchema,
   listSemestersQuerySchema,
   semesterCodeBodySchema,
@@ -28,6 +29,15 @@ export function createSemestersRouter({ academic }) {
     authorize(...STAFF_ROLES),
     validateRequest({ params: semesterCodeBodySchema }),
     controller.getByCode,
+  );
+
+  // Creating a semester is academic-setup work: Registrar and Administrator only.
+  // A semester must exist before any student can be registered into it.
+  router.post(
+    '/',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ body: createSemesterBodySchema }),
+    controller.create,
   );
 
   router.post(

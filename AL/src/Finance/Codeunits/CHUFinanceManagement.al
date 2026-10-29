@@ -105,7 +105,9 @@ codeunit 50148 "CHU Finance Management"
         LineNo: Integer;
         InvoiceNo: Code[20];
     begin
-        SetupMgt.CheckRequiredSetupFields();
+        // Billing a student needs the admitted Customer (and therefore the
+        // posting groups), not the application or registration series.
+        SetupMgt.CheckAdmissionSetup();
         Student.Get(StudentNo);
         Student.TestField("Customer No.");
         if Student.Blocked then

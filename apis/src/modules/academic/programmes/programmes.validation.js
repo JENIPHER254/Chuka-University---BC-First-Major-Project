@@ -29,6 +29,26 @@ export const programmeCodeBodySchema = z.strictObject({
 });
 
 /**
+ * Create schema for AL API page 50183 (`programme`, key `code`).
+ *
+ * `code` is capped at the page's real 10 characters, not the read schema's 20: a
+ * longer code is rejected by Business Central, and a 400 here says why without a
+ * round trip. Every other field is optional because AL owns its defaults —
+ * omitting `blocked` or `upfrontPaymentPct` lets the AL setup decide, which is
+ * not the same as sending 0.
+ */
+export const createProgrammeBodySchema = z.strictObject({
+  code: z.string().trim().min(1).max(10),
+  name: z.string().trim().max(100).optional(),
+  // Enum "CHU Qualification Level" (50105), as the enum value name.
+  qualificationLevel: z.string().trim().min(1).max(50).optional(),
+  noOfStages: z.number().int().min(1).max(20).optional(),
+  blocked: z.boolean().optional(),
+  // Integer 0–100; 0 means "inherit the University Setup default".
+  upfrontPaymentPct: z.number().int().min(0).max(100).optional(),
+});
+
+/**
  * GET twin of `listProgrammesBodySchema`: byte-for-byte the same fields, bounds
  * and defaults, with the number/boolean coercion a query string needs.
  *

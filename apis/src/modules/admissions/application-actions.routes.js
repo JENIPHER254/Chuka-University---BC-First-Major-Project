@@ -7,6 +7,7 @@ import { createApplicationActionsController } from './application-actions.contro
 import { createApplicationActionsService } from './application-actions.service.js';
 import {
   applicationNoBodySchema,
+  applicationPaymentBodySchema,
   createApplicationBodySchema,
   decisionBodySchema,
 } from './application-actions.validation.js';
@@ -47,6 +48,13 @@ export function createApplicationActionsRouter({ bc }) {
     authorize(...staff),
     validateRequest({ body: applicationNoBodySchema }),
     controller.submit,
+  );
+
+  router.post(
+    '/payment',
+    authorize(ROLES.ADMIN),
+    validateRequest({ body: applicationPaymentBodySchema }),
+    controller.confirmPayment,
   );
 
   router.post(

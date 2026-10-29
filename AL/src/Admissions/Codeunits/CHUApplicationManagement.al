@@ -31,13 +31,40 @@ codeunit 50153 "CHU Application Management"
         Application.Modify(true);
     end;
 
+    procedure ConfirmApplicationPayment(ApplicationNo: Code[20]; PaymentCode: Code[50]; PaymentDate: Date; PaymentAmount: Decimal)
+    var
+        Application: Record "CHU Application";
+    begin
+        Application.Get(ApplicationNo);
+
+        if Application.Status <> Application.Status::Draft then
+            Application.FieldError(Status, 'must be Draft before the application fee is confirmed');
+        if Application."Application Fee Status" = Application."Application Fee Status"::Paid then
+            Error('The application fee for %1 has already been confirmed.', ApplicationNo);
+
+        if PaymentCode = '' then
+            Application.FieldError("Payment Code", 'must be filled in');
+        if PaymentDate = 0D then
+            Application.FieldError("Payment Date", 'must be filled in');
+        if PaymentAmount <= 0 then
+            Application.FieldError("Payment Amount", 'must be greater than zero');
+
+        Application."Payment Code" := PaymentCode;
+        Application."Payment Date" := PaymentDate;
+        Application."Payment Amount" := PaymentAmount;
+        Application."Application Fee Status" := Application."Application Fee Status"::Paid;
+        Application.Modify(true);
+    end;
+
     procedure ValidateSubmission(var Application: Record "CHU Application")
     var
         Application2: Record "CHU Application";
         Programme: Record "CHU Programme";
         SetupMgt: Codeunit "CHU Setup Management";
     begin
-        SetupMgt.CheckRequiredSetupFields();
+        // Submission validates the application, not admission or billing:
+        // only the application series is part of this phase's setup.
+        SetupMgt.CheckApplicationSetup();
 
         Application.TestField("First Name");
         Application.TestField("Last Name");

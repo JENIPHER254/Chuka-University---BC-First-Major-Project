@@ -60,7 +60,7 @@ without it.
 | 9 | **Payment Methods** — `CASH`, `MPESA`, `BANK`, `CHEQUE`, each mapped to its balancing account through the **Bank Account / Payment Method** relationship | Payment Methods | Choosing how a student paid; the AL receipt flow and any journal line |
 | 10 | **Payment Terms** (e.g. `30D`, `DUE-NOW`) + default on Sales & Receivables Setup | Payment Terms | Invoice due dates |
 | 11 | **No. Series** for invoices/credit memos (`CUST` already exists and is **not** manual — BC assigns customer numbers, so callers must not send one) | No. Series | Document numbering |
-| 12 | **University Setup (CHU)**: application fee account, default posting groups, default upfront payment % | `CHU University Setup` page | `GenerateStudentInvoice` defaults and the payment-threshold rule |
+| 12 | **University Setup (CHU)**: default posting groups, application fee account, default upfront payment %. The `CHUAPP`/`CHUADM`/`CHUREG` number series are created by the extension itself (or by the **Create Default Number Series** action on that page) | `CHU University Setup` page | `GenerateStudentInvoice` defaults and the payment-threshold rule. Missing fields abort as `University Setup is incomplete: …`, which the API returns as 503 `BC_SETUP_INCOMPLETE` |
 
 ---
 

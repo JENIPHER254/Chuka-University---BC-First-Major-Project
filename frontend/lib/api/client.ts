@@ -226,18 +226,26 @@ export function apiErrorMessage(error: unknown): string {
       return 'The AL operation is not published as a web service in Business Central yet.'
     case 'BC_UNAVAILABLE':
     case 'BC_UPSTREAM_ERROR':
-      return 'Business Central is not responding. Try again shortly.'
+      return withRequestId('Business Central is not responding. Try again shortly.', error)
     case 'BC_TIMEOUT':
       return 'Business Central did not answer in time. The request may still have been applied — reload before retrying.'
     case 'BC_INVALID_RESPONSE':
       return 'Business Central returned an unexpected response. The API log holds the details.'
+    case 'BC_SETUP_INCOMPLETE':
+      return 'Business Central is not configured for the portal yet. An administrator must complete University Setup (number series and posting groups) before this can work.'
+    case 'PASSWORD_CHANGE_REQUIRED':
+      return 'Change your temporary password before using the rest of the system.'
     case 'NOT_FOUND':
       return 'That record does not exist in Business Central.'
     case 'CONFLICT':
       return 'The record changed since you loaded it. Reload and try again.'
     case 'INTERNAL_ERROR':
-      return 'The API hit an unexpected error. The request id is in its log.'
+      return withRequestId('The API hit an unexpected error. Use this request ID when checking the API log.', error)
     default:
-      return error.message
+      return withRequestId(error.message, error)
   }
+}
+
+function withRequestId(message: string, error: ApiError): string {
+  return error.requestId ? `${message} Request ID: ${error.requestId}` : message
 }

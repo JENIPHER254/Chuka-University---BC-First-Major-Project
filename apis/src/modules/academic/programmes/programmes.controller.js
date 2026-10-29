@@ -31,5 +31,16 @@ export function createProgrammesController({ service }) {
         message: 'Programme retrieved successfully',
       });
     },
+
+    /** 201 with the record Business Central stored — never an echo of the request. */
+    async create(req, res) {
+      const programme = await service.create(req.validated.body);
+
+      return sendSuccess(res, {
+        data: programme,
+        message: 'Programme created successfully',
+        status: 201,
+      });
+    },
   };
 }

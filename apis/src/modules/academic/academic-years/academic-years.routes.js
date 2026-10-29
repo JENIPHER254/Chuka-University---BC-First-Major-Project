@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { validateRequest } from '../../../middleware/validateRequest.js';
 import { authorize } from '../../../middleware/authorize.js';
-import { STAFF_ROLES } from '../../../shared/constants/roles.js';
+import { ROLES, STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createAcademicYearsController } from './academic-years.controller.js';
 import { createAcademicYearsService } from './academic-years.service.js';
 import {
   academicYearCodeBodySchema,
+  createAcademicYearBodySchema,
   listAcademicYearsBodySchema,
   listAcademicYearsQuerySchema,
 } from './academic-years.validation.js';
@@ -31,6 +32,14 @@ export function createAcademicYearsRouter({ academic }) {
     authorize(...STAFF_ROLES),
     validateRequest({ params: academicYearCodeBodySchema }),
     controller.getByCode,
+  );
+
+  // Creating an academic year is academic-setup work: Registrar and Administrator.
+  router.post(
+    '/',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ body: createAcademicYearBodySchema }),
+    controller.create,
   );
 
   router.post(

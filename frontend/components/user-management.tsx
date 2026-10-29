@@ -398,8 +398,10 @@ function UserModal({
         onSaved(`${updated.name}'s account was updated in Business Central.`)
       } else {
         const created = await api.users.create(payload)
+
         onSaved(
-          `${created.name}'s account was created in Business Central. It cannot sign in until a password is set for it.`,
+          `${created.name}'s account was created in Business Central with the temporary password 12345678. ` +
+            'Give them their email address and that password directly; they must change it on first sign-in.',
         )
       }
     } catch (err) {
@@ -423,8 +425,9 @@ function UserModal({
         {isEdit && <p>Update the account details. A role or status change ends that account&apos;s sessions.</p>}
         {modal.mode === 'add' && (
           <p>
-            Create a new staff account in Business Central. Students register themselves from the public
-            portal — a portal account is never created automatically for a customer.
+            Create a new staff account in Business Central. It starts with the temporary password
+            <strong> 12345678</strong>, which you pass to the user yourself;
+            the API requires them to change it before they can use the portal.
             {isHod && ' HOD accounts are assigned to a department.'}
             {isDean && ' Dean accounts are assigned to a faculty.'}
           </p>
@@ -498,8 +501,12 @@ function UserModal({
               <div className="info-panel">
                 <AlertCircle />
                 <div>
-                  <strong>No password is set here</strong>
-                  <p>The account is created without a credential; set one with the bootstrap script or a password reset.</p>
+                  <strong>Sign-in details</strong>
+                  <p>
+                    The temporary password <strong>12345678</strong> is set by the API. No email is sent:
+                    tell the user their email address and that password yourself. They cannot use the
+                    portal until they replace it.
+                  </p>
                 </div>
               </div>
             )}

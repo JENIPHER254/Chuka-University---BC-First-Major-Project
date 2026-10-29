@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { validateRequest } from '../../../middleware/validateRequest.js';
 import { authorize } from '../../../middleware/authorize.js';
-import { STAFF_ROLES } from '../../../shared/constants/roles.js';
+import { ROLES, STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createUnitsController } from './units.controller.js';
 import { createUnitsService } from './units.service.js';
 import {
+  createUnitBodySchema,
   listUnitsBodySchema,
   listUnitsQuerySchema,
   unitCodeBodySchema,
@@ -28,6 +29,14 @@ export function createUnitsRouter({ academic }) {
     authorize(...STAFF_ROLES),
     validateRequest({ params: unitCodeBodySchema }),
     controller.getByCode,
+  );
+
+  // Creating a unit is academic-setup work: Registrar and Administrator only.
+  router.post(
+    '/',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ body: createUnitBodySchema }),
+    controller.create,
   );
 
   router.post(

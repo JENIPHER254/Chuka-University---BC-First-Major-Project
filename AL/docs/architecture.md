@@ -23,7 +23,9 @@ Number generation goes through the standard `No. Series` codeunit (`GetNextNo(Se
 |---|---|---|
 | 50110 | table `CHU University Setup` | Singleton: app/admission/registration No. Series, default Customer posting groups, upfront payment % (default 50), fee + fee account, VC signatory block. |
 | 50111 | page `CHU University Setup` | Administration card, lazy bootstrap, insert/delete locked. |
-| 50112 | codeunit `CHU Setup Management` | `GetSetup`, `EnsureSetupRecord`, `CheckRequiredSetupFields` gate, series accessors incl. `GetRegistrationNoSeries`. |
+| 50112 | codeunit `CHU Setup Management` | `GetSetup`, `EnsureSetupRecord`, the per-phase gates `CheckApplicationSetup` / `CheckAdmissionSetup` / `CheckRegistrationSetup` (plus the full `CheckRequiredSetupFields`), series accessors incl. `GetRegistrationNoSeries`, and the `CHUAPP`/`CHUADM`/`CHUREG` seeding that makes a fresh company usable. |
+
+**Setup gates are per phase.** Application creation and submission need only the application series; admission needs the admission series plus the three customer posting groups; registration needs the registration series. A single all-or-nothing gate once made a blank posting group block public application intake — configuration the applicant cannot act on. Each gate aborts once, naming every field that is still blank (`University Setup is incomplete: …`); the Node API maps that prefix to 503 `BC_SETUP_INCOMPLETE`, so an unconfigured company is never reported as the caller's validation error. The upfront percentage is deliberately not required: 0 is a valid "no deposit" policy.
 
 ## Module 2 — Academic master data
 

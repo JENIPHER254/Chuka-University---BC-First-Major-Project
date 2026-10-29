@@ -102,6 +102,36 @@ export type PortalUserInput = {
 }
 
 /**
+ * Public registration payload. The programme and academic year are Business Central
+ * codes from the public catalogue, not display names.
+ */
+export type PublicApplicationInput = {
+  firstName: string
+  middleName?: string
+  lastName: string
+  dateOfBirth?: string
+  gender?: 'Male' | 'Female' | 'Other' | 'Not Specified'
+  nationalIdNo?: string
+  passportNo?: string
+  email: string
+  phoneNo?: string
+  parentGuardianName?: string
+  parentGuardianPhone?: string
+  programmeCode: string
+  academicYearCode: string
+  /** At least 8 characters; hashed by the API, never stored in the browser. */
+  password: string
+}
+
+export type PublicApplicationResult = {
+  applicationNo: string
+  application?: Application
+  /** The portal account created (inactive) for the applicant. */
+  account?: { created: boolean; existing: boolean }
+  warnings?: Warning[]
+}
+
+/**
  * An admitted student: the academic admission record plus the standard Business
  * Central Customer that holds identity and contact details.
  */
@@ -115,6 +145,8 @@ export type Student = {
   nationalIdNo: string | null
   email: string | null
   phoneNo: string | null
+  parentGuardianName: string | null
+  parentGuardianPhone: string | null
   programmeCode: string | null
   academicYearCode: string | null
   customerNo: string | null
@@ -173,6 +205,9 @@ export type Application = {
   academicYearCode: string | null
   applicationDate: string | null
   applicationFeeStatus: string | null
+  paymentCode: string | null
+  paymentDate: string | null
+  paymentAmount: number | null
   /** Draft | Submitted | HOD Approved | Rejected | Approved */
   status: string | null
   hodApprovedBy: string | null
@@ -184,6 +219,117 @@ export type Application = {
   rejectedBy: string | null
   rejectionDate: string | null
   rejectionReason: string | null
+}
+
+/**
+ * Create payload accepted by `POST /api/v1/applications`.
+ *
+ * Deliberately no `status` and no `applicationFeeStatus`: a client cannot declare
+ * its own application approved or its fee paid — those are AL decisions.
+ */
+export type ApplicationInput = {
+  firstName: string
+  middleName?: string
+  lastName: string
+  /** ISO date (YYYY-MM-DD). */
+  dateOfBirth?: string
+  gender?: 'Male' | 'Female' | 'Other' | 'Not Specified'
+  nationalIdNo?: string
+  passportNo?: string
+  email?: string
+  phoneNo?: string
+  parentGuardianName?: string
+  parentGuardianPhone?: string
+  programmeCode: string
+  academicYearCode: string
+}
+
+/** Create payload for a programme (AL API page 50183). */
+export type ProgrammeInput = {
+  code: string
+  name?: string
+  /** Enum "CHU Qualification Level": Certificate | Diploma | Degree | Masters | Doctorate. */
+  qualificationLevel?: string
+  noOfStages?: number
+  blocked?: boolean
+  /** 0 means "inherit the University Setup default". */
+  upfrontPaymentPct?: number
+}
+
+/** Create payload for a unit (AL API page 50186). `creditHours` may be fractional. */
+export type UnitInput = {
+  code: string
+  name?: string
+  creditHours?: number
+  blocked?: boolean
+}
+
+/** Create payload for a semester (AL API page 50185). The academic year must exist. */
+export type SemesterInput = {
+  code: string
+  description?: string
+  academicYearCode?: string
+  startDate?: string
+  endDate?: string
+}
+
+/** Create payload for an academic year (AL API page 50184). Dates are ISO days. */
+export type AcademicYearInput = {
+  code: string
+  description?: string
+  startDate?: string
+  endDate?: string
+}
+
+/** AL `CHU Semester Registration` (page 50189). */
+export type SemesterRegistration = {
+  registrationNo: string
+  studentNo: string | null
+  programmeCode: string | null
+  customerNo: string | null
+  semesterCode: string | null
+  registrationDate: string | null
+  /** Open | Registered | Cancelled */
+  status: string | null
+  registeredBy: string | null
+  registeredAt: string | null
+}
+
+/** One unit line on a registration (AL page 50190). */
+export type UnitRegistrationLine = {
+  registrationNo: string
+  lineNo: number
+  unitCode: string
+  stage: number
+  mandatory: boolean
+  status: string | null
+}
+
+/**
+ * A HOD or Dean decision. `comments` is required when rejecting (AL requires a
+ * reason) and optional when approving. The stage is fixed by the endpoint, not by
+ * the payload — a Dean cannot record a HOD decision.
+ */
+export type DecisionInput = {
+  applicationNo: string
+  decision: 'approve' | 'reject'
+  comments?: string
+}
+
+/** What a decision answers: the re-read application, plus the new student number on admission. */
+export type DecisionResult = {
+  applicationNo: string
+  stage: 'hod' | 'dean'
+  decision: 'approve' | 'reject'
+  application?: Application
+  studentNo?: string
+}
+
+/** What a create/submit answers: the AL-assigned number and the stored record. */
+export type CreatedApplication = {
+  applicationNo: string
+  /** Absent when the action succeeded but the read-back failed (see `meta.warnings`). */
+  application?: Application
 }
 
 export const api = {
@@ -205,6 +351,7 @@ export const api = {
       return (await request<PortalUser>(`/api/v1/users/${encodeURIComponent(email)}`)).data
     },
 
+    /** Creates the account with the temporary initial password. Nothing is emailed. */
     async create(payload: PortalUserInput): Promise<PortalUser> {
       return (await request<PortalUser>('/api/v1/users', { method: 'POST', body: payload })).data
     },
@@ -217,6 +364,34 @@ export const api = {
           body: patch,
         })
       ).data
+    },
+  },
+
+  /**
+   * Public registration. These are the only endpoints reachable without signing in:
+   * the open programme catalogue, academic years, and one rate-limited application
+   * create. No applicant data is readable here.
+   */
+  public: {
+    async programmes(): Promise<Collection<Programme>> {
+      return toCollection(await request<Programme[]>('/api/v1/public/programmes'))
+    },
+
+    async academicYears(): Promise<Collection<AcademicYear>> {
+      return toCollection(await request<AcademicYear[]>('/api/v1/public/academic-years'))
+    },
+
+    async apply(input: PublicApplicationInput): Promise<PublicApplicationResult> {
+      const result = await request<PublicApplicationResult>('/api/v1/public/applications', {
+        method: 'POST',
+        body: input,
+      })
+
+      return {
+        ...result.data,
+        // Warnings arrive in `meta`, not in `data` (see the API envelope).
+        warnings: result.meta?.warnings,
+      }
     },
   },
 
@@ -250,6 +425,10 @@ export const api = {
       return toCollection(await request<AcademicYear[]>('/api/v1/academic-years', { query }))
     },
 
+    async create(input: AcademicYearInput): Promise<AcademicYear> {
+      return (await request<AcademicYear>('/api/v1/academic-years', { method: 'POST', body: input })).data
+    },
+
     async get(code: string): Promise<AcademicYear> {
       const result = await request<AcademicYear>(
         `/api/v1/academic-years/${encodeURIComponent(code)}`,
@@ -264,11 +443,20 @@ export const api = {
     ): Promise<Collection<Programme>> {
       return toCollection(await request<Programme[]>('/api/v1/programmes', { query }))
     },
+
+    /** Inserts through AL API page 50183; answers the record Business Central stored. */
+    async create(input: ProgrammeInput): Promise<Programme> {
+      return (await request<Programme>('/api/v1/programmes', { method: 'POST', body: input })).data
+    },
   },
 
   units: {
     async list(query: { search?: string; blocked?: boolean; top?: number; skip?: number } = {}): Promise<Collection<Unit>> {
       return toCollection(await request<Unit[]>('/api/v1/units', { query }))
+    },
+
+    async create(input: UnitInput): Promise<Unit> {
+      return (await request<Unit>('/api/v1/units', { method: 'POST', body: input })).data
     },
   },
 
@@ -276,13 +464,142 @@ export const api = {
     async list(query: { academicYearCode?: string; top?: number; skip?: number } = {}): Promise<Collection<Semester>> {
       return toCollection(await request<Semester[]>('/api/v1/semesters', { query }))
     },
+
+    async create(input: SemesterInput): Promise<Semester> {
+      return (await request<Semester>('/api/v1/semesters', { method: 'POST', body: input })).data
+    },
   },
 
+  /**
+   * Registration: the three AL steps in the only order that works —
+   * CreateSemesterRegistration → RegisterUnit (repeat) → CommitRegistration.
+   * Each is its own AL transaction; a failure leaves the registration Open.
+   */
+  registrations: {
+    async create(input: { studentNo: string; semesterCode: string }): Promise<{
+      registrationNo: string
+      registration?: SemesterRegistration
+    }> {
+      return (
+        await request<{ registrationNo: string; registration?: SemesterRegistration }>(
+          '/api/v1/registrations',
+          { method: 'POST', body: input },
+        )
+      ).data
+    },
+
+    async registerUnit(input: { registrationNo: string; unitCode: string; stage: number }): Promise<{
+      registrationNo: string
+      units?: UnitRegistrationLine[]
+    }> {
+      return (
+        await request<{ registrationNo: string; units?: UnitRegistrationLine[] }>(
+          '/api/v1/registrations/units',
+          { method: 'POST', body: input },
+        )
+      ).data
+    },
+
+    /** The registrations a student holds. The API lists them per student, not college-wide. */
+    async listForStudent(studentNo: string): Promise<{ registrations: SemesterRegistration[]; truncated: boolean }> {
+      return (
+        await request<{ registrations: SemesterRegistration[]; truncated: boolean }>(
+          '/api/v1/registrations',
+          { query: { studentNo } },
+        )
+      ).data
+    },
+
+    /** The unit lines on one registration. */
+    async listUnits(registrationNo: string): Promise<{ units: UnitRegistrationLine[]; truncated: boolean }> {
+      return (
+        await request<{ units: UnitRegistrationLine[]; truncated: boolean }>(
+          '/api/v1/registrations/units',
+          { query: { registrationNo } },
+        )
+      ).data
+    },
+
+    async commit(registrationNo: string): Promise<{
+      registrationNo: string
+      registration?: SemesterRegistration
+    }> {
+      return (
+        await request<{ registrationNo: string; registration?: SemesterRegistration }>(
+          '/api/v1/registrations/commit',
+          { method: 'POST', body: { registrationNo } },
+        )
+      ).data
+    },
+  },
+
+  /**
+   * Applications. Reads come from AL API page 50187; every write is an operation on
+   * codeunit 50193 (never a PATCH), so the AL status gates stay the authority.
+   */
   applications: {
     async list(
       query: { status?: string; programmeCode?: string; academicYearCode?: string; search?: string; top?: number; skip?: number } = {},
     ): Promise<Collection<Application>> {
       return toCollection(await request<Application[]>('/api/v1/applications', { query }))
+    },
+
+    async get(applicationNo: string): Promise<Application> {
+      return (
+        await request<Application>(`/api/v1/applications/${encodeURIComponent(applicationNo)}`)
+      ).data
+    },
+
+    /** `POST /api/v1/applications` → AL `CreateApplication`; AL numbers it and leaves it Draft. */
+    async create(input: ApplicationInput): Promise<CreatedApplication> {
+      return (
+        await request<CreatedApplication>('/api/v1/applications', { method: 'POST', body: input })
+      ).data
+    },
+
+    /** AL `ApproveAsHOD` / `RejectAsHOD`. Only a Submitted application is accepted. */
+    async hodDecision(input: DecisionInput): Promise<DecisionResult> {
+      return (
+        await request<DecisionResult>('/api/v1/applications/hod-decision', {
+          method: 'POST',
+          body: input,
+        })
+      ).data
+    },
+
+    /** AL `ApproveAsDean` / `RejectAsDean`. Approval creates the student record. */
+    async deanDecision(input: DecisionInput): Promise<DecisionResult> {
+      return (
+        await request<DecisionResult>('/api/v1/applications/dean-decision', {
+          method: 'POST',
+          body: input,
+        })
+      ).data
+    },
+
+    /** AL `SubmitApplication`: Draft only. */
+    async submit(applicationNo: string): Promise<CreatedApplication> {
+      return (
+        await request<CreatedApplication>('/api/v1/applications/submit', {
+          method: 'POST',
+          body: { applicationNo },
+        })
+      ).data
+    },
+
+    /** `POST /api/v1/applications/payment` → AL `ConfirmApplicationPayment`. */
+    async confirmPayment(input: {
+      applicationNo: string
+      paymentCode: string
+      paymentDate: string
+      paymentAmount: number
+    }): Promise<CreatedApplication> {
+      return (
+        await request<CreatedApplication>('/api/v1/applications/payment', {
+          method: 'POST',
+          body: input,
+        })
+      ).data
     },
   },
 }

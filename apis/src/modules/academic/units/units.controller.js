@@ -14,5 +14,15 @@ export function createUnitsController({ service }) {
 
       return sendSuccess(res, { data: unit, message: 'Unit retrieved successfully' });
     },
+
+    async create(req, res) {
+      const unit = await service.create(req.validated.body);
+
+      return sendSuccess(res, {
+        data: unit,
+        message: 'Unit created successfully',
+        status: 201,
+      });
+    },
   };
 }

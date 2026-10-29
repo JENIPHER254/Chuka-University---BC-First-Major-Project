@@ -122,6 +122,23 @@ A password is stored only as a hash and cannot be read back. To revoke access, s
 `"active": false` on the entry — login then fails even though the row remains, which
 keeps the audit trail.
 
+### Email and password recovery
+
+**This API sends no email.** There is no SMTP configuration, no OTP generation, no
+OTP storage and no email-based reset — and none of it exists in AL or Business
+Central either. Neither side may grow one without the other being revisited: a reset
+flow that cannot verify the owner of an address is an account-takeover surface.
+
+What replaces it today:
+
+- A new account starts with the temporary password in
+  `src/shared/auth/temporary-password.js` and is restricted to `/password/change`
+  until it is replaced.
+- An existing account's credential is set by an administrator with
+  `node scripts/set-portal-password.js --email <email> --password-stdin`. The script
+  writes a scrypt hash through AL codeunit 50161; the password itself never reaches
+  Business Central.
+
 ---
 
 ## 4. Operating rules

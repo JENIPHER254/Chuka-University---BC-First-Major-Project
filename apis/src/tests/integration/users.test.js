@@ -4,7 +4,11 @@ import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/env.js';
 import { createNullLogger } from '../../shared/utils/logger.js';
 import { ROLES } from '../../shared/constants/roles.js';
-import { authHeaderFor, createTestPortalUsers, TEST_JWT_SECRET } from '../fixtures/auth.fixtures.js';
+import {
+  authHeaderFor,
+  createTestPortalUsers,
+  TEST_JWT_SECRET,
+} from '../fixtures/auth.fixtures.js';
 
 const PASSWORD = 'correct horse battery staple';
 
@@ -81,7 +85,7 @@ test('an unknown user is a 404, not an empty account', async () => {
   });
 });
 
-test('creating a user persists it in the account store', async () => {
+test('creating a user sets the temporary password and never returns it', async () => {
   await withUsersApi(async ({ baseUrl, repository }) => {
     const response = await postJson(
       `${baseUrl}/api/v1/users`,
@@ -102,8 +106,11 @@ test('creating a user persists it in the account store', async () => {
 
     const stored = await repository.findByEmail('new.registrar@chuka.ac.ke');
     assert.ok(stored, 'the account is in the store, not only in the response');
-    assert.equal(stored.tokenVersion, 0);
-    assert.doesNotMatch(JSON.stringify(body), /scrypt\$|passwordHash|"password"/i);
+    assert.equal(stored.tokenVersion, 1, 'setting the initial credential raises the version');
+    assert.equal(await repository.passwordMatches('new.registrar@chuka.ac.ke', '12345678'), true);
+
+    // The administrator tells the user the credential; it never travels in the response.
+    assert.doesNotMatch(JSON.stringify(body), /12345678|scrypt\$|passwordHash|"password"/i);
   });
 });
 

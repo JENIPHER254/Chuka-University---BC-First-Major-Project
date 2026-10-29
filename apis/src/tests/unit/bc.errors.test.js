@@ -26,6 +26,25 @@ test('passes AL business-rule messages through as 400 validation errors', () => 
   assert.match(error.message, /payment threshold not met \(40% paid, 50% required\)/);
 });
 
+test('reports an unconfigured University Setup as a 503, not as the caller\'s invalid input', () => {
+  const error = mapBcError({
+    ...base,
+    status: 400,
+    body: {
+      error: {
+        code: 'BadRequest',
+        message:
+          'University Setup is incomplete: Application No. Series. An administrator must fill in these fields on the University Setup page before this can continue.',
+      },
+    },
+  });
+
+  assert.equal(error.status, 503);
+  assert.equal(error.code, 'BC_SETUP_INCOMPLETE');
+  assert.match(error.message, /not fully configured/);
+  assert.match(error.details.missing, /^Application No\. Series\./);
+});
+
 test('maps BC 401/403 to a server-side 502 instead of telling the user to log in', () => {
   for (const status of [401, 403]) {
     const error = mapBcError({ ...base, status, body: { error: { message: 'Unauthorized' } } });
@@ -47,6 +66,26 @@ test('treats a missing API record as 404 but a missing action as a 502 misconfig
   assert.equal(missingOperation.status, 502);
   assert.equal(missingOperation.code, 'BC_OPERATION_NOT_FOUND');
   assert.match(missingOperation.details.hint, /codeunit 50193/);
+});
+
+test('keeps the AL message when an action 404 means the record does not exist', () => {
+  // `CreateSemesterRegistration` for an unknown student answers 404 with a label
+  // message; that is a business answer, not a misconfigured web service.
+  const error = mapBcError({
+    ...base,
+    status: 404,
+    resourceType: 'action',
+    body: {
+      error: {
+        code: 'Internal_CompanyNotFound',
+        message: "The Student does not exist. Identification fields and values: No.='PROBE'",
+      },
+    },
+  });
+
+  assert.equal(error.status, 404);
+  assert.equal(error.code, 'NOT_FOUND');
+  assert.match(error.message, /Student does not exist/);
 });
 
 test('maps conflicts and stale ETags to 409', () => {

@@ -1,6 +1,8 @@
 import { allOf, contains, equals } from '../../shared/utils/odata.js';
 import { NotFoundError } from '../../shared/errors/app-error.js';
 import { buildPage } from '../../shared/utils/page.js';
+import { hashPassword } from '../../shared/auth/password.js';
+import { TEMPORARY_PASSWORD } from '../../shared/auth/temporary-password.js';
 import { toUser, toUserList } from './users.mapper.js';
 
 /**
@@ -14,6 +16,10 @@ import { toUser, toUserList } from './users.mapper.js';
 
 export function buildUserFilter({ role, active, search }) {
   return allOf(
+    // Older deployments could contain a malformed singleton row with no email.
+    // Exclude it from collection results so one bad record cannot take down the
+    // entire User Management screen; direct account reads remain strict.
+    "email ne ''",
     role ? equals('role', role) : undefined,
     active !== undefined ? equals('active', active) : undefined,
     // The screen's search box matches name or email.
@@ -21,7 +27,7 @@ export function buildUserFilter({ role, active, search }) {
   );
 }
 
-export function createUsersService({ userRepository }) {
+export function createUsersService({ userRepository, logger }) {
   return {
     async list(query) {
       const { items, truncated, pages } = await userRepository.list({
@@ -50,10 +56,29 @@ export function createUsersService({ userRepository }) {
       return toUser(user);
     },
 
+    /**
+     * Creates a portal account with the administrator-issued temporary password.
+     *
+     * The account is created first (BC refuses duplicates and unknown roles), then its
+     * credential is set to a scrypt hash of the temporary password. Nothing is emailed:
+     * the administrator passes the sign-in details to the user out of band. The
+     * password is never returned to the admin screen and never logged. The login flow
+     * recognises the temporary password and restricts the account to changing it before
+     * anything else.
+     */
     async create(payload) {
-      // AL refuses a duplicate email and an unknown role; both surface as the
-      // validation error BC raised. Nothing is invented here.
       const created = await userRepository.create(payload);
+
+      await userRepository.setPassword(
+        created.email,
+        await hashPassword(TEMPORARY_PASSWORD),
+      );
+
+      logger?.info('portal user created with the temporary initial password', {
+        userId: created.id,
+        role: created.role,
+      });
+
       return toUser(created);
     },
 

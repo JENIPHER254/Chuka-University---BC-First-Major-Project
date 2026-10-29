@@ -96,7 +96,7 @@ table 50195 "CHU Student Registration"
         SetupMgt: Codeunit "CHU Setup Management";
     begin
         if "Registration No." = '' then begin
-            SetupMgt.CheckRequiredSetupFields();
+            SetupMgt.CheckRegistrationSetup();
             "Registration No." := NoSeries.GetNextNo(SetupMgt.GetRegistrationNoSeries(), WorkDate(), true);
         end;
         if "Registration Date" = 0D then

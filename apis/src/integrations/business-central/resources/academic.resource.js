@@ -21,11 +21,17 @@ export function createAcademicResource({ bc }) {
   return {
     listAcademicYears: (options) => collection('academicYears', options),
     getAcademicYear: (code) => bc.getOne('academicYears', code),
+    /** Insert an academic year; AL validates the code and dates. */
+    createAcademicYear: (payload) => bc.create('academicYears', payload),
 
     listSemesters: (options) => collection('semesters', options),
     getSemester: (code) => bc.getOne('semesters', code),
+    /** Insert a semester; AL validates the code, dates and academic year link. */
+    createSemester: (payload) => bc.create('semesters', payload),
 
     listUnits: (options) => collection('units', options),
     getUnit: (code) => bc.getOne('units', code),
+    /** Insert a unit; AL validates the code and credit hours. */
+    createUnit: (payload) => bc.create('units', payload),
   };
 }

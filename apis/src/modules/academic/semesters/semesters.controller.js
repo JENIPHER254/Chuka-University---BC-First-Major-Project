@@ -14,5 +14,15 @@ export function createSemestersController({ service }) {
 
       return sendSuccess(res, { data: semester, message: 'Semester retrieved successfully' });
     },
+
+    async create(req, res) {
+      const semester = await service.create(req.validated.body);
+
+      return sendSuccess(res, {
+        data: semester,
+        message: 'Semester created successfully',
+        status: 201,
+      });
+    },
   };
 }

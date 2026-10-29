@@ -13,6 +13,20 @@ export const unitCodeBodySchema = z.strictObject({
   code: z.string().trim().min(1).max(20),
 });
 
+/**
+ * Create schema for AL API page 50186 (`unit`, key `code`).
+ *
+ * `creditHours` is an AL Decimal, so fractional credit (1.5) is accepted — the
+ * read mapper refuses to round it and this schema must not either. `code` is
+ * capped at the page's 10 characters.
+ */
+export const createUnitBodySchema = z.strictObject({
+  code: z.string().trim().min(1).max(10),
+  name: z.string().trim().max(100).optional(),
+  creditHours: z.number().min(0).max(100).optional(),
+  blocked: z.boolean().optional(),
+});
+
 /** GET twin of `listUnitsBodySchema` (see shared/utils/query-params.js). */
 export const listUnitsQuerySchema = z.strictObject({
   blocked: booleanParam.optional(),

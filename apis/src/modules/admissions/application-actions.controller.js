@@ -30,6 +30,11 @@ export function createApplicationActionsController({ service }) {
       return respond(res, result, 'Application submitted successfully');
     },
 
+    async confirmPayment(req, res) {
+      const result = await service.confirmPayment(req.validated.body);
+      return respond(res, result, 'Application payment confirmed successfully');
+    },
+
     async hodDecision(req, res) {
       // The body carries applicationNo, decision and comments; the stage is fixed
       // by the route so a caller cannot record another approver's decision.

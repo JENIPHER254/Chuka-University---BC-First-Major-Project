@@ -32,6 +32,14 @@ codeunit 50193 "CHU Admissions API"
     end;
 
     [ServiceEnabled]
+    procedure ConfirmApplicationPayment(ApplicationNo: Code[20]; PaymentCode: Code[50]; PaymentDate: Date; PaymentAmount: Decimal)
+    var
+        AppMgt: Codeunit "CHU Application Management";
+    begin
+        AppMgt.ConfirmApplicationPayment(ApplicationNo, PaymentCode, PaymentDate, PaymentAmount);
+    end;
+
+    [ServiceEnabled]
     procedure ApproveAsHOD(ApplicationNo: Code[20]; Comments: Text[250])
     var
         HodApproval: Codeunit "CHU HOD Approval";

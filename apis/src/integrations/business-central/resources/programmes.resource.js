@@ -36,5 +36,15 @@ export function createProgrammesResource({ bc }) {
     async getByCode(code) {
       return bc.getOne(ENTITY_SET, code);
     },
+
+    /**
+     * Insert a programme. AL owns the rules (code format, blocked flag defaults),
+     * so the payload is passed through and the stored record is returned.
+     *
+     * @param {object} payload fields of the `programme` entity type
+     */
+    async create(payload) {
+      return bc.create(ENTITY_SET, payload);
+    },
   };
 }

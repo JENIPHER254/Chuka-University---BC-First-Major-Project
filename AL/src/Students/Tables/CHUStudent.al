@@ -119,7 +119,7 @@ table 50165 "CHU Student"
         // UI-created students (rare; the normal path is the Dean approval
         // transaction) still get a proper admission number.
         if "No." = '' then begin
-            SetupMgt.CheckRequiredSetupFields();
+            SetupMgt.CheckAdmissionSetup();
             "No." := NoSeries.GetNextNo(SetupMgt.GetNoSeriesCode(true), WorkDate(), true);
         end;
         if "Admission Date" = 0D then

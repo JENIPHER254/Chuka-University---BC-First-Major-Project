@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { validateRequest } from '../../../middleware/validateRequest.js';
 import { authorize } from '../../../middleware/authorize.js';
-import { STAFF_ROLES } from '../../../shared/constants/roles.js';
+import { ROLES, STAFF_ROLES } from '../../../shared/constants/roles.js';
 import { createProgrammesResource } from '../../../integrations/business-central/resources/programmes.resource.js';
 import { createProgrammesController } from './programmes.controller.js';
 import { createProgrammesService } from './programmes.service.js';
 import {
+  createProgrammeBodySchema,
   listProgrammesBodySchema,
   listProgrammesQuerySchema,
   programmeCodeBodySchema,
@@ -30,8 +31,9 @@ export function createProgrammesRouter({ bc }) {
   const service = createProgrammesService({ resource: createProgrammesResource({ bc }) });
   const controller = createProgrammesController({ service });
 
-  // Programme master data is readable by every staff role; writes (Phase 6, still
-  // to come) will be Administrator-only.
+  // Programme master data is readable by every staff role. Creating one changes
+  // academic setup, so it is limited to the Registrar (who owns the academic
+  // calendar and programme catalogue) and Administrators.
   //
   // GET is the portal's read contract: parameters travel in the URL, which is what
   // browsers, caches, bookmarks and the Swagger "Try it out" panel expect. The
@@ -49,6 +51,13 @@ export function createProgrammesRouter({ bc }) {
     // Same rules as the body key, so the path key reuses that schema.
     validateRequest({ params: programmeCodeBodySchema }),
     controller.getByCode,
+  );
+
+  router.post(
+    '/',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ body: createProgrammeBodySchema }),
+    controller.create,
   );
 
   router.post(

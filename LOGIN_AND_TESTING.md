@@ -149,8 +149,9 @@ What happens:
 | *"Cannot reach the API at …"* | The API is not running, or `NEXT_PUBLIC_API_BASE_URL` / `CORS_ORIGIN` do not match. |
 | *"Enter a valid email address"* / *"Password is required"* | Client-side check; nothing was sent. |
 
-**Forgot password?** Deliberately not available: the API has no reset endpoint, so the dialog
-says so instead of pretending to send mail.
+**Forgot password?** Deliberately not available: the API sends no email and has no reset
+endpoint, so the dialog says so instead of pretending to send mail. An administrator sets a
+new credential with `node scripts/set-portal-password.js --email <email> --password-stdin`.
 
 ---
 
@@ -390,13 +391,20 @@ Known limitations:
    every endpoint and needs CSRF handling); worth revisiting before production.
 3. **No login rate limiting.** Each attempt costs one scrypt verification, so the endpoint
    can be made to spend CPU deliberately. Keep the API on a trusted network.
-4. **No password reset, no self-service registration.** Both are awaited on the backend.
-5. **`STUDENT` can sign in but do nothing** — no AL permission set and no student read
+4. **First-login restriction.** An account created by an administrator starts with the
+temporary password `12345678` and is restricted to the change-password screen until it is
+replaced; the API enforces this, not only the frontend.
+5. **Public registration creates a Draft application.** AL only accepts submission once the
+application fee is paid or waived, so the public form cannot mark its own application
+submitted. The applicant's portal account is created inactive and is activated by an
+administrator.
+6. **`STUDENT` can sign in but do nothing** — no AL permission set and no student read
    surface exist yet.
-6. **The API binds to `127.0.0.1` by default** and allows only `CORS_ORIGIN`. Do not expose
+7. **The API binds to `127.0.0.1` by default** and allows only `CORS_ORIGIN`. Do not expose
    it to a campus network without TLS and rate limiting.
-7. **Passwords in this document are development credentials** and are stored in a
-   git-ignored file. Rotate them with the commands in §11.
+8. **Passwords in this document are development credentials.** Portal accounts live in
+   Business Central now; rotate the credentials there and remove them from this document
+   before sharing it.
 
 ---
 

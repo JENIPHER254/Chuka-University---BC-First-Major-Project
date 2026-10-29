@@ -40,6 +40,13 @@ export const applicationNoBodySchema = z.strictObject({
   applicationNo: z.string().trim().min(1).max(20),
 });
 
+export const applicationPaymentBodySchema = z.strictObject({
+  applicationNo: z.string().trim().min(1).max(20),
+  paymentCode: z.string().trim().min(1).max(50),
+  paymentDate: isoDate,
+  paymentAmount: z.number().finite().positive().max(1_000_000_000),
+});
+
 const decisionBase = {
   applicationNo: z.string().trim().min(1).max(20),
   comments: z.string().trim().max(250).optional(),

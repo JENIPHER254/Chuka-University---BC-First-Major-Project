@@ -12,6 +12,32 @@ export const semesterCodeBodySchema = z.strictObject({
   code: z.string().trim().min(1).max(20),
 });
 
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be an ISO date (YYYY-MM-DD)');
+
+/**
+ * Create schema for AL API page 50185 (`semester`, key `code`).
+ *
+ * `academicYearCode` refers to a real academic year; AL refuses a semester that
+ * points at one that does not exist, so it is a plain optional code here rather
+ * than a value this layer invents. An end before the start is a certain typo and
+ * is refused before the round trip.
+ */
+export const createSemesterBodySchema = z
+  .strictObject({
+    code: z.string().trim().min(1).max(10),
+    description: z.string().trim().max(100).optional(),
+    academicYearCode: z.string().trim().min(1).max(10).optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+  })
+  .refine(
+    (body) => !body.startDate || !body.endDate || body.endDate >= body.startDate,
+    { message: 'endDate cannot be before startDate', path: ['endDate'] },
+  );
+
 /** GET twin of `listSemestersBodySchema` (see shared/utils/query-params.js). */
 export const listSemestersQuerySchema = z.strictObject({
   academicYearCode: textParam(20).optional(),

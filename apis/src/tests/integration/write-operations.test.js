@@ -189,6 +189,28 @@ test('submitting an application calls AL and returns the stored status', async (
   });
 });
 
+test('an administrator can confirm an application payment before submission', async () => {
+  await withApi(ROLES.ADMIN, async ({ calls, post }) => {
+    const response = await post('/api/v1/applications/payment', {
+      applicationNo: 'APP-0009',
+      paymentCode: 'MPESA-ABC123',
+      paymentDate: '2026-10-29',
+      paymentAmount: 2500,
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.application.status, 'Submitted');
+    assert.deepEqual(actionNames(calls), ['ConfirmApplicationPayment']);
+    assert.deepEqual(actionBody(calls, 'ConfirmApplicationPayment'), {
+      applicationNo: 'APP-0009',
+      paymentCode: 'MPESA-ABC123',
+      paymentDate: '2026-10-29',
+      paymentAmount: 2500,
+    });
+  });
+});
+
 test('HOD and Dean decisions map to the correct AL operation', async () => {
   await withApi(ROLES.HOD, async ({ calls, post }) => {
     const response = await post('/api/v1/applications/hod-decision', {

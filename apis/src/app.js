@@ -14,9 +14,11 @@ import { createAuthService } from './modules/auth/auth.service.js';
 import { createPasswordService } from './modules/auth/password.service.js';
 import { createRateLimiter } from './shared/utils/rate-limiter.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
+import { createPublicApplicationsRouter } from './modules/admissions/public-applications.routes.js';
 import { requestId } from './middleware/requestId.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { createAuthenticate } from './middleware/authenticate.js';
+import { requirePasswordChangeCompleted } from './middleware/requirePasswordChange.js';
 import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
@@ -82,8 +84,6 @@ export function createApp({
     injectedAuthService ??
     createAuthService({ authConfig: config.auth, userRepository, logger });
 
-  // Unauthenticated reset is a temporary development flow; the limiter is the
-  // guard that keeps it from being a free password-guessing/abuse surface.
   const passwordService =
     injectedPasswordService ??
     createPasswordService({
@@ -107,6 +107,9 @@ export function createApp({
   };
 
   app.disable('x-powered-by');
+  // Only honour X-Forwarded-For when a proxy is explicitly declared: otherwise a
+  // caller could choose its own req.ip and dodge the per-caller rate limits.
+  if (config.trustProxy > 0) app.set('trust proxy', config.trustProxy);
 
   // Logging is mounted first so CORS preflights and body-parser failures are
   // logged too, not just requests that reach a router.
@@ -119,13 +122,30 @@ export function createApp({
   app.use('/health', createHealthRouter({ config }));
   app.use('/docs', createDocsRouter({ config }));
 
-  // Public: login and password reset; /me, /logout and /password/change guard
+  // Public: login and password change; /me, /logout and /password/change guard
   // themselves on that router.
   app.use(`${API_PREFIX}/auth`, createAuthRouter({ authService, passwordService }));
+
+  // Public: the registration page. Only the open programme catalogue, academic
+  // years and one rate-limited application create; nothing personal is readable.
+  app.use(
+    `${API_PREFIX}/public`,
+    createPublicApplicationsRouter({
+      bc,
+      applications: resources.applications,
+      programmes: resources.programmes,
+      academic: resources.academic,
+      userRepository,
+      logger,
+    }),
+  );
 
   // Everything below requires a valid token. Individual routes add role gates.
   const api = Router();
   api.use(createAuthenticate({ authService }));
+  // A first-time account is restricted to changing its temporary password; every
+  // route below is unreachable until it does.
+  api.use(requirePasswordChangeCompleted);
 
   api.use('/programmes', createProgrammesRouter({ bc }));
   api.use('/academic-years', createAcademicYearsRouter({ academic: resources.academic }));
@@ -146,7 +166,7 @@ export function createApp({
   api.use('/registrations', createRegistrationRouter({ bc }));
   api.use('/finance', createBillingRouter({ bc }));
   api.use('/invoice-links', createInvoiceLinksRouter({ finance: resources.finance }));
-  api.use('/users', createUsersRouter({ userRepository }));
+  api.use('/users', createUsersRouter({ userRepository, logger }));
   // Counts derived from the read-only AL API pages; no writes, no new AL object.
   api.use(
     '/dashboard',

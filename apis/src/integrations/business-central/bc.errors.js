@@ -23,6 +23,14 @@ import {
  *  - BC 429 and 5xx become 503 so the frontend can say "try again shortly".
  */
 
+/**
+ * Prefix of the AL setup gate's abort message (codeunit 50112, label
+ * `SetupIncompleteErr`). It means the extension is installed but University Setup
+ * is not configured for the company — an administrator's job, not the caller's,
+ * so it must not be reported back as a 400 validation error.
+ */
+export const SETUP_INCOMPLETE_PREFIX = 'University Setup is incomplete:';
+
 /** BC API and ODataV4 both wrap messages in `{ error: { code, message } }`. */
 export function extractBcMessage(body) {
   if (body === undefined || body === null) return undefined;
@@ -58,9 +66,19 @@ export function mapBcError({ status, method, url, body, resourceType = 'api' }) 
   const bcMessage = extractBcMessage(body);
   const context = { method, url, bcStatus: status, bcMessage };
 
-  // A 404 on an OData action almost always means the web service is not
-  // published or the service name is wrong — our bug, not a missing record.
+  // A 404 on an OData action means one of two very different things:
+  //
+  //  - no AL message: the web service is not published or the service name is
+  //    wrong — our bug, not a missing record;
+  //  - an AL message: the operation ran and refused, e.g. `CreateSemesterRegistration`
+  //    for a student number that does not exist. Business Central answers that with
+  //    404 and a label message, and calling it "operation unavailable" would send
+  //    the administrator hunting for a publishing problem that does not exist.
   if (status === 404 && resourceType === 'action') {
+    if (bcMessage) {
+      return new NotFoundError(bcMessage, context);
+    }
+
     return new BadGatewayError(
       'The Business Central operation is unavailable. Please contact the system administrator.',
       'BC_OPERATION_NOT_FOUND',
@@ -69,6 +87,20 @@ export function mapBcError({ status, method, url, body, resourceType = 'api' }) 
   }
 
   if (status === 400) {
+    // A configuration gap, not invalid input: 503 with an actionable message, so a
+    // student submitting the public form is not told their own data was wrong.
+    if (bcMessage && bcMessage.trim().startsWith(SETUP_INCOMPLETE_PREFIX)) {
+      return new ServiceUnavailableError(
+        'The portal is not fully configured yet, so it cannot accept this request. An administrator must complete University Setup in Business Central first.',
+        'BC_SETUP_INCOMPLETE',
+        {
+          ...context,
+          missing: bcMessage.trim().slice(SETUP_INCOMPLETE_PREFIX.length).trim(),
+          hint: 'Fill in the fields named above on the University Setup page; the Number Series action on that page creates any missing series.',
+        },
+      );
+    }
+
     return new ValidationError(
       bcMessage
         ? `Business Central rejected the request: ${bcMessage}`

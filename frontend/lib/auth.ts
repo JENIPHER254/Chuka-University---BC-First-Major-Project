@@ -27,6 +27,12 @@ export type Session = {
   email: string
   /** UI role label (see `lib/roles.ts`), derived from the token's role claim. */
   role: string
+  /**
+   * True until the account replaces the administrator's temporary password. The API
+   * refuses every other endpoint while this is set; the shell shows only the change
+   * form.
+   */
+  mustChangePassword?: boolean
 }
 
 /** Response of `POST /api/v1/auth/login`. */
@@ -34,7 +40,7 @@ type LoginResponse = {
   accessToken: string
   tokenType: string
   expiresIn: number
-  user: { id: string; email: string; name: string; role: string }
+  user: { id: string; email: string; name: string; role: string; mustChangePassword?: boolean }
 }
 
 /**
@@ -159,7 +165,8 @@ export function validateEmail(value: string): string | null {
 
 export function validatePassword(value: string): string | null {
   if (!value) return 'Password is required.'
-  if (value.length < 6) return 'Password must be at least 6 characters.'
+  // 8 is the API hash minimum for a new account; replacing a password later needs 12.
+  if (value.length < 8) return 'Password must be at least 8 characters.'
   return null
 }
 
@@ -190,6 +197,7 @@ export async function signIn(email: string, password: string): Promise<Session> 
     name: data.user.name,
     email: data.user.email,
     role: uiRoleForApiRole(data.user.role),
+    mustChangePassword: data.user.mustChangePassword === true,
   }
   persistSession(session, persist)
   notify()
@@ -241,22 +249,6 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Temporary development reset: an existing portal account can set a new password
- * without OTP or prior sign-in.
- *
- * The API never says whether the account exists — the caller gets the same answer
- * either way — so the UI must not promise that a specific inbox is registered. The
- * new password is sent over the API connection and stored by the API as a scrypt
- * hash in Business Central; it is never kept in the browser.
- */
-export async function resetPassword(email: string, newPassword: string): Promise<void> {
-  await request('/api/v1/auth/password/reset', {
-    method: 'POST',
-    body: { email: email.trim(), newPassword },
-  })
-}
-
-/**
  * Authenticated password change.
  *
  * Changing the password ends every other session for the account, including the
@@ -273,7 +265,14 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
   setAccessToken(data.accessToken, data.expiresIn, persist)
   persistSession(
-    { name: data.user.name, email: data.user.email, role: uiRoleForApiRole(data.user.role) },
+    {
+      name: data.user.name,
+      email: data.user.email,
+      role: uiRoleForApiRole(data.user.role),
+      // A successful change always lifts the first-login restriction: the new
+      // password is 12+ characters, so it can never be the temporary one.
+      mustChangePassword: false,
+    },
     persist,
   )
   notify()

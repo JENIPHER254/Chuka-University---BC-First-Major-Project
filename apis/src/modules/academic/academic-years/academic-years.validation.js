@@ -11,6 +11,30 @@ export const academicYearCodeBodySchema = z.strictObject({
   code: z.string().trim().min(1).max(20),
 });
 
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be an ISO date (YYYY-MM-DD)');
+
+/**
+ * Create schema for AL API page 50184 (`academicYear`, key `code`).
+ *
+ * Dates are `Edm.Date` in the page, so an ISO day is the only accepted form. An
+ * end before the start is rejected here because it is certainly a typo — unlike
+ * the intake/registration rules, which stay in AL.
+ */
+export const createAcademicYearBodySchema = z
+  .strictObject({
+    code: z.string().trim().min(1).max(10),
+    description: z.string().trim().max(100).optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+  })
+  .refine(
+    (body) => !body.startDate || !body.endDate || body.endDate >= body.startDate,
+    { message: 'endDate cannot be before startDate', path: ['endDate'] },
+  );
+
 /** GET twin of `listAcademicYearsBodySchema` (see shared/utils/query-params.js). */
 export const listAcademicYearsQuerySchema = z.strictObject({
   top: intParam(1, 100, 50),

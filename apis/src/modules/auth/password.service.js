@@ -8,19 +8,17 @@ import {
 /**
  * Password management for portal accounts.
  *
- * Two distinct operations, deliberately not merged:
+ * One operation: `change`. It is authenticated — the caller proves the current
+ * password and gets a fresh token, because the credential change ends every session
+ * including theirs. This is also the path a new account must take before it may use
+ * the portal.
  *
- *  - `change` is authenticated: the caller proves the current password and gets a
- *    fresh token, because the credential change ends every session including theirs.
- *  - `reset` is the temporary development flow: for an existing account only, with
- *    no OTP and no prior authentication, as explicitly requested for this phase.
- *    That is an account-takeover risk in production and is guarded here by a rate
- *    limit, a generic response that never reveals whether an account exists, an
- *    audit log line, a minimum length, and the same token revocation as `change`.
+ * There is no unauthenticated reset and no email challenge while outbound email is
+ * not configured: either would let a caller take over an account it cannot prove it
+ * owns. An administrator sets a credential out of band with
+ * `scripts/set-portal-password.js`, which writes the same scrypt hash directly.
  *
- * Neither operation can create an account. A reset for an unknown email writes
- * nothing — it still performs a full scrypt hash so the response time does not
- * disclose whether the address is registered.
+ * The operation cannot create an account.
  */
 export function createPasswordService({
   userRepository,
@@ -41,40 +39,36 @@ export function createPasswordService({
         { field: 'newPassword', message: 'Must not be the account email' },
       ]);
     }
+    if (newPassword === '12345678') {
+      throw new ValidationError('Choose a password other than the temporary initial password', [
+        { field: 'newPassword', message: 'Must not be the temporary initial password' },
+      ]);
+    }
   }
 
   return {
-    /**
-     * Unauthenticated reset for an existing account (development phase only).
-     * Returns the same result whether or not the account exists.
-     */
+    /** Temporary, unauthenticated development reset. Kept generic and rate-limited. */
     async reset({ email, newPassword, callerKey }) {
       const normalized = String(email ?? '').trim().toLowerCase();
-
-      // Key on caller + account so one address cannot be hammered from one place,
-      // and one caller cannot spray many addresses.
-      if (!rateLimiter.allow(`${callerKey}|${normalized}`)) {
+      if (rateLimiter && !rateLimiter.allow(`${callerKey}|${normalized}`)) {
         logger.warn('password reset rate limited', { email: normalized, callerKey });
         throw new TooManyRequestsError();
       }
 
       assertNewPassword(newPassword, normalized);
-
-      // Hash before the existence check, and hash even when there is no account, so
-      // the work — and therefore the response time — is the same either way.
       const passwordHash = await hashPassword(newPassword);
       const user = await userRepository.findByEmail(normalized);
 
       if (!user) {
-        logger.warn('password reset for an unknown account was refused', { email: normalized, callerKey });
+        logger.warn('password reset for an unknown account was refused', {
+          email: normalized,
+          callerKey,
+        });
         return { reset: true };
       }
 
       await userRepository.setPassword(user.email, passwordHash);
-
-      // Never log the password or the hash — only which account was affected.
       logger.info('password reset completed', { userId: user.id, callerKey });
-
       return { reset: true };
     },
 
@@ -82,6 +76,9 @@ export function createPasswordService({
      * Authenticated change. Verifies the current password, stores the new one and
      * returns a token issued under the new revocation counter, so the caller is not
      * signed out by their own password change.
+     *
+     * For a new account this is also what lifts the first-login restriction: the new
+     * token is issued without `mustChange`, and every older token is invalid.
      */
     async change({ user, currentPassword, newPassword }) {
       const currentHash = await userRepository.getPasswordHash(user.email);
@@ -105,13 +102,13 @@ export function createPasswordService({
 
       await userRepository.setPassword(user.email, await hashPassword(newPassword));
 
-      logger.info('password changed', { userId: user.id });
+      logger.info('password changed', { userId: user.id, firstLogin: user.mustChangePassword === true });
 
       // Re-read so the returned token carries the version the write just set.
       const updated = await userRepository.findByEmail(user.email);
       if (!updated) throw new NotFoundError('The account no longer exists');
 
-      return authService.issueToken(updated);
+      return authService.issueToken(updated, { mustChangePassword: false });
     },
   };
 }

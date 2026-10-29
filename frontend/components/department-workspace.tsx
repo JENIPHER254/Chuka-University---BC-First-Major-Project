@@ -310,22 +310,25 @@ function ApplicationsTab({ rows, isHod, userName }: { rows: WorkflowApplication[
   const nextStage = apps.filter((a) => a.status === (isHod ? 'Pending Dean Approval' : 'Pending VC Signature'))
   const decided = apps.filter((a) => a.status === 'Rejected' || a.status === 'Returned for Correction')
 
-  const act = (app: WorkflowApplication, action: 'Approved' | 'Rejected' | 'Returned', comment?: string) => {
+  // This tab still renders the demo rows from `lib/mock-data` (the API-backed queues
+  // live in the HOD Review / Dean Approval screens), so it keeps its state local.
+  // The signature follows ReviewDetailModal, which no longer offers "Return" —
+  // AL has no return-for-correction operation.
+  const act = async (app: WorkflowApplication, action: 'Approved' | 'Rejected', comment?: string) => {
     setApps((list) => list.map((a) => (
       a.no === app.no
         ? {
             ...a,
-            status: (action === 'Approved' ? (isHod ? 'Pending Dean Approval' : 'Admitted') : action === 'Rejected' ? 'Rejected' : 'Returned for Correction') as WorkflowStatus,
+            status: (action === 'Approved' ? (isHod ? 'Pending Dean Approval' : 'Admitted') : 'Rejected') as WorkflowStatus,
             history: [...a.history, { stage: isHod ? 'HOD' : 'Dean', action, reviewer: userName, date: 'Just now', comment }],
           }
         : a
     )))
     setOpen(null)
     setBanner(
-      action === 'Rejected' ? `${app.name}'s application was rejected and the decision is recorded (UI demo).`
-      : action === 'Returned' ? `${app.name}'s application was returned to the applicant for correction (UI demo).`
-      : isHod ? `${app.name}'s application was approved and sent to the Dean for final approval (UI demo).`
-      : `${app.name}'s application received final approval (UI demo).`,
+      action === 'Rejected' ? `${app.name}'s application was rejected and the decision is recorded.`
+      : isHod ? `${app.name}'s application was approved and sent to the Dean for final approval.`
+      : `${app.name}'s application received final approval.`,
     )
     window.setTimeout(() => setBanner(null), 4500)
   }

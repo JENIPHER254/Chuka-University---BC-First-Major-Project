@@ -62,6 +62,11 @@ const envSchema = z.object({
   // binding to 127.0.0.1 means a missing firewall rule cannot expose it to the
   // campus network by accident. Set HOST=0.0.0.0 deliberately, behind TLS.
   HOST: withDefault(z.string(), '127.0.0.1'),
+  // Number of trusted reverse proxies in front of the API. Leave false when the API
+  // is called directly: trusting X-Forwarded-For without a proxy lets a caller pick
+  // its own `req.ip` and evade the public-registration rate limit. Set 1 behind one
+  // nginx/IIS layer so that limit applies per real client.
+  TRUST_PROXY: withDefault(z.enum(['false', 'true', '1', '2', '3']), 'false'),
   CORS_ORIGIN: withDefault(z.string(), 'http://localhost:3000'),
   LOG_LEVEL: withDefault(z.enum(LOG_LEVELS), 'info'),
 
@@ -92,8 +97,6 @@ const envSchema = z.object({
   AUTH_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
   AUTH_ISSUER: withDefault(z.string(), 'chuka-university-api'),
   AUTH_AUDIENCE: withDefault(z.string(), 'chuka-university-portal'),
-  // Temporary development behaviour: an unauthenticated password reset is allowed
-  // for an existing account, so it is rate limited per caller and per account.
   AUTH_RESET_MAX_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(5),
 });
 
@@ -187,10 +190,10 @@ export function parseEnv(source = process.env) {
     tokenTtlMinutes: env.AUTH_TOKEN_TTL_MINUTES,
     issuer: env.AUTH_ISSUER,
     audience: env.AUTH_AUDIENCE,
+      resetMaxPerHour: env.AUTH_RESET_MAX_PER_HOUR,
     // Portal accounts live in Business Central (table 50176), not on disk. There is
     // deliberately no file or in-memory fallback: if BC is unreachable, sign-in
     // fails loudly instead of authenticating against a stale local copy.
-    resetMaxPerHour: env.AUTH_RESET_MAX_PER_HOUR,
   };
 
   return deepFreeze({
@@ -199,6 +202,7 @@ export function parseEnv(source = process.env) {
     isTest: env.NODE_ENV === 'test',
     port: env.PORT,
     host: env.HOST,
+    trustProxy: env.TRUST_PROXY === 'false' ? 0 : env.TRUST_PROXY === 'true' ? 1 : Number(env.TRUST_PROXY),
     corsOrigins,
     logLevel: env.LOG_LEVEL,
     bc,

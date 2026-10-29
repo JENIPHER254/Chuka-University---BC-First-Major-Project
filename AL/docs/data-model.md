@@ -8,7 +8,7 @@ All sections below are **implemented**. ID band plan — everything sits inside 
 
 ## CHU University Setup (50110)
 
-Singleton (`Primary Key` empty Code[10], lazy-inserted by 50112). Fields → standard tables: `Application/Admission/Registration No. Series` → `No. Series`; posting-group defaults → `Customer Posting Group`, `Gen. Business Posting Group`, `VAT Business Posting Group`; `Default Upfront Payment %` (0–100, InitValue 50), `Application Fee`, `Application Fee Account` → `G/L Account`, `VC Signatory Name/Title`.
+Singleton (`Primary Key` empty Code[10], lazy-inserted by 50112, which also creates the `CHUAPP`/`CHUADM`/`CHUREG` series and writes them into any blank series field — existing values are never overwritten). Fields → standard tables: `Application/Admission/Registration No. Series` → `No. Series`; posting-group defaults → `Customer Posting Group`, `Gen. Business Posting Group`, `VAT Business Posting Group`; `Default Upfront Payment %` (0–100, InitValue 50), `Application Fee`, `Application Fee Account` → `G/L Account`, `VC Signatory Name/Title`.
 
 ## CHU Programme (50130)
 

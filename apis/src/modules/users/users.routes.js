@@ -19,14 +19,14 @@ import {
  * body. The account is addressed by its email (the login identifier and the AL API
  * page key), which is URL-encoded by callers.
  *
- * There is deliberately no endpoint that sets a password: the bootstrap script and
- * the two password flows own credentials, so an admin UI cannot mint a password for
- * someone else without going through the audited reset.
+ * There is deliberately no endpoint that sets a password: creation issues the
+ * temporary initial password and `scripts/set-portal-password.js` owns recovery, so
+ * an admin UI cannot mint a credential for someone else.
  */
-export function createUsersRouter({ userRepository }) {
+export function createUsersRouter({ userRepository, logger }) {
   const router = Router();
   const controller = createUsersController({
-    service: createUsersService({ userRepository }),
+    service: createUsersService({ userRepository, logger }),
   });
 
   const admin = [ROLES.ADMIN];

@@ -1,11 +1,16 @@
 /**
- * Approval workflow workspaces for the preview roles (UI prototype only).
+ * Approval workflow workspaces.
  *
- * The three roles map onto the intended sequence:
- *   Applicant submits → HOD reviews → Dean gives final approval →
- *   Application eligible for admission processing → VC signs the admission letter.
- * All actions are mock/UI state — no real approval processing, notifications or
- * digital signatures; each workspace prepares the same shapes for the backend.
+ * The sequence is the one AL enforces:
+ *   Applicant submits → HOD reviews (ApproveAsHOD/RejectAsHOD) →
+ *   Dean gives final approval (ApproveAsDean/RejectAsDean) → student created →
+ *   VC signs the admission letter (AL reports 50156–50160 are not web services, so
+ *   that last stage is still UI-only).
+ *
+ * HOD and Dean read AL API page 50187 and write through codeunit 50193. Neither
+ * stage keeps a decision locally: after the action the list is re-read, so the
+ * screen shows what Business Central stored. AL has no "return for correction"
+ * operation, so that action is not offered.
  */
 'use client'
 
@@ -31,18 +36,87 @@ import {
 import { Badge, Pagination, useTablePagination } from '@/components/shared'
 import {
   admissionLetters,
-  deanFaculty,
-  hodDepartment,
   workflowApplications,
   workflowStatusTone,
   type ApprovalEvent,
   type AdmissionLetter,
   type WorkflowApplication,
-  type WorkflowStatus,
 } from '@/lib/mock-data'
+import { apiErrorMessage } from '@/lib/api/client'
+import { api, type Application } from '@/lib/api/endpoints'
+import { useApi } from '@/lib/api/hooks'
 
 type PageSetter = (page: string) => void
 const initials = (name: string) => name.split(' ').map((part) => part[0]).join('').toUpperCase().slice(0, 2)
+
+/**
+ * AL status → workspace status. AL owns the vocabulary (enum "CHU Application
+ * Status" 50101); this is only the wording the queue labels use.
+ *
+ * Fields Business Central does not hold (department, faculty, intake, parent
+ * guardian, address) are left empty rather than filled with a plausible guess —
+ * an empty cell is honest, an invented name is not.
+ */
+const WORKFLOW_STATUS = {
+  Draft: 'Draft',
+  Submitted: 'Pending HOD Approval',
+  'HOD Approved': 'Pending Dean Approval',
+  Approved: 'Approved',
+  Rejected: 'Rejected',
+} as const
+
+function applicantName(a: Application): string {
+  return [a.firstName, a.middleName, a.lastName].filter(Boolean).join(' ')
+}
+
+function toWorkflowApplication(a: Application): WorkflowApplication {
+  const history: ApprovalEvent[] = []
+  if (a.applicationDate) {
+    history.push({ stage: 'Applicant', action: 'Submitted', reviewer: applicantName(a), date: a.applicationDate })
+  }
+  if (a.hodApprovedBy) {
+    history.push({
+      stage: 'HOD', action: 'Approved', reviewer: a.hodApprovedBy,
+      date: a.hodApprovalDate ?? '', comment: a.hodComments ?? undefined,
+    })
+  }
+  if (a.deanApprovedBy) {
+    history.push({
+      stage: 'Dean', action: 'Approved', reviewer: a.deanApprovedBy,
+      date: a.deanApprovalDate ?? '', comment: a.deanComments ?? undefined,
+    })
+  }
+  if (a.rejectedBy) {
+    history.push({
+      stage: a.hodApprovedBy ? 'Dean' : 'HOD', action: 'Rejected', reviewer: a.rejectedBy,
+      date: a.rejectionDate ?? '', comment: a.rejectionReason ?? undefined,
+    })
+  }
+
+  return {
+    no: a.applicationNo,
+    name: applicantName(a) || a.applicationNo,
+    gender: a.gender ?? '',
+    program: a.programmeCode ?? '',
+    department: '',
+    faculty: '',
+    intake: '',
+    year: a.academicYearCode ?? '',
+    submitted: a.applicationDate ?? '',
+    fee: a.applicationFeeStatus === 'Paid' ? 'Paid' : 'Pending',
+    status: WORKFLOW_STATUS[(a.status ?? 'Draft') as keyof typeof WORKFLOW_STATUS] ?? 'Draft',
+    applicant: {
+      dob: a.dateOfBirth ?? '',
+      nationality: '',
+      idNumber: a.nationalIdNo ?? a.passportNo ?? '',
+      email: a.email ?? '',
+      phone: a.phoneNo ?? '',
+      address: '',
+    },
+    parent: { name: '', relation: '', phone: '', email: '' },
+    history,
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Shared workflow representation                                       */
@@ -191,29 +265,39 @@ export function Toolbar({ placeholder, query, setQuery, statusFilter, setStatusF
 /* ------------------------------------------------------------------ */
 
 export function HodWorkspace({ userName }: { setPage: PageSetter; userName: string }) {
-  const [apps, setApps] = useState<WorkflowApplication[]>(() => workflowApplications.map((a) => ({ ...a, history: [...a.history] })))
+  // AL API page 50187 for the queue; codeunit 50193 (`ApproveAsHOD`/`RejectAsHOD`)
+  // for the decision. The list is re-read after every action, so what is shown is
+  // what Business Central stored — including a refusal, which is surfaced as-is.
+  const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
+  const apps = useMemo(() => (data?.items ?? []).map(toWorkflowApplication), [data])
   const [open, setOpen] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const { query, setQuery, statusFilter, setStatusFilter, filtered } = useAppFilter(apps)
 
-  const deptApps = useMemo(() => apps.filter((a) => a.department === hodDepartment), [apps])
-  const awaiting = deptApps.filter((a) => a.status === 'Pending HOD Approval')
-  const inDeanStage = deptApps.filter((a) => a.status === 'Pending Dean Approval')
-  const reviewed = deptApps.filter((a) => a.status === 'Approved' || a.status === 'Rejected' || a.status === 'Returned for Correction')
+  const awaiting = apps.filter((a) => a.status === 'Pending HOD Approval')
+  const inDeanStage = apps.filter((a) => a.status === 'Pending Dean Approval')
+  const reviewed = apps.filter((a) => a.status === 'Approved' || a.status === 'Rejected')
 
-  const act = (app: WorkflowApplication, action: 'Approved' | 'Rejected' | 'Returned', comment?: string) => {
-    setApps((list) => list.map((a) => (
-      a.no === app.no
-        ? {
-            ...a,
-            status: (action === 'Approved' ? 'Pending Dean Approval' : action === 'Rejected' ? 'Rejected' : 'Returned for Correction') as WorkflowStatus,
-            history: [...a.history, { stage: 'HOD', action, reviewer: userName || 'Prof. James Mwangi', date: 'Just now', comment }],
-          }
-        : a
-    )))
-    setOpen(null)
-    setBanner(action === 'Rejected' ? `${app.name}'s application was rejected and the decision is recorded (UI demo).` : action === 'Returned' ? `${app.name}'s application was returned to the applicant for correction (UI demo).` : `${app.name}'s application was approved and sent to the Dean for final approval (UI demo).`)
-    window.setTimeout(() => setBanner(null), 4500)
+  const act = async (app: WorkflowApplication, action: 'Approved' | 'Rejected', comment?: string) => {
+    setFailure(null)
+    try {
+      await api.applications.hodDecision({
+        applicationNo: app.no,
+        decision: action === 'Approved' ? 'approve' : 'reject',
+        comments: comment,
+      })
+      setOpen(null)
+      setBanner(action === 'Rejected'
+        ? `${app.name}'s application was rejected and the decision is recorded in Business Central.`
+        : `${app.name}'s application passed HOD review and is now awaiting the Dean's final approval.`)
+      window.setTimeout(() => setBanner(null), 6000)
+      reload()
+    } catch (err) {
+      // AL's own refusal (wrong stage, already decided, concurrent edit) is the
+      // useful message here; nothing is assumed and the record is not redrawn locally.
+      setFailure(apiErrorMessage(err))
+    }
   }
 
   const active = apps.find((a) => a.no === open) ?? null
@@ -222,24 +306,28 @@ export function HodWorkspace({ userName }: { setPage: PageSetter; userName: stri
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{hodDepartment} · Approval workflow · Stage 1 of 3</p>
+          <p className="eyebrow">Approval workflow · Stage 1 of 3</p>
           <h2>HOD review</h2>
-          <p className="muted">First-level review of applications: personal, parent/guardian, program and fee checks before Dean approval.</p>
+          <p className="muted">First-level review of submitted applications before they reach the Dean. Decisions are recorded in Business Central.</p>
         </div>
         <Badge tone="amber">{awaiting.length} awaiting review</Badge>
       </div>
 
       {banner && <div className="success-banner inline-banner"><Check /> {banner}</div>}
+      {failure && <div className="form-error-banner" role="alert">{failure}</div>}
+      {status === 'error' && (
+        <div className="form-error-banner" role="alert">{apiErrorMessage(error)} <button className="link-button" onClick={reload}>Retry</button></div>
+      )}
 
       <div className="stat-grid stat-grid-4">
-        <div className="stat-card amber"><div className="stat-top"><span>Awaiting HOD review</span><ClipboardCheck /></div><strong>{awaiting.length}</strong><div className="stat-note">in {hodDepartment}</div></div>
+        <div className="stat-card amber"><div className="stat-top"><span>Awaiting HOD review</span><ClipboardCheck /></div><strong>{awaiting.length}</strong><div className="stat-note">submitted applications</div></div>
         <div className="stat-card purple"><div className="stat-top"><span>At Dean stage</span><PenLine /></div><strong>{inDeanStage.length}</strong><div className="stat-note">pending Dean approval</div></div>
         <div className="stat-card green"><div className="stat-top"><span>Reviewed</span><CheckCircle2 /></div><strong>{reviewed.length}</strong><div className="stat-note">decisions recorded</div></div>
-        <div className="stat-card red"><div className="stat-top"><span>Rejected / Returned</span><XCircle /></div><strong>{deptApps.filter((a) => a.status === 'Rejected' || a.status === 'Returned for Correction').length}</strong><div className="stat-note">need attention</div></div>
+        <div className="stat-card red"><div className="stat-top"><span>Rejected</span><XCircle /></div><strong>{apps.filter((a) => a.status === 'Rejected').length}</strong><div className="stat-note">closed</div></div>
       </div>
 
       <section className="panel table-panel full-panel">
-        <div className="panel-heading"><div><h3>Departmental review queue</h3><p className="muted">Applications from {hodDepartment}. Approve to send to the Dean; reject or return with a reason.</p></div><Badge tone="neutral">HOD stage only</Badge></div>
+        <div className="panel-heading"><div><h3>Review queue</h3><p className="muted">Submitted applications. Approve to send one to the Dean; a rejection requires a reason.</p></div><Badge tone="neutral">AL: Submitted only</Badge></div>
         <Toolbar placeholder="Search by name, application no. or program…" query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter} />
         <ApplicationTable rows={filtered} onOpen={(a) => setOpen(a.no)} emptyLabel="No applications match your search or filters." />
       </section>
@@ -262,29 +350,39 @@ export function HodWorkspace({ userName }: { setPage: PageSetter; userName: stri
 /* ------------------------------------------------------------------ */
 
 export function DeanWorkspace({ userName }: { setPage: PageSetter; userName: string }) {
-  const [apps, setApps] = useState<WorkflowApplication[]>(() => workflowApplications.map((a) => ({ ...a, history: [...a.history] })))
+  // Same contract as the HOD queue: read page 50187, decide through 50193
+  // (`ApproveAsDean`/`RejectAsDean`). Dean approval is the call that CREATES the
+  // student record, so the admission number AL returns is shown when available.
+  const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
+  const apps = useMemo(() => (data?.items ?? []).map(toWorkflowApplication), [data])
   const [open, setOpen] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const { query, setQuery, statusFilter, setStatusFilter, filtered } = useAppFilter(apps)
 
-  const facultyApps = useMemo(() => apps.filter((a) => a.faculty === deanFaculty), [apps])
-  const awaiting = facultyApps.filter((a) => a.status === 'Pending Dean Approval')
-  const approved = facultyApps.filter((a) => a.status === 'Approved' || a.status === 'Admitted')
-  const decided = facultyApps.filter((a) => a.status === 'Rejected' || a.status === 'Returned for Correction')
+  const awaiting = apps.filter((a) => a.status === 'Pending Dean Approval')
+  const approved = apps.filter((a) => a.status === 'Approved')
+  const decided = apps.filter((a) => a.status === 'Rejected')
 
-  const act = (app: WorkflowApplication, action: 'Approved' | 'Rejected' | 'Returned', comment?: string) => {
-    setApps((list) => list.map((a) => (
-      a.no === app.no
-        ? {
-            ...a,
-            status: (action === 'Approved' ? 'Approved' : action === 'Rejected' ? 'Rejected' : 'Returned for Correction') as WorkflowStatus,
-            history: [...a.history, { stage: 'Dean', action, reviewer: userName || 'Prof. Robert Kimathi', date: 'Just now', comment }],
-          }
-        : a
-    )))
-    setOpen(null)
-    setBanner(action === 'Approved' ? `${app.name}'s application received final approval. It is now eligible for conversion into a student record and admission-letter preparation (UI demo).` : action === 'Rejected' ? `${app.name}'s application was rejected (UI demo).` : `${app.name}'s application was returned to the applicant for correction (UI demo).`)
-    window.setTimeout(() => setBanner(null), 4500)
+  const act = async (app: WorkflowApplication, action: 'Approved' | 'Rejected', comment?: string) => {
+    setFailure(null)
+    try {
+      const result = await api.applications.deanDecision({
+        applicationNo: app.no,
+        decision: action === 'Approved' ? 'approve' : 'reject',
+        comments: comment,
+      })
+      setOpen(null)
+      setBanner(action === 'Rejected'
+        ? `${app.name}'s application was rejected and the decision is recorded in Business Central.`
+        : result?.studentNo
+          ? `${app.name}'s application was approved and admitted as student ${result.studentNo}.`
+          : `${app.name}'s application received final approval. The student record was created; reload the student list to see the admission number.`)
+      window.setTimeout(() => setBanner(null), 8000)
+      reload()
+    } catch (err) {
+      setFailure(apiErrorMessage(err))
+    }
   }
 
   const active = apps.find((a) => a.no === open) ?? null
@@ -293,24 +391,28 @@ export function DeanWorkspace({ userName }: { setPage: PageSetter; userName: str
     <>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{deanFaculty} · Approval workflow · Stage 2 of 3</p>
+          <p className="eyebrow">Approval workflow · Stage 2 of 3</p>
           <h2>Dean approval</h2>
-          <p className="muted">Final approval after HOD review. Approved applications become eligible for admission processing and admission-letter preparation.</p>
+          <p className="muted">Final approval after HOD review. Approval creates the student record in Business Central.</p>
         </div>
         <Badge tone="amber">{awaiting.length} awaiting final approval</Badge>
       </div>
 
       {banner && <div className="success-banner inline-banner"><Check /> {banner}</div>}
+      {failure && <div className="form-error-banner" role="alert">{failure}</div>}
+      {status === 'error' && (
+        <div className="form-error-banner" role="alert">{apiErrorMessage(error)} <button className="link-button" onClick={reload}>Retry</button></div>
+      )}
 
       <div className="stat-grid stat-grid-4">
         <div className="stat-card amber"><div className="stat-top"><span>Awaiting Dean approval</span><ClipboardCheck /></div><strong>{awaiting.length}</strong><div className="stat-note">HOD review complete</div></div>
         <div className="stat-card green"><div className="stat-top"><span>Finally approved</span><GraduationCap /></div><strong>{approved.length}</strong><div className="stat-note">eligible for admission</div></div>
         <div className="stat-card red"><div className="stat-top"><span>Rejected</span><Ban /></div><strong>{decided.filter((a) => a.status === 'Rejected').length}</strong><div className="stat-note">final decisions</div></div>
-        <div className="stat-card purple"><div className="stat-top"><span>Returned</span><RotateCcw /></div><strong>{decided.filter((a) => a.status === 'Returned for Correction').length}</strong><div className="stat-note">back with applicants</div></div>
+        <div className="stat-card purple"><div className="stat-top"><span>Total applications</span><GraduationCap /></div><strong>{apps.length}</strong><div className="stat-note">in Business Central</div></div>
       </div>
 
       <section className="panel table-panel full-panel">
-        <div className="panel-heading"><div><h3>Faculty approval queue</h3><p className="muted">Applications within {deanFaculty}. Only applications approved at the HOD stage reach this queue.</p></div><Badge tone="neutral">Dean stage only</Badge></div>
+        <div className="panel-heading"><div><h3>Final approval queue</h3><p className="muted">Only applications approved at the HOD stage reach this queue. Approval admits the applicant.</p></div><Badge tone="neutral">AL: HOD Approved only</Badge></div>
         <Toolbar placeholder="Search by name, application no. or program…" query={query} setQuery={setQuery} statusFilter={statusFilter} setStatusFilter={setStatusFilter} />
         <ApplicationTable rows={filtered} onOpen={(a) => setOpen(a.no)} emptyLabel="No applications match your search or filters." />
       </section>
@@ -331,33 +433,38 @@ export function DeanWorkspace({ userName }: { setPage: PageSetter; userName: str
 /* Shared HOD / Dean application detail modal                           */
 /* ------------------------------------------------------------------ */
 
-type ReviewAction = 'idle' | 'approve' | 'reject' | 'return'
+type ReviewAction = 'idle' | 'approve' | 'reject'
 
 export function ReviewDetailModal({ app, stage, onClose, onAct }: {
   app: WorkflowApplication
   stage: 'HOD' | 'Dean'
   onClose: () => void
-  onAct: (app: WorkflowApplication, action: 'Approved' | 'Rejected' | 'Returned', comment?: string) => void
+  onAct: (app: WorkflowApplication, action: 'Approved' | 'Rejected', comment?: string) => Promise<void>
 }) {
   const [action, setAction] = useState<ReviewAction>('idle')
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   const canAct = stage === 'HOD' ? app.status === 'Pending HOD Approval' : app.status === 'Pending Dean Approval'
   const stageLabel = stage === 'HOD' ? 'HOD decision' : 'Dean final decision'
 
-  const submitApprove = () => {
-    if (window.confirm(stage === 'HOD' ? `Approve ${app.name}'s application and send it to the Dean for final approval?` : `Give final approval to ${app.name}'s application?`)) onAct(app, 'Approved')
+  const submitApprove = async () => {
+    if (!window.confirm(stage === 'HOD' ? `Approve ${app.name}'s application and send it to the Dean for final approval?` : `Give final approval to ${app.name}'s application? This admits the applicant.`)) return
+    setBusy(true)
+    await onAct(app, 'Approved')
+    setBusy(false)
   }
 
-  const submitWithComment = (kind: 'Rejected' | 'Returned') => {
+  const submitWithComment = async () => {
     if (!comment.trim()) {
-      setError(kind === 'Rejected' ? 'A reason is required before rejecting this application.' : 'Add a comment describing what the applicant must correct.')
+      setError('A reason is required before rejecting this application.')
       return
     }
-    if (kind === 'Rejected' && !window.confirm(`Reject ${app.name}'s application? This records a final rejection decision.`)) return
-    if (kind === 'Returned' && !window.confirm(`Return ${app.name}'s application to the applicant for correction?`)) return
-    onAct(app, kind, comment.trim())
+    if (!window.confirm(`Reject ${app.name}'s application? This records a final rejection decision.`)) return
+    setBusy(true)
+    await onAct(app, 'Rejected', comment.trim())
+    setBusy(false)
   }
 
   const hodDecision = app.history.filter((e) => e.stage === 'HOD' && e.action !== 'Submitted').at(-1)
@@ -422,27 +529,28 @@ export function ReviewDetailModal({ app, stage, onClose, onAct }: {
         {canAct && (
           <>
             <div className="workflow-actions">
-              <button className="button outline" onClick={() => { setAction('return'); setError(null); setComment('') }}><RotateCcw /> Return for correction</button>
-              <button className="button danger" onClick={() => { setAction('reject'); setError(null); setComment('') }}><XCircle /> Reject</button>
-              <button className="button primary" onClick={submitApprove}><Check /> {stage === 'HOD' ? 'Approve & send to Dean' : 'Give final approval'}</button>
+              <button className="button danger" disabled={busy} onClick={() => { setAction('reject'); setError(null); setComment('') }}><XCircle /> Reject</button>
+              <button className="button primary" disabled={busy} onClick={submitApprove}>
+                <Check /> {busy ? 'Recording…' : stage === 'HOD' ? 'Approve & send to Dean' : 'Give final approval'}
+              </button>
             </div>
 
-            {(action === 'reject' || action === 'return') && (
+            {action === 'reject' && (
               <div className="form-grid" style={{ marginTop: 12 }}>
                 <label className="wide">
-                  {action === 'reject' ? 'Reason / comment *' : 'Comments for the applicant *'}
+                  Reason / comment *
                   <textarea
                     rows={3}
                     value={comment}
                     onChange={(e) => { setComment(e.target.value); if (error) setError(null) }}
-                    placeholder={action === 'reject' ? 'State why this application is rejected…' : 'Describe what the applicant must correct before resubmitting…'}
+                    placeholder="State why this application is rejected…"
                   />
                   {error && <span className="field-error">{error}</span>}
                 </label>
                 <div className="form-actions">
-                  <button className="button outline" onClick={() => { setAction('idle'); setError(null); setComment('') }}>Cancel</button>
-                  <button className={`button ${action === 'reject' ? 'danger' : 'primary'}`} onClick={() => submitWithComment(action === 'reject' ? 'Rejected' : 'Returned')}>
-                    {action === 'reject' ? 'Confirm rejection' : 'Send for correction'}
+                  <button className="button outline" disabled={busy} onClick={() => { setAction('idle'); setError(null); setComment('') }}>Cancel</button>
+                  <button className="button danger" disabled={busy} onClick={submitWithComment}>
+                    {busy ? 'Recording…' : 'Confirm rejection'}
                   </button>
                 </div>
               </div>
