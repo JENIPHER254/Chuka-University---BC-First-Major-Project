@@ -58,6 +58,12 @@ page 50187 "CHU API Application"
                 field(rejectedBy; Rec."Rejected By") { }
                 field(rejectionDate; Rec."Rejection Date") { }
                 field(rejectionReason; Rec."Rejection Reason") { }
+                field(admissionLetterIssued; Rec."Admission Letter Issued") { }
+                field(admissionLetterIssuedBy; Rec."Admission Letter Issued By") { }
+                field(admissionLetterIssuedDate; Rec."Admission Letter Issued Date") { }
+                field(admissionLetterSigned; Rec."Admission Letter Signed") { }
+                field(admissionLetterSignedBy; Rec."Admission Letter Signed By") { }
+                field(admissionLetterSignedDate; Rec."Admission Letter Signed Date") { }
             }
         }
     }

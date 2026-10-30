@@ -177,6 +177,7 @@ export type Student = {
   customerNo: string | null
   applicationNo: string | null
   admissionDate: string | null
+  admissionStatus: string | null
   blocked: boolean
   customer: {
     no: string
@@ -226,6 +227,8 @@ export type Application = {
   passportNo: string | null
   email: string | null
   phoneNo: string | null
+  parentGuardianName: string | null
+  parentGuardianPhone: string | null
   programmeCode: string | null
   academicYearCode: string | null
   applicationDate: string | null
@@ -244,6 +247,12 @@ export type Application = {
   rejectedBy: string | null
   rejectionDate: string | null
   rejectionReason: string | null
+  admissionLetterIssued: boolean
+  admissionLetterIssuedBy: string | null
+  admissionLetterIssuedDate: string | null
+  admissionLetterSigned: boolean
+  admissionLetterSignedBy: string | null
+  admissionLetterSignedDate: string | null
 }
 
 /**
@@ -606,6 +615,18 @@ export const api = {
           body: input,
         })
       ).data
+    },
+
+    async issueAdmissionLetter(applicationNo: string): Promise<CreatedApplication> {
+      return (await request<CreatedApplication>('/api/v1/applications/issue-letter', {
+        method: 'POST', body: { applicationNo },
+      })).data
+    },
+
+    async signAdmissionLetter(applicationNo: string): Promise<CreatedApplication> {
+      return (await request<CreatedApplication>('/api/v1/applications/sign-letter', {
+        method: 'POST', body: { applicationNo },
+      })).data
     },
 
     /** AL `SubmitApplication`: Draft only. */

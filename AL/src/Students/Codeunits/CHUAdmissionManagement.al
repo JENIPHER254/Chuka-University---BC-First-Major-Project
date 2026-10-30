@@ -93,6 +93,7 @@ codeunit 50168 "CHU Admission Management"
         Customer."CHU Academic Year Code" := Application."Academic Year Code";
         Customer."CHU Application No." := Application."Application No.";
         Customer."CHU Admission Date" := WorkDate();
+        Customer."CHU Admission Status" := Customer."CHU Admission Status"::"Pending Admission";
         Customer."CHU Student Blocked" := false;
         Customer.Insert(true);
     end;

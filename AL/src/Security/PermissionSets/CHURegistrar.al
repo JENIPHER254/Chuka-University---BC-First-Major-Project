@@ -11,18 +11,21 @@ permissionset 50172 "CHU REGISTRAR"
     IncludedPermissionSets = "CHU Master Data Read";
 
     Permissions =
-        tabledata Customer = R,
-        tabledata "CHU Application" = R,
+        tabledata Customer = RM,
+        tabledata "CHU Application" = RM,
         tabledata "CHU Student Registration" = RIMD,
         tabledata "CHU Registered Unit" = RIMD,
         tabledata "CHU Charge" = R,
         tabledata "CHU Invoice Link" = R,
         page "CHU Student" = X,
         page "CHU Student List" = X,
+        page "CHU Application" = X,
         page "CHU Application List" = X,
         page "CHU Student Registration" = X,
         page "CHU Student Registration List" = X,
         page "CHU Registered Units" = X,
         page "CHU Registered Units List" = X,
-        codeunit "CHU Registration Management" = X;
+        codeunit "CHU Registration Management" = X,
+        codeunit "CHU Application Management" = X,
+        report "CHU Admission Letter" = X;
 }

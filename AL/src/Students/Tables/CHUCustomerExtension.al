@@ -59,6 +59,10 @@ tableextension 50199 "CHU Customer Extension" extends Customer
         {
             Caption = 'Student Blocked';
         }
+        field(50111; "CHU Admission Status"; Enum "CHU Admission Status")
+        {
+            Caption = 'Admission Status';
+        }
     }
 
     keys

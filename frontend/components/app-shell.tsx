@@ -7,7 +7,7 @@ import { AuthBrand, AuthShell } from '@/components/auth-shell'
 import { Badge, DataTable, StatCard } from '@/components/shared'
 import { ApiStatus } from '@/components/api-status'
 import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard, StudentDashboard } from '@/components/dashboards'
-import { DeanWorkspace, HodWorkspace, VcWorkspace } from '@/components/approval-workspace'
+import { DeanWorkspace, HodWorkspace, VcLiveWorkspace, VcWorkspace } from '@/components/approval-workspace'
 import { DepartmentWorkspace } from '@/components/department-workspace'
 import { UserManagement } from '@/components/user-management'
 import { AdmissionFlowPage } from '@/components/admission-flow'
@@ -284,9 +284,15 @@ function renderRoleDashboard(role: Role, setPage: (v: string) => void, userName:
     case 'Registrar': return <RegistrarDashboard setPage={setPage} />
     case 'Finance Officer': return <FinanceDashboard setPage={setPage} />
     case 'Lecturer': return <LecturerDashboard setPage={setPage} />
-    case 'Vice-Chancellor': return <VcWorkspace setPage={setPage} userName={userName} />
-    case 'Head of Department': return <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
-    case 'Dean': return <DepartmentWorkspace role={role} userName={userName} setPage={setPage} />
+    case 'Vice-Chancellor': return <VcLiveWorkspace userName={userName} />
+    // The HOD dashboard is the live Business Central approval workspace. It
+    // deliberately loads the complete application register so the HOD can see
+    // every record and the pending-review badge is never based on mock or
+    // department-filtered data.
+    case 'Head of Department': return <HodWorkspace setPage={setPage} userName={userName} />
+    // The Dean dashboard is the live approval workspace: full application
+    // details are readable, but the only write action is Dean-stage approval.
+    case 'Dean': return <DeanWorkspace setPage={setPage} userName={userName} />
     default: return <StudentDashboard name={userName} setPage={setPage} />
   }
 }
@@ -413,7 +419,7 @@ export default function AppShell() {
     : page === 'New Application' ? (role === 'Admissions Officer' || role === 'System Administrator' ? <NewApplicationPage setPage={setPage} role={role} /> : <AccessDenied message="Only Admissions Officers and Administrators may create applications." />)
     : page === 'HOD Review' ? <HodWorkspace setPage={setPage} userName={userName} />
     : page === 'Dean Approval' ? <DeanWorkspace setPage={setPage} userName={userName} />
-    : page === 'VC Signatures' ? <VcWorkspace setPage={setPage} userName={userName} />
+    : page === 'VC Signatures' ? <VcLiveWorkspace userName={userName} />
     : page === 'Admitted Students' ? <StudentsPage role={role} setPage={setPage} />
     : page === 'Lecturers' ? <LecturersPage role={role} setPage={setPage} />
     : page === 'Programs' ? <ProgramsPage role={role} setPage={setPage} />

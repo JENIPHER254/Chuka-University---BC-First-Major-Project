@@ -160,6 +160,36 @@ table 50150 "CHU Application"
         {
             Caption = 'Rejection Reason';
         }
+        field(50; "Admission Letter Issued"; Boolean)
+        {
+            Caption = 'Admission Letter Issued';
+            Editable = false;
+        }
+        field(51; "Admission Letter Issued By"; Code[50])
+        {
+            Caption = 'Admission Letter Issued By';
+            Editable = false;
+        }
+        field(52; "Admission Letter Issued Date"; Date)
+        {
+            Caption = 'Admission Letter Issued Date';
+            Editable = false;
+        }
+        field(53; "Admission Letter Signed"; Boolean)
+        {
+            Caption = 'Admission Letter Signed';
+            Editable = false;
+        }
+        field(54; "Admission Letter Signed By"; Code[50])
+        {
+            Caption = 'Admission Letter Signed By';
+            Editable = false;
+        }
+        field(55; "Admission Letter Signed Date"; Date)
+        {
+            Caption = 'Admission Letter Signed Date';
+            Editable = false;
+        }
     }
 
     keys

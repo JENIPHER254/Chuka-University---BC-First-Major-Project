@@ -19,7 +19,7 @@ import { toApplication } from './applications.mapper.js';
  * AL's own status gates and duplicate rules are the protection (see
  * docs/business-central-connection.md §6).
  */
-export function createApplicationActionsService({ bc, applicationsResource }) {
+export function createApplicationActionsService({ bc, applicationsResource, portalUsers, admissionMailer }) {
   /** Run a read-back, turning its failure into a warning instead of an error. */
   async function readBack(description, fn) {
     try {
@@ -133,6 +133,40 @@ export function createApplicationActionsService({ bc, applicationsResource }) {
       }
 
       return { applicationNo, stage, decision, application: value, studentNo, warnings };
+    },
+
+    async issueAdmissionLetter(applicationNo) {
+      const existing = await loadApplication(applicationNo);
+      await bc.postAction('IssueAdmissionLetter', { applicationNo: existing.applicationNo.trim() });
+      const { value, warnings } = await readBack('the issued admission letter', () =>
+        loadApplication(applicationNo),
+      );
+      return { applicationNo, application: value, warnings };
+    },
+
+    async signAdmissionLetter(applicationNo) {
+      const existing = await loadApplication(applicationNo);
+      await bc.postAction('SignAdmissionLetter', { applicationNo: existing.applicationNo.trim() });
+      const { value, warnings } = await readBack('the signed admission letter', () =>
+        loadApplication(applicationNo),
+      );
+      if (portalUsers && value.email) {
+        try {
+          const user = await portalUsers.findByEmail(value.email);
+          if (user && !user.active) await portalUsers.update(value.email, { active: true });
+        } catch (error) {
+          warnings.push({ code: 'STUDENT_ACCOUNT_NOT_ACTIVATED', message: 'The letter was signed, but the student portal account could not be activated.' });
+        }
+      }
+      if (admissionMailer) {
+        try {
+          const result = await admissionMailer.sendSignedAdmission({ application: value });
+          if (result.skipped) warnings.push({ code: 'ADMISSION_EMAIL_NOT_CONFIGURED', message: 'The letter was signed, but SMTP is not configured, so no student email was sent.' });
+        } catch {
+          warnings.push({ code: 'ADMISSION_EMAIL_NOT_SENT', message: 'The letter was signed, but the student notification email could not be sent.' });
+        }
+      }
+      return { applicationNo, application: value, warnings };
     },
 
     async studentNoForApplication(applicationNo) {

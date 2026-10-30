@@ -66,6 +66,12 @@ export function toApplication(record) {
     rejectedBy: optionalText(record, 'rejectedBy'),
     rejectionDate: optionalDate(record, 'rejectionDate', LABEL),
     rejectionReason: optionalText(record, 'rejectionReason'),
+    admissionLetterIssued: record.admissionLetterIssued === true,
+    admissionLetterIssuedBy: optionalText(record, 'admissionLetterIssuedBy'),
+    admissionLetterIssuedDate: optionalDate(record, 'admissionLetterIssuedDate', LABEL),
+    admissionLetterSigned: record.admissionLetterSigned === true,
+    admissionLetterSignedBy: optionalText(record, 'admissionLetterSignedBy'),
+    admissionLetterSignedDate: optionalDate(record, 'admissionLetterSignedDate', LABEL),
   };
 }
 

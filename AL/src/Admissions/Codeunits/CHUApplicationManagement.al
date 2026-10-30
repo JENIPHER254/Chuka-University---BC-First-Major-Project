@@ -60,6 +60,68 @@ codeunit 50153 "CHU Application Management"
         CreateCashReceiptJournalLine(Application);
     end;
 
+    procedure AdmitStudent(ApplicationNo: Code[20])
+    var
+        Customer: Record Customer;
+    begin
+        // The Registrar action issues the letter and then opens the generated
+        // document for the single admitted student. VC signature remains a
+        // separate operation through SignAdmissionLetter.
+        IssueAdmissionLetter(ApplicationNo);
+
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        Customer.FindFirst();
+        Report.RunModal(Report::"CHU Admission Letter", false, false, Customer);
+    end;
+
+    procedure IssueAdmissionLetter(ApplicationNo: Code[20])
+    var
+        Application: Record "CHU Application";
+        Customer: Record Customer;
+    begin
+        Application.Get(ApplicationNo);
+        if Application.Status <> Application.Status::Approved then
+            Application.FieldError(Status, 'must be Approved before the Registrar can admit the student');
+        if Application."Admission Letter Issued" then
+            Error('The admission letter for application %1 has already been issued.', ApplicationNo);
+
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        if not Customer.FindFirst() then
+            Error('No admitted student exists for application %1.', ApplicationNo);
+
+        Application."Admission Letter Issued" := true;
+        Application."Admission Letter Issued By" := UserId;
+        Application."Admission Letter Issued Date" := WorkDate();
+        Application.Modify(true);
+
+        Customer."CHU Admission Status" := Customer."CHU Admission Status"::Admitted;
+        Customer.Modify(true);
+    end;
+
+    procedure SignAdmissionLetter(ApplicationNo: Code[20])
+    var
+        Application: Record "CHU Application";
+        Customer: Record Customer;
+    begin
+        Application.Get(ApplicationNo);
+        if not Application."Admission Letter Issued" then
+            Application.FieldError("Admission Letter Issued", 'must be issued by Admissions before the VC can sign it');
+        if Application."Admission Letter Signed" then
+            Error('The admission letter for application %1 has already been signed.', ApplicationNo);
+
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        if not Customer.FindFirst() then
+            Error('No admitted student exists for application %1.', ApplicationNo);
+
+        Application."Admission Letter Signed" := true;
+        Application."Admission Letter Signed By" := UserId;
+        Application."Admission Letter Signed Date" := WorkDate();
+        Application.Modify(true);
+
+        Customer."CHU Admission Status" := Customer."CHU Admission Status"::"Letter Signed";
+        Customer.Modify(true);
+    end;
+
     local procedure CreateCashReceiptJournalLine(Application: Record "CHU Application")
     var
         Setup: Record "CHU University Setup";
@@ -111,6 +173,7 @@ codeunit 50153 "CHU Application Management"
     begin
         // Submission validates the application, not admission or billing:
         // only the application series is part of this phase's setup.
+
         SetupMgt.CheckApplicationSetup();
 
         Application.TestField("First Name");

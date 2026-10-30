@@ -25,11 +25,13 @@ import {
  * Each of these is non-idempotent by nature; AL's status checks make a duplicate
  * call fail rather than double-apply, which is the intended protection.
  */
-export function createApplicationActionsRouter({ bc }) {
+export function createApplicationActionsRouter({ bc, portalUsers, admissionMailer }) {
   const router = Router();
   const controller = createApplicationActionsController({
     service: createApplicationActionsService({
       bc,
+      portalUsers,
+      admissionMailer,
       applicationsResource: createApplicationsResource({ bc }),
     }),
   });
@@ -59,7 +61,10 @@ export function createApplicationActionsRouter({ bc }) {
 
   router.post(
     '/hod-decision',
-    authorize(ROLES.HOD, ROLES.ADMIN),
+    // HOD approval is a segregation-of-duties action. Administrators may
+    // administer the system and view applications, but cannot approve on
+    // behalf of the Head of Department.
+    authorize(ROLES.HOD),
     validateRequest({ body: decisionBodySchema }),
     controller.hodDecision,
   );
@@ -69,6 +74,20 @@ export function createApplicationActionsRouter({ bc }) {
     authorize(ROLES.DEAN, ROLES.ADMIN),
     validateRequest({ body: decisionBodySchema }),
     controller.deanDecision,
+  );
+
+  router.post(
+    '/issue-letter',
+    authorize(ROLES.REGISTRAR),
+    validateRequest({ body: applicationNoBodySchema }),
+    controller.issueAdmissionLetter,
+  );
+
+  router.post(
+    '/sign-letter',
+    authorize(ROLES.VICE_CHANCELLOR),
+    validateRequest({ body: applicationNoBodySchema }),
+    controller.signAdmissionLetter,
   );
 
   router.post(

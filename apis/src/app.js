@@ -37,6 +37,7 @@ import { createInvoiceLinksRouter } from './modules/finance/invoice-links/invoic
 import { createCashReceiptJournalsRouter } from './modules/finance/cash-receipt-journals/cash-receipt-journals.routes.js';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createDocsRouter } from './docs/openapi.js';
+import { createAdmissionMailer } from './modules/admissions/admission-mailer.js';
 
 /** All business endpoints live under this prefix; /health and /docs sit outside it. */
 export const API_PREFIX = '/api/v1';
@@ -153,7 +154,15 @@ export function createApp({
   api.use('/semesters', createSemestersRouter({ academic: resources.academic }));
   api.use('/units', createUnitsRouter({ academic: resources.academic }));
   api.use('/applications', createApplicationsRouter({ applications: resources.applications }));
-  api.use('/applications', createApplicationActionsRouter({ bc }));
+  api.use('/applications', createApplicationActionsRouter({
+    bc,
+    portalUsers: userRepository,
+    admissionMailer: createAdmissionMailer({
+      mail: config.mail,
+      portalUrl: config.portalLoginUrl,
+      logger,
+    }),
+  }));
   api.use(
     '/students',
     createStudentsRouter({

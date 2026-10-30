@@ -47,6 +47,16 @@ export function createApplicationActionsController({ service }) {
       return respond(res, result, 'Dean decision recorded successfully');
     },
 
+    async issueAdmissionLetter(req, res) {
+      const result = await service.issueAdmissionLetter(req.validated.body.applicationNo);
+      return respond(res, result, 'Admission letter issued successfully');
+    },
+
+    async signAdmissionLetter(req, res) {
+      const result = await service.signAdmissionLetter(req.validated.body.applicationNo);
+      return respond(res, result, 'Admission letter signed successfully');
+    },
+
     async studentNo(req, res) {
       const result = await service.studentNoForApplication(req.validated.body.applicationNo);
       return respond(res, result, 'Admission number retrieved successfully');

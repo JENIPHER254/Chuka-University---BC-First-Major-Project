@@ -130,6 +130,14 @@ const PATH_STEPS = [
   'VC signature',
 ] as const
 
+const PATH_OWNERS = [
+  'Admissions Officer',
+  'Head of Department',
+  'Dean',
+  'Admissions Officer + Business Central',
+  'Vice-Chancellor',
+] as const
+
 /** Which workflow steps are complete for a given status (mock statuses only). */
 function resolvedSteps(status: string): { done: number; current: number } {
   switch (status) {
@@ -159,13 +167,14 @@ function WorkflowPath({ status }: { status: string }) {
         const complete = i < done
         const isCurrent = i === current
         const skipped = halted && i > 0 && ['Dean final approval', 'Admission processing', 'VC signature'].includes(step)
+        const owner = PATH_OWNERS[i]
         return (
           <div className={`timeline-item ${complete ? 'done' : ''}`} key={step}>
             <span>{complete ? <Check /> : isCurrent ? <ClipboardCheck /> : <AlertTriangle className={skipped ? 'skipped' : ''} />}</span>
             <div>
               <strong>{step}</strong>
               <small>{complete ? 'Complete' : isCurrent ? 'Current stage' : halted && i > 0 && skipped ? 'Not reached' : 'Pending'}</small>
-              <p>{skipped ? 'This stage will not be reached for this application.' : isCurrent ? 'Waiting for the reviewer above to act.' : complete ? `Completed at the ${step.toLowerCase()} stage.` : `Becomes available after the preceding stage is complete.`}</p>
+              <p>{skipped ? 'This stage will not be reached for this application.' : isCurrent ? `Waiting for ${owner} to act.` : complete ? `Completed by ${owner}.` : `Becomes available after the preceding stage is complete. Responsible: ${owner}.`}</p>
             </div>
           </div>
         )
@@ -445,15 +454,13 @@ export function ReviewDetailModal({ app, stage, onClose, onAct }: {
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmation, setConfirmation] = useState<'approve' | 'reject' | null>(null)
 
   const canAct = stage === 'HOD' ? app.status === 'Pending HOD Approval' : app.status === 'Pending Dean Approval'
   const stageLabel = stage === 'HOD' ? 'HOD decision' : 'Dean final decision'
 
   const submitApprove = async () => {
-    if (!window.confirm(stage === 'HOD' ? `Approve ${app.name}'s application and send it to the Dean for final approval?` : `Give final approval to ${app.name}'s application? This admits the applicant.`)) return
-    setBusy(true)
-    await onAct(app, 'Approved')
-    setBusy(false)
+    setConfirmation('approve')
   }
 
   const submitWithComment = async () => {
@@ -461,15 +468,22 @@ export function ReviewDetailModal({ app, stage, onClose, onAct }: {
       setError('A reason is required before rejecting this application.')
       return
     }
-    if (!window.confirm(`Reject ${app.name}'s application? This records a final rejection decision.`)) return
+    setConfirmation('reject')
+  }
+
+  const completeConfirmation = async () => {
+    if (!confirmation) return
     setBusy(true)
-    await onAct(app, 'Rejected', comment.trim())
+    const decision = confirmation === 'approve' ? 'Approved' : 'Rejected'
+    setConfirmation(null)
+    await onAct(app, decision, decision === 'Rejected' ? comment.trim() : undefined)
     setBusy(false)
   }
 
   const hodDecision = app.history.filter((e) => e.stage === 'HOD' && e.action !== 'Submitted').at(-1)
 
   return (
+    <>
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
       <div className="modal-card wide flow-modal" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close"><X /></button>
@@ -555,6 +569,30 @@ export function ReviewDetailModal({ app, stage, onClose, onAct }: {
                 </div>
               </div>
             )}
+
+            {confirmation && (
+              <div className="confirmation-box approval-confirmation" role="alertdialog" aria-labelledby="approval-confirmation-title">
+                <div className={`confirmation-icon ${confirmation === 'approve' ? 'success' : 'danger'}`}>
+                  {confirmation === 'approve' ? <CheckCircle2 /> : <AlertTriangle />}
+                </div>
+                <strong id="approval-confirmation-title">
+                  {confirmation === 'approve' ? 'Confirm this approval?' : 'Confirm this rejection?'}
+                </strong>
+                <p>
+                  {confirmation === 'approve'
+                    ? stage === 'HOD'
+                      ? `This will record your approval for ${app.name} and send the application to the Dean.`
+                      : `This will record final approval for ${app.name} and admit the applicant.`
+                    : `This will record the rejection for ${app.name} in Business Central.`}
+                </p>
+                <div className="status-actions">
+                  <button className="button outline" onClick={() => setConfirmation(null)} disabled={busy}>Cancel</button>
+                  <button className={`button ${confirmation === 'approve' ? 'primary' : 'danger'}`} onClick={() => void completeConfirmation()} disabled={busy}>
+                    {busy ? 'Recording…' : confirmation === 'approve' ? 'Yes, approve' : 'Yes, reject'}
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -566,6 +604,7 @@ export function ReviewDetailModal({ app, stage, onClose, onAct }: {
         )}
       </div>
     </div>
+    </>
   )
 }
 
@@ -716,6 +755,88 @@ export function VcWorkspace({ userName }: { setPage: PageSetter; userName: strin
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+/**
+ * Live VC letter queue. The older VcWorkspace remains available for the demo
+ * letter layout, while this queue is the operational view backed by BC.
+ */
+export function VcLiveWorkspace({ userName }: { userName: string }) {
+  const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
+  const applications = data?.items ?? []
+  const pending = applications.filter((a) => a.admissionLetterIssued && !a.admissionLetterSigned)
+  const signed = applications.filter((a) => a.admissionLetterSigned)
+  const [open, setOpen] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const active = applications.find((a) => a.applicationNo === open) ?? null
+
+  const sign = async (application: Application) => {
+    setBusy(true)
+    setMessage(null)
+    try {
+      await api.applications.signAdmissionLetter(application.applicationNo)
+      setOpen(null)
+      setMessage(`Admission letter signed for ${applicantName(application)} by ${userName}.`)
+      reload()
+    } catch (err) {
+      setMessage(apiErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const downloadLetter = (application: Application) => {
+    const name = applicantName(application)
+    const text = [
+      'CHUKA UNIVERSITY',
+      'ADMISSION LETTER',
+      '',
+      `Applicant: ${name}`,
+      `Application No.: ${application.applicationNo}`,
+      `Programme: ${application.programmeCode ?? '—'}`,
+      `Academic Year: ${application.academicYearCode ?? '—'}`,
+      '',
+      application.admissionLetterSigned
+        ? `Signed by: ${application.admissionLetterSignedBy ?? 'Vice-Chancellor'}`
+        : 'Pending Vice-Chancellor signature',
+    ].join('\n')
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `admission-letter-${application.applicationNo}.txt`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div><p className="eyebrow">Vice-Chancellor&apos;s Office · Stage 3 of 3</p><h2>Admission letters</h2><p className="muted">Review letters issued by Admissions, then sign them to complete the admission workflow.</p></div>
+        <Badge tone="amber">{pending.length} awaiting signature</Badge>
+      </div>
+      {message && <div className="success-banner inline-banner" role="status"><Check /> {message}</div>}
+      {status === 'error' && <div className="form-error-banner" role="alert">{apiErrorMessage(error)} <button className="link-button" onClick={reload}>Retry</button></div>}
+      <div className="stat-grid">
+        <div className="stat-card amber"><div className="stat-top"><span>Pending action</span><AlertTriangle /></div><strong>{pending.length}</strong><div className="stat-note">letters awaiting your approval</div></div>
+        <div className="stat-card green"><div className="stat-top"><span>Signed letters</span><Stamp /></div><strong>{signed.length}</strong><div className="stat-note">workflow complete</div></div>
+        <div className="stat-card purple"><div className="stat-top"><span>Approved applications</span><CheckCircle2 /></div><strong>{applications.filter((a) => a.status === 'Approved').length}</strong><div className="stat-note">in Business Central</div></div>
+      </div>
+      {pending.length > 0 && <div className="confirmation-box approval-confirmation"><strong>{pending.length} admission {pending.length === 1 ? 'letter requires' : 'letters require'} your action</strong><p>Review the prepared admission letter, then sign it to complete the student admission workflow.</p><button className="button primary" onClick={() => setOpen(pending[0].applicationNo)}><FileSignature /> Review pending letter</button></div>}
+      <section className="panel table-panel full-panel">
+        <div className="panel-heading"><div><h3>Letters issued by Admissions</h3><p className="muted">Open a letter to view details, download a copy, or sign it.</p></div><Badge tone={pending.length ? 'amber' : 'neutral'}>{pending.length ? `${pending.length} pending action` : 'No pending actions'}</Badge></div>
+        <div className="table-scroll"><table><thead><tr><th>Applicant</th><th>Application</th><th>Programme</th><th>Letter status</th><th>Actions</th></tr></thead><tbody>
+          {applications.filter((a) => a.admissionLetterIssued).length === 0 && <tr><td colSpan={5} className="table-empty">No admission letters have been issued yet.</td></tr>}
+          {applications.filter((a) => a.admissionLetterIssued).map((a) => <tr key={a.applicationNo}><td><strong>{applicantName(a)}</strong></td><td>{a.applicationNo}</td><td>{a.programmeCode ?? '—'}</td><td><Badge tone={a.admissionLetterSigned ? 'green' : 'amber'}>{a.admissionLetterSigned ? 'Signed' : 'Awaiting VC signature'}</Badge></td><td><button className="view-button" onClick={() => setOpen(a.applicationNo)}>View details</button></td></tr>)}
+        </tbody></table></div>
+      </section>
+      {active && <div className="modal-backdrop" onClick={() => setOpen(null)} role="dialog" aria-modal="true"><div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={() => setOpen(null)} aria-label="Close"><X /></button><h2>Admission letter preview</h2><p><strong>{applicantName(active)}</strong> · {active.applicationNo}</p>
+        <div className="detail-list"><div><span>Programme</span><strong>{active.programmeCode ?? '—'}</strong></div><div><span>Academic year</span><strong>{active.academicYearCode ?? '—'}</strong></div><div><span>Issued by</span><strong>{active.admissionLetterIssuedBy ?? 'Admissions Officer'}</strong></div><div><span>Issued date</span><strong>{active.admissionLetterIssuedDate ?? '—'}</strong></div><div><span>Signature status</span><Badge tone={active.admissionLetterSigned ? 'green' : 'amber'}>{active.admissionLetterSigned ? 'Signed' : 'Awaiting VC signature'}</Badge></div></div>
+        <div className="status-actions"><button className="button outline" onClick={() => downloadLetter(active)}>Download letter</button>{!active.admissionLetterSigned && <button className="button primary" disabled={busy} onClick={() => void sign(active)}><FileSignature /> {busy ? 'Signing…' : 'Sign admission letter'}</button>}</div>
+      </div></div>}
     </>
   )
 }

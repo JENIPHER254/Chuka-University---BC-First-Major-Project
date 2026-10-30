@@ -182,6 +182,35 @@ page 50151 "CHU Application"
                     ToolTip = 'Reason for rejection, if rejected.';
                 }
             }
+            group(Admission)
+            {
+                Caption = 'Admission Letter';
+
+                field("Admission Letter Issued"; Rec."Admission Letter Issued")
+                {
+                    ApplicationArea = All;
+                    Editable = false;
+                    ToolTip = 'Whether the Registrar has generated the admission letter.';
+                }
+                field("Admission Letter Issued Date"; Rec."Admission Letter Issued Date")
+                {
+                    ApplicationArea = All;
+                    Editable = false;
+                    ToolTip = 'Date the Registrar generated the admission letter.';
+                }
+                field("Admission Letter Signed"; Rec."Admission Letter Signed")
+                {
+                    ApplicationArea = All;
+                    Editable = false;
+                    ToolTip = 'Whether the Vice-Chancellor has signed the admission letter.';
+                }
+                field("Admission Letter Signed Date"; Rec."Admission Letter Signed Date")
+                {
+                    ApplicationArea = All;
+                    Editable = false;
+                    ToolTip = 'Date the Vice-Chancellor signed the admission letter.';
+                }
+            }
         }
     }
 
@@ -252,6 +281,24 @@ page 50151 "CHU Application"
                     DeanApproval: Codeunit "CHU Dean Approval";
                 begin
                     DeanApproval.RejectAsDean(Rec."Application No.", '');
+                end;
+            }
+            action("Admit Student")
+            {
+                ApplicationArea = All;
+                Caption = 'Admit Student';
+                Image = CreateDocument;
+                AccessByPermission = tabledata Customer = RM;
+                ToolTip = 'Confirm admission, generate the admission letter, and leave it awaiting VC signature.';
+                trigger OnAction()
+                var
+                    AppMgt: Codeunit "CHU Application Management";
+                begin
+                    if not Confirm('Admit %1 and generate the admission letter for VC signature?', false, Rec."Application No.") then
+                        exit;
+
+                    AppMgt.AdmitStudent(Rec."Application No.");
+                    CurrPage.Update(false);
                 end;
             }
         }

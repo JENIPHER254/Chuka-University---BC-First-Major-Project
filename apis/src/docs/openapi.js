@@ -1312,7 +1312,7 @@ export function buildOpenApiSpec({ config }) {
           summary: 'Record the HOD decision',
           alSource:
             'Delegates to AL `ApproveAsHOD` / `RejectAsHOD`. Only a HOD may call it; the stage is fixed by the route so a caller cannot act as another approver. AL requires status Submitted.',
-          roles: ['HOD', 'ADMIN'],
+          roles: ['HOD'],
           requestSchemaRef: 'DecisionRequest',
           dataSchema: {
             type: 'object',
@@ -1339,6 +1339,30 @@ export function buildOpenApiSpec({ config }) {
             },
           },
           message: 'Dean decision recorded',
+        }),
+      },
+
+      '/api/v1/applications/issue-letter': {
+        post: actionOperation({
+          tag: ADMISSIONS_TAG,
+          summary: 'Issue an admission letter',
+          alSource: 'Delegates to AL `IssueAdmissionLetter`. The Registrar admits the student after Dean approval; the status becomes Admitted and the admission letter is generated.',
+          roles: ['REGISTRAR'],
+          requestSchemaRef: 'ApplicationKeyRequest',
+          dataSchema: { type: 'object', properties: { applicationNo: { type: 'string' }, application: { type: 'object' } } },
+          message: 'Admission letter issued',
+        }),
+      },
+
+      '/api/v1/applications/sign-letter': {
+        post: actionOperation({
+          tag: ADMISSIONS_TAG,
+          summary: 'Sign an admission letter',
+          alSource: 'Delegates to AL `SignAdmissionLetter`. Only the Vice-Chancellor can sign an issued admission letter.',
+          roles: ['VICE_CHANCELLOR'],
+          requestSchemaRef: 'ApplicationKeyRequest',
+          dataSchema: { type: 'object', properties: { applicationNo: { type: 'string' }, application: { type: 'object' } } },
+          message: 'Admission letter signed',
         }),
       },
 

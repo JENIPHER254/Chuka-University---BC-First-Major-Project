@@ -384,6 +384,22 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
   const rows = data?.items ?? []
   const [viewing, setViewing] = useState<Application | null>(null)
   const [paymentFor, setPaymentFor] = useState<Application | null>(null)
+  const [issuingLetterFor, setIssuingLetterFor] = useState<string | null>(null)
+  const [letterMessage, setLetterMessage] = useState<string | null>(null)
+
+  const issueAdmissionLetter = async (application: Application) => {
+    setIssuingLetterFor(application.applicationNo)
+    setLetterMessage(null)
+    try {
+      await api.applications.issueAdmissionLetter(application.applicationNo)
+      setLetterMessage(`Admission letter issued for ${applicantName(application)}. Student status is now Admitted.`)
+      reload()
+    } catch (err) {
+      setLetterMessage(apiErrorMessage(err))
+    } finally {
+      setIssuingLetterFor(null)
+    }
+  }
 
   const programmeOptions = Array.from(
     new Set(rows.map((a) => a.programmeCode).filter((code): code is string => Boolean(code))),
@@ -409,6 +425,7 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
         </div>
       }
     >
+      {letterMessage && <div className="success-banner inline-banner" role="status"><Check /> {letterMessage}</div>}
       <RecordTable
         rows={rows}
         keyOf={(a) => a.applicationNo}
@@ -481,12 +498,17 @@ export function ApplicationsPage({ setPage, role }: PageProps) {
           { label: 'Applied', text: (a) => a.applicationDate ?? '', render: (a: Application) => formatBcDate(a.applicationDate) },
           {
             label: 'Actions',
-            text: (a) => a.applicationFeeStatus === 'Paid' || a.applicationFeeStatus === 'Waived' ? 'View' : 'View Record payment',
+            text: (a) => role === 'Admissions Officer' && a.status === 'Draft' && (a.applicationFeeStatus === 'Paid' || a.applicationFeeStatus === 'Waived') ? 'Review and submit' : a.applicationFeeStatus === 'Paid' || a.applicationFeeStatus === 'Waived' ? 'View' : 'View Record payment',
             render: (a: Application) => (
               <div className="table-actions">
-                <button className="view-button" onClick={() => setViewing(a)}>View details</button>
+                <button className="view-button" onClick={() => setViewing(a)}>{role === 'Admissions Officer' && a.status === 'Draft' && (a.applicationFeeStatus === 'Paid' || a.applicationFeeStatus === 'Waived') ? 'Review & submit' : 'View details'}</button>
                 {role === 'System Administrator' && a.status === 'Draft' && a.applicationFeeStatus !== 'Paid' && a.applicationFeeStatus !== 'Waived' && (
                   <button className="view-button payment-action" onClick={() => setPaymentFor(a)}>Record payment</button>
+                )}
+                {role === 'Registrar' && a.status === 'Approved' && !a.admissionLetterIssued && (
+                  <button className="view-button" disabled={issuingLetterFor === a.applicationNo} onClick={() => void issueAdmissionLetter(a)}>
+                    {issuingLetterFor === a.applicationNo ? 'Issuing…' : 'Issue admission letter'}
+                  </button>
                 )}
               </div>
             ),
@@ -558,7 +580,7 @@ function ApplicationRecordModal({ application, role, onClose, onUpdated }: { app
             <div><span>Academic year</span><strong>{current.academicYearCode ?? '—'}</strong></div>
             <div><span>Application date</span><strong>{formatBcDate(current.applicationDate)}</strong></div>
             <div><span>Application fee</span><Badge tone={current.applicationFeeStatus === 'Paid' ? 'green' : 'amber'}>{current.applicationFeeStatus ?? '—'}</Badge></div>
-            {(current.paymentCode || current.paymentDate || current.paymentAmount != null || showPaymentForm) && <>
+          {(current.paymentCode || current.paymentDate || current.paymentAmount != null) && <>
               <div><span>Payment code</span><strong>{current.paymentCode ?? '—'}</strong></div>
               <div><span>Payment date</span><strong>{formatBcDate(current.paymentDate)}</strong></div>
               <div><span>Payment amount</span><strong>{current.paymentAmount == null ? '—' : money(current.paymentAmount)}</strong></div>
@@ -574,7 +596,7 @@ function ApplicationRecordModal({ application, role, onClose, onUpdated }: { app
               <p>Are you sure you want to submit this application for HOD review? This cannot be undone from this screen.</p>
               <div className="form-actions">
                 <button className="button outline" onClick={() => setConfirmation(null)} disabled={busy}>Cancel</button>
-                <button className="button primary" onClick={async () => { setConfirmation(null); await submitApplication() }} disabled={busy}>Yes, continue</button>
+                <button className="button primary" onClick={async () => { setConfirmation(null); await submitApplication() }} disabled={busy}>Yes, submit for review</button>
               </div>
             </div>
           )}
@@ -888,16 +910,15 @@ export function StudentsPage({ role }: PageProps) {
   const rows = data?.items ?? []
   const [viewing, setViewing] = useState<ApiStudent | null>(null)
 
-  // Admission is the Dean's final approval, so the only eligible candidates are
-  // applications AL has already moved to "HOD Approved". This list comes from the same
-  // register the approval screens use; nothing is inferred.
-  const candidatesQuery = useApi(() => api.applications.list({ status: 'HOD Approved', top: 100 }), [])
+  // Dean-approved applications await the Registrar's admission step. That step
+  // changes the Customer to Admitted and generates the admission letter.
+  const candidatesQuery = useApi(() => api.applications.list({ status: 'Approved', top: 100 }), [])
   // The API applies the status filter in Business Central; re-checking here means an
   // ineligible record can never be offered a button, and an already-approved
   // application (and therefore an already-admitted student) can never be admitted twice.
-  const candidates = (candidatesQuery.data?.items ?? []).filter((application) => application.status === 'HOD Approved')
+  const candidates = (candidatesQuery.data?.items ?? []).filter((application) => application.status === 'Approved' && !application.admissionLetterIssued)
 
-  const canAdmit = role === 'Dean' || role === 'System Administrator'
+  const canAdmit = role === 'Registrar'
   const [admitOpen, setAdmitOpen] = useState(false)
   const [admitting, setAdmitting] = useState<string | null>(null)
   const [admitError, setAdmitError] = useState<string | null>(null)
@@ -908,10 +929,8 @@ export function StudentsPage({ role }: PageProps) {
   )
 
   /**
-   * Admits one HOD-approved application through the existing Dean-decision endpoint,
-   * which delegates to AL `ApproveAsDean`: approval and student creation commit in one
-   * transaction, and AL refuses a second admission for the same application or national
-   * ID. The list and the table are reloaded from Business Central afterwards.
+   * The Registrar admits one Dean-approved application. AL changes the Customer
+   * status from Pending Admission to Admitted and records the generated letter.
    */
   async function admit(application: Application) {
     setAdmitting(application.applicationNo)
@@ -919,15 +938,11 @@ export function StudentsPage({ role }: PageProps) {
     setAdmitNotice(null)
 
     try {
-      const result = await api.applications.deanDecision({
-        applicationNo: application.applicationNo,
-        decision: 'approve',
-        comments: 'Admitted from the Admitted Students screen',
-      })
+      await api.applications.issueAdmissionLetter(application.applicationNo)
 
       setAdmitNotice(
-        `${[application.firstName, application.middleName, application.lastName].filter(Boolean).join(' ')} was admitted` +
-          (result.studentNo ? ` with admission number ${result.studentNo}.` : '. Reload the table to see the new student.'),
+        `${[application.firstName, application.middleName, application.lastName].filter(Boolean).join(' ')} was admitted. ` +
+          'The admission letter was generated and is awaiting VC signature.',
       )
       setAdmitOpen(false)
       reload()
@@ -1024,9 +1039,9 @@ export function StudentsPage({ role }: PageProps) {
           },
           {
             label: 'Status',
-            text: (s) => (s.blocked ? 'Blocked' : 'Active'),
+            text: (s) => (s.blocked ? 'Blocked' : s.admissionStatus ?? '—'),
             render: (s: ApiStudent) => (
-              <Badge tone={s.blocked ? 'red' : 'green'}>{s.blocked ? 'Blocked' : 'Active'}</Badge>
+              <Badge tone={s.blocked ? 'red' : s.admissionStatus === 'Admitted' ? 'green' : 'amber'}>{s.blocked ? 'Blocked' : s.admissionStatus ?? '—'}</Badge>
             ),
           },
           {
@@ -1038,17 +1053,27 @@ export function StudentsPage({ role }: PageProps) {
           },
         ]}
       />
-      {viewing && <StudentRecordModal student={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <StudentRecordModal
+          student={viewing}
+          role={role}
+          onAdmit={() => { setViewing(null); setAdmitOpen(true); setAdmitError(null); candidatesQuery.reload() }}
+          onClose={() => setViewing(null)}
+        />
+      )}
 
       {admitOpen && (
         <div className="modal-backdrop" onClick={() => setAdmitOpen(false)} role="dialog" aria-modal="true">
-          <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card wide admission-queue" onClick={(e) => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setAdmitOpen(false)} aria-label="Close">×</button>
-            <h2>Admit a student</h2>
-            <p>
-              Only applications the HOD has approved can be admitted. Admission is the Dean&apos;s final
-              approval and creates the student record and Customer in Business Central in one transaction.
-            </p>
+            <div className="modal-kicker"><GraduationCap /> Registry · admission queue</div>
+            <div className="modal-title-row"><div><h2>Admit a student</h2><p>Select a Dean-approved applicant to create the admission letter.</p></div><Badge tone="amber">Registrar only</Badge></div>
+
+            <div className="admission-flow-note">
+              <div><strong>1</strong><span>Confirm admission</span></div>
+              <div><strong>2</strong><span>Generate letter</span></div>
+              <div><strong>3</strong><span>Await VC signature</span></div>
+            </div>
 
             {admitError && <div className="form-error-banner" role="alert">{admitError}</div>}
 
@@ -1064,7 +1089,7 @@ export function StudentsPage({ role }: PageProps) {
               <div className="empty-state">
                 <div className="empty-icon"><ClipboardCheck /></div>
                 <h3>No applications are awaiting admission</h3>
-                <p>An application appears here once the HOD has approved it.</p>
+                <p>An application appears here once the Dean has approved it.</p>
               </div>
             )}
 
@@ -1095,7 +1120,7 @@ export function StudentsPage({ role }: PageProps) {
                         title={feeCleared ? 'Admit this applicant' : 'The application fee must be paid or waived before admission'}
                         onClick={() => admit(application)}
                       >
-                        {admitting === application.applicationNo ? 'Admitting…' : 'Admit'}
+                        {admitting === application.applicationNo ? 'Generating…' : 'Admit & generate letter'}
                       </button>
                     </div>
                   )
@@ -1114,22 +1139,31 @@ export function StudentsPage({ role }: PageProps) {
 }
 
 /** One student as Business Central stores it: admission record + Customer. */
-function StudentRecordModal({ student, onClose }: { student: ApiStudent; onClose: () => void }) {
+function StudentRecordModal({ student, role, onAdmit, onClose }: { student: ApiStudent; role: Role; onAdmit: () => void; onClose: () => void }) {
+  const displayName = student.customer?.name ?? `${student.firstName} ${student.lastName}`
+  const admissionStatus = student.admissionStatus ?? 'Admitted'
+
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
-      <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card wide student-profile" onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose} aria-label="Close">×</button>
-        <h2>{student.customer?.name ?? student.firstName + ' ' + student.lastName}</h2>
-        <p>{student.no} · {student.programmeCode ?? 'no programme'}</p>
-        <div className="detail-list reg-detail">
+        <div className="student-profile-head">
+          <div className="profile-avatar">{initials(displayName)}</div>
+          <div><div className="modal-kicker">Student profile</div><h2>{displayName}</h2><p>{student.no} · {student.programmeCode ?? 'No programme assigned'}</p></div>
+          <Badge tone={student.blocked ? 'red' : 'green'}>{student.blocked ? 'Blocked' : admissionStatus}</Badge>
+        </div>
+        <div className="profile-status-card"><FileSignature /><div><strong>Admission letter</strong><span>{admissionStatus === 'Letter Signed' ? 'Signed by the Vice-Chancellor' : 'Awaiting VC signature'}</span></div></div>
+        <div className="modal-section-label">Student details</div>
+        <div className="detail-list reg-detail profile-details">
           <div><span>Email</span><strong>{student.customer?.email || student.email || '—'}</strong></div>
           <div><span>Phone</span><strong>{student.customer?.phoneNo || student.phoneNo || '—'}</strong></div>
           <div><span>Customer No.</span><strong>{student.customerNo ?? '—'}</strong></div>
           <div><span>Academic year</span><strong>{student.academicYearCode ?? '—'}</strong></div>
           <div><span>Application No.</span><strong>{student.applicationNo ?? '—'}</strong></div>
           <div><span>Admission date</span><strong>{student.admissionDate ?? '—'}</strong></div>
-          <div><span>Blocked</span><strong>{student.blocked ? 'Yes' : 'No'}</strong></div>
+          <div><span>Account blocked</span><strong>{student.blocked ? 'Yes' : 'No'}</strong></div>
         </div>
+        {role === 'Registrar' && <div className="registrar-action-card"><div><strong>Registrar actions</strong><span>Admit another Dean-approved applicant and send the letter for VC signature.</span></div><button className="button primary" onClick={onAdmit}><Plus /> Admit student</button></div>}
         <div className="status-actions">
           <button className="button outline" onClick={onClose}>Close</button>
         </div>
@@ -1200,7 +1234,7 @@ export function ProgramsPage({ role }: PageProps) {
       eyebrow="Academic setup"
       title="Programs"
       subtitle="Programs as stored in Business Central."
-      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button>}
+      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button> : undefined}
     >
       <RecordTable
         rows={rows}
@@ -1346,7 +1380,7 @@ export function UnitsPage({ role }: PageProps) {
       eyebrow="Academic setup"
       title="Program units"
       subtitle="Units as stored in Business Central."
-      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button>}
+      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button> : undefined}
     >
       <RecordTable
         rows={rows}
@@ -1490,7 +1524,7 @@ export function AcademicYearsPage({ role }: PageProps) {
       eyebrow="Academic setup"
       title="Academic years"
       subtitle="Academic years as stored in Business Central."
-      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button>}
+      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button> : undefined}
     >
       <RecordTable
         rows={rows}
@@ -1578,7 +1612,7 @@ export function SemestersPage({ role }: PageProps) {
       eyebrow="Academic setup"
       title="Semesters"
       subtitle="Teaching terms as stored in Business Central."
-      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button>}
+      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button> : undefined}
     >
       <RecordTable
         rows={rows}
@@ -1695,7 +1729,7 @@ export function SemesterRegistrationsPage({ role, setPage }: PageProps) {
       eyebrow="Registration"
       title="Semester registration"
       subtitle="Semester registrations stored in Business Central."
-      action={role === 'Vice-Chancellor' ? undefined : <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register student</button>}
+      action={(role !== 'Vice-Chancellor' && role !== 'Head of Department' && role !== 'Dean') ? <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register student</button> : undefined}
     >
       {created && (
         <div className="success-banner inline-banner">
@@ -1824,7 +1858,7 @@ function RegisterStudentModal({ onClose, onCreated }: {
 /* Unit registration                                                    */
 /* ------------------------------------------------------------------ */
 
-export function UnitRegistrationsPage({ setPage }: PageProps) {
+export function UnitRegistrationsPage({ role, setPage }: PageProps) {
   // Unit lines are listed per registration number (AL page 50190 has no
   // college-wide register either), so the screen loads one registration at a time.
   // The button calls AL `RegisterUnit`, which refuses a header that is not Open.
@@ -1847,7 +1881,9 @@ export function UnitRegistrationsPage({ setPage }: PageProps) {
       title="Unit registration"
       subtitle="Unit registrations stored in Business Central."
       action={
-        <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register unit</button>
+        (role !== 'Head of Department' && role !== 'Dean')
+          ? <button className="button primary" onClick={() => setRegistering(true)}><Plus /> Register unit</button>
+          : undefined
       }
     >
       {added && (
@@ -2403,36 +2439,62 @@ export function FeeReportsPage({ role }: PageProps) {
 /* Admission letters                                                    */
 /* ------------------------------------------------------------------ */
 
-export function AdmissionLettersPage(_props: PageProps) {
-  // Letters are generated from admitted applications; there is no letter endpoint
-  // yet, so no letter rows are shown.
-  const rows: typeof admissionLetters = []
+export function AdmissionLettersPage({ role, setPage }: PageProps) {
+  const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
+  const rows = (data?.items ?? []).filter((application) => application.admissionLetterIssued)
+  const [signing, setSigning] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const signLetter = async (application: Application) => {
+    setSigning(application.applicationNo)
+    setMessage(null)
+    try {
+      await api.applications.signAdmissionLetter(application.applicationNo)
+      setMessage(`Admission letter signed for ${applicantName(application)}.`)
+      reload()
+    } catch (err) {
+      setMessage(apiErrorMessage(err))
+    } finally {
+      setSigning(null)
+    }
+  }
+
   return (
-    <TablePage eyebrow="Admissions" title="Admission letters" subtitle="Prepared admission letters and their signature status.">
+    <TablePage
+      eyebrow="Admissions"
+      title="Admission letters"
+      subtitle={status === 'ready' ? `${rows.length} issued letters from Business Central.` : 'Issued letters are read from Business Central.'}
+      action={role === 'Vice-Chancellor' ? <button className="button outline" onClick={() => setPage('VC Signatures')}><FileSignature /> VC signature queue</button> : undefined}
+    >
+      {message && <div className="success-banner inline-banner" role="status"><Check /> {message}</div>}
       <RecordTable
         rows={rows}
-        keyOf={(l) => l.ref}
+        keyOf={(l) => l.applicationNo}
         searchPlaceholder="Search by applicant, letter ref or program…"
-        searchOf={(l) => `${l.ref} ${l.applicationNo} ${l.applicant} ${l.program}`}
+        searchOf={(l) => `${l.applicationNo} ${applicantName(l)} ${l.programmeCode ?? ''} ${l.academicYearCode ?? ''}`}
         exportName="admission-letters"
+        loading={status === 'loading'}
+        error={status === 'error' ? apiErrorMessage(error) : undefined}
+        onRetry={reload}
+        emptyLabel="No admission letters have been issued yet."
         filters={[
-          { ariaLabel: 'Filter by status', options: statusOptions(['Pending VC Signature', 'Signed'], 'All statuses'), predicate: (l, v) => v.startsWith('All') || l.status === v },
-          { ariaLabel: 'Filter by faculty', options: statusOptions(['Faculty of Science, Engineering & Technology', 'Faculty of Business & Economics', 'Faculty of Health Sciences', 'Faculty of Law'], 'All faculties'), predicate: (l, v) => v.startsWith('All') || l.faculty === v },
+          { ariaLabel: 'Filter by status', options: statusOptions(['Pending VC Signature', 'Signed'], 'All statuses'), predicate: (l, v) => v.startsWith('All') || (v === 'Signed' ? l.admissionLetterSigned : !l.admissionLetterSigned) },
+          { ariaLabel: 'Filter by academic year', options: statusOptions(Array.from(new Set(rows.map((l) => l.academicYearCode).filter((year): year is string => Boolean(year)))), 'All academic years'), predicate: (l, v) => v.startsWith('All') || l.academicYearCode === v },
         ]}
         columns={[
-          { label: 'Letter', text: (l) => l.ref, render: (l) => <strong>{l.ref}</strong> },
+          { label: 'Letter', text: (l) => l.applicationNo, render: (l) => <strong>Letter · {l.applicationNo}</strong> },
           {
-            label: 'Applicant', text: (l) => l.applicant, render: (l) => (
+            label: 'Applicant', text: applicantName, render: (l) => (
               <div className="person-cell">
-                <div className="avatar applicant">{initials(l.applicant)}</div>
-                <div><strong>{l.applicant}</strong><span>{l.applicationNo}</span></div>
+                <div className="avatar applicant">{initials(applicantName(l))}</div>
+                <div><strong>{applicantName(l)}</strong><span>{l.email ?? '—'}</span></div>
               </div>
             ),
           },
-          { label: 'Admission no.', text: (l) => l.admissionNo, render: (l) => l.admissionNo },
-          { label: 'Program', text: (l) => l.program, render: (l) => l.program },
-          { label: 'Reporting', text: (l) => l.reportingDate, render: (l) => <span>{l.reportingDate}<span className="cell-sub">{l.intake} · {l.academicYear}</span></span> },
-          { label: 'Status', text: (l) => l.status, render: (l) => <Badge tone={l.status === 'Signed' ? 'green' : 'amber'}>{l.status}</Badge> },
+          { label: 'Program', text: (l) => l.programmeCode ?? '', render: (l) => l.programmeCode ?? '—' },
+          { label: 'Issued', text: (l) => l.admissionLetterIssuedDate ?? '', render: (l) => l.admissionLetterIssuedDate ?? '—' },
+          { label: 'Status', text: (l) => l.admissionLetterSigned ? 'Signed' : 'Pending VC Signature', render: (l) => <Badge tone={l.admissionLetterSigned ? 'green' : 'amber'}>{l.admissionLetterSigned ? 'Signed' : 'Pending VC Signature'}</Badge> },
+          { label: 'Action', text: () => 'View or sign', render: (l) => role === 'Vice-Chancellor' && !l.admissionLetterSigned ? <button className="view-button" disabled={signing === l.applicationNo} onClick={() => void signLetter(l)}>{signing === l.applicationNo ? 'Signing…' : 'Sign letter'}</button> : <span className="cell-sub">{l.admissionLetterSigned ? `Signed by ${l.admissionLetterSignedBy ?? 'VC'}` : 'Awaiting VC action'}</span> },
         ]}
       />
     </TablePage>

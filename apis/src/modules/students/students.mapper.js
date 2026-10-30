@@ -60,6 +60,7 @@ export function toStudent(record, customer) {
     customerNo: optionalText(record, 'customerNo'),
     applicationNo: optionalText(record, 'applicationNo'),
     admissionDate: optionalDate(record, 'admissionDate', LABEL),
+    admissionStatus: optionalText(record, 'admissionStatus'),
     blocked: requireBoolean(record, 'blocked', LABEL),
     customer: toCustomer(customer),
   };

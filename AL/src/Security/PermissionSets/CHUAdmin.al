@@ -39,7 +39,6 @@ permissionset 50174 "CHU ADMIN"
         page "CHU Invoice Link List" = X,
         codeunit "CHU Setup Management" = X,
         codeunit "CHU Application Management" = X,
-        codeunit "CHU HOD Approval" = X,
         codeunit "CHU Dean Approval" = X,
         codeunit "CHU Admission Management" = X,
         codeunit "CHU Registration Management" = X,

@@ -98,6 +98,14 @@ const envSchema = z.object({
   AUTH_ISSUER: withDefault(z.string(), 'chuka-university-api'),
   AUTH_AUDIENCE: withDefault(z.string(), 'chuka-university-portal'),
   AUTH_RESET_MAX_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(5),
+
+  SMTP_HOST: withDefault(z.string(), 'smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_SECURE: withDefault(z.enum(['true', 'false']), 'true'),
+  SMTP_USER: optionalString,
+  SMTP_APP_PASSWORD: optionalPassword,
+  SMTP_FROM: optionalString,
+  PORTAL_LOGIN_URL: optionalHttpUrl,
 });
 
 function deepFreeze(value) {
@@ -196,6 +204,15 @@ export function parseEnv(source = process.env) {
     // fails loudly instead of authenticating against a stale local copy.
   };
 
+  const mail = {
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT,
+    secure: env.SMTP_SECURE === 'true',
+    user: env.SMTP_USER,
+    appPassword: env.SMTP_APP_PASSWORD,
+    from: env.SMTP_FROM ?? env.SMTP_USER,
+  };
+
   return deepFreeze({
     env: env.NODE_ENV,
     isProduction: env.NODE_ENV === 'production',
@@ -207,6 +224,8 @@ export function parseEnv(source = process.env) {
     logLevel: env.LOG_LEVEL,
     bc,
     auth,
+    mail,
+    portalLoginUrl: env.PORTAL_LOGIN_URL,
   });
 }
 

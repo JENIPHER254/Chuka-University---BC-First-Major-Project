@@ -378,6 +378,16 @@ test('billing operations return the document numbers AL generated', async () => 
 });
 
 test('write endpoints are closed to roles outside the workflow', async () => {
+  await withApi(ROLES.ADMIN, async ({ calls, post }) => {
+    const response = await post('/api/v1/applications/hod-decision', {
+      applicationNo: 'APP-0009',
+      decision: 'approve',
+    });
+
+    assert.equal(response.status, 403, 'Administrators cannot approve on behalf of the HOD');
+    assert.equal(calls.length, 0, 'a forbidden administrator request never reaches Business Central');
+  });
+
   await withApi(ROLES.FINANCE, async ({ calls, post }) => {
     const response = await post('/api/v1/applications/hod-decision', {
       applicationNo: 'APP-0009',

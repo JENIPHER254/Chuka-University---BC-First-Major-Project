@@ -40,6 +40,22 @@ codeunit 50193 "CHU Admissions API"
     end;
 
     [ServiceEnabled]
+    procedure IssueAdmissionLetter(ApplicationNo: Code[20])
+    var
+        AppMgt: Codeunit "CHU Application Management";
+    begin
+        AppMgt.IssueAdmissionLetter(ApplicationNo);
+    end;
+
+    [ServiceEnabled]
+    procedure SignAdmissionLetter(ApplicationNo: Code[20])
+    var
+        AppMgt: Codeunit "CHU Application Management";
+    begin
+        AppMgt.SignAdmissionLetter(ApplicationNo);
+    end;
+
+    [ServiceEnabled]
     procedure ApproveAsHOD(ApplicationNo: Code[20]; Comments: Text[250])
     var
         HodApproval: Codeunit "CHU HOD Approval";

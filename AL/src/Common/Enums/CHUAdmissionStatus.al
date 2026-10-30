@@ -24,4 +24,24 @@ enum 50102 "CHU Admission Status"
     {
         Caption = 'Cancelled';
     }
+    value(4; "Awaiting Registration")
+    {
+        Caption = 'Awaiting Registration';
+    }
+    value(5; "Registration Approved")
+    {
+        Caption = 'Registration Approved';
+    }
+    value(6; "Letter Signed")
+    {
+        Caption = 'Letter Signed';
+    }
+    value(7; "Pending Admission")
+    {
+        Caption = 'Pending Admission';
+    }
+    value(8; Admitted)
+    {
+        Caption = 'Admitted';
+    }
 }

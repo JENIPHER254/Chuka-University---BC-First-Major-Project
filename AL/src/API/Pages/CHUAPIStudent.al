@@ -42,6 +42,7 @@ page 50188 "CHU API Student"
                 field(applicationNo; Rec."CHU Application No.") { }
                 field(admissionDate; Rec."CHU Admission Date") { }
                 field(blocked; Rec."CHU Student Blocked") { }
+                field(admissionStatus; Rec."CHU Admission Status") { }
             }
         }
     }
