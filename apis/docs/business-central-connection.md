@@ -230,7 +230,9 @@ Error translation:
    successful authentication has been demonstrated: a domain (or local) Windows
    account that Business Central accepts is still needed. Set `BC_USERNAME`
    (`DOMAIN\user` or `user`), `BC_PASSWORD` and, if the account is domain-joined,
-   `BC_DOMAIN`.
+   `BC_DOMAIN`. For NTLM, a `DOMAIN\user` username is split into the separate
+   username and domain fields required by the NTLM library; if both the username
+   prefix and `BC_DOMAIN` are set, they must match.
 2. **`BC_COMPANY_ID` / `BC_COMPANY_NAME`** — unknown until an authenticated
    `GET …/companies` succeeds; the probe prints the list and marks the configured id.
 3. **Publisher 50193 as a web service** (`admissionActions` or another name) — needed

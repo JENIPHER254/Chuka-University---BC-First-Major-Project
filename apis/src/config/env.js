@@ -141,16 +141,34 @@ export function parseEnv(source = process.env) {
 
   const env = result.data;
   const corsOrigins = toCorsOrigins(env.CORS_ORIGIN);
+  let bcUsername = env.BC_USERNAME;
+  let bcDomain = env.BC_DOMAIN;
+
+  // @node-ntlm/core needs domain and username separately. Accept the documented
+  // DOMAIN\user form and normalize it before constructing the NTLM transport.
+  if (env.BC_AUTH_MODE === 'ntlm' && bcUsername) {
+    const separator = bcUsername.indexOf('\\');
+    if (separator !== -1) {
+      const usernameDomain = bcUsername.slice(0, separator);
+      bcUsername = bcUsername.slice(separator + 1);
+      if (bcDomain && bcDomain.toLowerCase() !== usernameDomain.toLowerCase()) {
+        throw new Error(
+          'Invalid environment configuration:\n  - BC_USERNAME: domain prefix conflicts with BC_DOMAIN',
+        );
+      }
+      bcDomain ??= usernameDomain;
+    }
+  }
 
   const bc = {
     baseUrl: env.BC_BASE_URL,
     companyId: env.BC_COMPANY_ID,
     companyName: env.BC_COMPANY_NAME,
     authMode: env.BC_AUTH_MODE,
-    username: env.BC_USERNAME,
+    username: bcUsername,
     accessKey: env.BC_ACCESS_KEY,
     password: env.BC_PASSWORD,
-    domain: env.BC_DOMAIN,
+    domain: bcDomain,
     workstation: env.BC_WORKSTATION,
     api: {
       publisher: env.BC_API_PUBLISHER,

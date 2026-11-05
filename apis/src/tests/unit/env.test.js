@@ -74,10 +74,23 @@ test('ntlm mode requires a password instead of an access key', () => {
   const withoutPassword = parseEnv(base);
   assert.equal(withoutPassword.bc.configured, false);
   assert.deepEqual(withoutPassword.bc.missing, ['BC_PASSWORD']);
+  assert.equal(withoutPassword.bc.username, 'svc.api');
+  assert.equal(withoutPassword.bc.domain, 'CHUKA');
 
   const withPassword = parseEnv({ ...base, BC_PASSWORD: 'secret', BC_DOMAIN: 'CHUKA' });
   assert.equal(withPassword.bc.configured, true);
   assert.equal(withPassword.bc.domain, 'CHUKA');
+});
+
+test('rejects conflicting NTLM username and domain settings', () => {
+  assert.throws(
+    () => parseEnv({
+      BC_USERNAME: 'CHUKA\\svc.api',
+      BC_DOMAIN: 'OTHER',
+      BC_AUTH_MODE: 'ntlm',
+    }),
+    /BC_USERNAME: domain prefix conflicts with BC_DOMAIN/,
+  );
 });
 
 test('is deeply frozen so no module can mutate configuration at runtime', () => {
