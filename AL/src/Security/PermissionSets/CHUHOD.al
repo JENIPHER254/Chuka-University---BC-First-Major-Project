@@ -1,9 +1,9 @@
 
 /// <summary>
 /// Module 10. Head of Department: review and approve/reject submitted
-/// applications. Execute rights on the HOD codeunit ONLY — the Dean
-/// codeunit is not reachable with this set, which is the object-level
-/// separation of duties. Read access to students is needed to see who a
+/// applications. The admissions codeunit holds the whole application
+/// lifecycle, so the HOD stage is guarded by the application status rather
+/// than by a separate object. Read access to students is needed to see who a
 /// decision admits.
 /// </summary>
 permissionset 50170 "CHU HOD"
@@ -17,5 +17,5 @@ permissionset 50170 "CHU HOD"
         tabledata Customer = R,
         page "CHU Application" = X,
         page "CHU Application List" = X,
-        codeunit "CHU HOD Approval" = X;
+        codeunit "CHU Admissions Management" = X;
 }

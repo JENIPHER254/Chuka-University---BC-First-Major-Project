@@ -1860,7 +1860,7 @@ export function buildOpenApiSpec({ config }) {
         tags: ['Users'],
         summary: 'Create a portal account',
         description:
-          'Creates the account in Business Central through AL codeunit 50161 (`CreatePortalUser`) and sets its credential to a scrypt hash of the temporary initial password `12345678`. Nothing is emailed: the administrator passes the email address and temporary password to the user out of band. The password is never returned by this endpoint. Until the user replaces it, the API restricts their session to changing the password (`PASSWORD_CHANGE_REQUIRED`). A duplicate email or unknown role is refused by AL.',
+          'Creates the account in Business Central through AL codeunit 50193 (`CreatePortalUser`) and sets its credential to a scrypt hash of the temporary initial password `12345678`. Nothing is emailed: the administrator passes the email address and temporary password to the user out of band. The password is never returned by this endpoint. Until the user replaces it, the API restricts their session to changing the password (`PASSWORD_CHANGE_REQUIRED`). A duplicate email or unknown role is refused by AL.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/PortalUserCreate' } } },
@@ -1923,7 +1923,7 @@ export function buildOpenApiSpec({ config }) {
         tags: ['Users'],
         summary: 'Update a portal account',
         description:
-          'Applies a partial update through AL codeunit 50161 (`UpdatePortalUser`). A role or status change raises the account token version, so existing sessions end immediately. Sending `email` changes the login identifier and also ends existing sessions.',
+          'Applies a partial update through AL codeunit 50193 (`UpdatePortalUser`). A role or status change raises the account token version, so existing sessions end immediately. Sending `email` changes the login identifier and also ends existing sessions.',
         parameters: [emailPath],
         requestBody: {
           required: true,

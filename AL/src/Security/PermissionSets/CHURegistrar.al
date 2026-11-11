@@ -29,6 +29,6 @@ permissionset 50172 "CHU REGISTRAR"
         page "CHU Registered Units" = X,
         page "CHU Registered Units List" = X,
         codeunit "CHU Registration Management" = X,
-        codeunit "CHU Application Management" = X,
+        codeunit "CHU Admissions Management" = X,
         report "CHU Admission Letter" = X;
 }

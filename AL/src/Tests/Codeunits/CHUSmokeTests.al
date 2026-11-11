@@ -111,9 +111,9 @@ codeunit 50108 "CHU Smoke Tests"
     procedure TestApprovalOrderAndAdmission()
     var
         Application: Record "CHU Application";
-        AppMgt: Codeunit "CHU Application Management";
-        HodApproval: Codeunit "CHU HOD Approval";
-        DeanApproval: Codeunit "CHU Dean Approval";
+        AppMgt: Codeunit "CHU Admissions Management";
+        HodApproval: Codeunit "CHU Admissions Management";
+        DeanApproval: Codeunit "CHU Admissions Management";
         Student: Record Customer;
         TestNameTok: Label 'ApprovalOrderAndAdmission';
     begin
@@ -154,14 +154,14 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedDeanApprove(ApplicationNo: Code[20])
     var
-        DeanApproval: Codeunit "CHU Dean Approval";
+        DeanApproval: Codeunit "CHU Admissions Management";
     begin
         DeanApproval.ApproveAsDean(ApplicationNo, '');
     end;
 
     procedure TestDuplicateAdmissionBlocked()
     var
-        AdmissionMgt: Codeunit "CHU Admission Management";
+        AdmissionMgt: Codeunit "CHU Admissions Management";
         TestNameTok: Label 'DuplicateAdmission';
     begin
         FailIf(TestNameTok, not TryFailedAdmission(ApplicationNo));
@@ -170,7 +170,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAdmission(ApplicationNo: Code[20])
     var
-        AdmissionMgt: Codeunit "CHU Admission Management";
+        AdmissionMgt: Codeunit "CHU Admissions Management";
     begin
         AdmissionMgt.AdmitApplication(ApplicationNo);
     end;

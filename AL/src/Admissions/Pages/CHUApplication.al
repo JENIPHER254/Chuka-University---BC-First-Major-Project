@@ -226,9 +226,9 @@ page 50151 "CHU Application"
                 ToolTip = 'Submit the application for HOD review.';
                 trigger OnAction()
                 var
-                    AppMgt: Codeunit "CHU Application Management";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
-                    AppMgt.SubmitApplication(Rec."Application No.");
+                    AdmissionMgt.SubmitApplication(Rec."Application No.");
                 end;
             }
             action("HOD Approve")
@@ -239,9 +239,9 @@ page 50151 "CHU Application"
                 ToolTip = 'Record the Head of Department approval. Only possible while awaiting HOD review.';
                 trigger OnAction()
                 var
-                    HodApproval: Codeunit "CHU HOD Approval";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
-                    HodApproval.ApproveAsHOD(Rec."Application No.", '');
+                    AdmissionMgt.ApproveAsHOD(Rec."Application No.", '');
                 end;
             }
             action("HOD Reject")
@@ -252,9 +252,9 @@ page 50151 "CHU Application"
                 ToolTip = 'Reject the application at HOD level.';
                 trigger OnAction()
                 var
-                    HodApproval: Codeunit "CHU HOD Approval";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
-                    HodApproval.RejectAsHOD(Rec."Application No.", '');
+                    AdmissionMgt.RejectAsHOD(Rec."Application No.", '');
                 end;
             }
             action("Dean Approve")
@@ -265,9 +265,9 @@ page 50151 "CHU Application"
                 ToolTip = 'Record the final Dean approval and admit the applicant. Only possible after HOD approval.';
                 trigger OnAction()
                 var
-                    DeanApproval: Codeunit "CHU Dean Approval";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
-                    DeanApproval.ApproveAsDean(Rec."Application No.", '');
+                    AdmissionMgt.ApproveAsDean(Rec."Application No.", '');
                 end;
             }
             action("Dean Reject")
@@ -278,9 +278,9 @@ page 50151 "CHU Application"
                 ToolTip = 'Reject the application at Dean level.';
                 trigger OnAction()
                 var
-                    DeanApproval: Codeunit "CHU Dean Approval";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
-                    DeanApproval.RejectAsDean(Rec."Application No.", '');
+                    AdmissionMgt.RejectAsDean(Rec."Application No.", '');
                 end;
             }
             action("Admit Student")
@@ -292,12 +292,12 @@ page 50151 "CHU Application"
                 ToolTip = 'Confirm admission, generate the admission letter, and leave it awaiting VC signature.';
                 trigger OnAction()
                 var
-                    AppMgt: Codeunit "CHU Application Management";
+                    AdmissionMgt: Codeunit "CHU Admissions Management";
                 begin
                     if not Confirm('Admit %1 and generate the admission letter for VC signature?', false, Rec."Application No.") then
                         exit;
 
-                    AppMgt.AdmitStudent(Rec."Application No.");
+                    AdmissionMgt.AdmitStudent(Rec."Application No.");
                     CurrPage.Update(false);
                 end;
             }

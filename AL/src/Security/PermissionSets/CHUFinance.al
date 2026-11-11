@@ -1,9 +1,9 @@
 
 /// <summary>
 /// Module 10. Finance Officer: generates invoices and credit memos via the
-/// finance codeunit and reviews links. Posting itself is done on the
-/// STANDARD Sales pages, which this permission set does not grant — that is
-/// the standard finance permission sets' domain, keeping custom extensions
+/// registration/billing codeunit and reviews links. Posting itself is done on
+/// the STANDARD Sales pages, which this permission set does not grant — that
+/// is the standard finance permission sets' domain, keeping custom extensions
 /// compositional with the base product.
 /// </summary>
 permissionset 50173 "CHU FINANCE"
@@ -24,5 +24,5 @@ permissionset 50173 "CHU FINANCE"
         page "CHU Invoice Link List" = X,
         page "CHU API Cash Receipt Journal" = X,
         page "CHU Student List" = X,
-        codeunit "CHU Finance Management" = X;
+        codeunit "CHU Registration Management" = X;
 }

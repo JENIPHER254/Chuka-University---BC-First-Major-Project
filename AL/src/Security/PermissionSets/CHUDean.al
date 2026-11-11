@@ -1,9 +1,9 @@
 
 /// <summary>
 /// Module 10. Dean: final approval (which triggers admission in the same
-/// transaction) and Dean-level rejection. Execute on the Dean codeunit
-/// only; order enforcement still lives in the code itself, so even an
-/// over-permissioned user cannot approve before the HOD.
+/// transaction) and Dean-level rejection. Order enforcement lives in the code
+/// (status checks), so even an over-permissioned user cannot approve before
+/// the HOD.
 /// </summary>
 permissionset 50171 "CHU DEAN"
 {
@@ -18,5 +18,5 @@ permissionset 50171 "CHU DEAN"
         page "CHU Application List" = X,
         page "CHU Student" = X,
         page "CHU Student List" = X,
-        codeunit "CHU Dean Approval" = X;
+        codeunit "CHU Admissions Management" = X;
 }

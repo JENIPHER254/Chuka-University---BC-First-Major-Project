@@ -40,9 +40,9 @@ Header: PK `Registration No.` (setup series), `Student No.` → Student, `Semest
 
 ## CHU Invoice Link (50147)
 
-PK (Student, Charge, Semester, Invoice No.) — the uniqueness that stops duplicate billing. Amount, Invoice Date, Credited, Credit Memo No. Written only by codeunit 50148.
+PK (Student, Charge, Semester, Invoice No.) — the uniqueness that stops duplicate billing. Amount, Invoice Date, Credited, Credit Memo No. Written only by codeunit 50145 (billing).
 
-## Finance formula (codeunit 50148)
+## Finance formula (codeunit 50145)
 
 ```
 Due         = SUM(CHU Invoice Link.Amount) for student+semester

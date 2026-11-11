@@ -264,7 +264,7 @@ Why two company values: the AL extension exposes two URL families.
 | Operations codeunit (50193) | `{BC_BASE_URL}/ODataV4/{BC_ACTION_SERVICE}_{Procedure}?company={BC_COMPANY_NAME}` | company name |
 
 Both the codeunit (Web Services page) and the AL change adding `CreateApplication`
-(codeunit 50194) must be deployed before writes will work.
+(codeunit 50153) must be deployed before writes will work.
 
 ## Layout
 
@@ -344,6 +344,6 @@ ephemeral port and drive it over HTTP.
 
 ## Next step
 
-Deploy the AL change (codeunit 50194 + `CreateApplication`), publish codeunit 50193
+Deploy the AL change (codeunit 50153 + `CreateApplication`), publish codeunit 50193
 as a web service, supply valid Windows credentials, then run the probe and exercise
 one read and one write against the real company.

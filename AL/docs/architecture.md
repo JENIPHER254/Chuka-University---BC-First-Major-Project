@@ -15,7 +15,7 @@ Documents (reports) / Security / API        <- depends on: all above
 
 ## Numbering convention
 
-Number generation goes through the standard `No. Series` codeunit (`GetNextNo(SeriesCode, WorkDate(), true)`) driven by series codes configured in University Setup: applications (50150 OnInsert), admissions (50165 OnInsert + Admission Management), registrations (50195 OnInsert), invoices/credit memos (Finance Management, series from standard Sales & Receivables Setup). **If the compiler rejects the exact `No. Series` signature**, adjust the call per IntelliSense and update this doc — it is the one Base App API flagged as verify-on-compile.
+Number generation goes through the standard `No. Series` codeunit (`GetNextNo(SeriesCode, WorkDate(), true)`) driven by series codes configured in University Setup: applications (50150 OnInsert), admissions (50165 OnInsert + Admissions Management), registrations (50195 OnInsert), invoices/credit memos (Registration Management billing, series from standard Sales & Receivables Setup). **If the compiler rejects the exact `No. Series` signature**, adjust the call per IntelliSense and update this doc — it is the one Base App API flagged as verify-on-compile.
 
 ## Module 1 — University Setup
 
@@ -29,7 +29,7 @@ Number generation goes through the standard `No. Series` codeunit (`GetNextNo(Se
 
 ## Module 2 — Academic master data
 
-Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Year), 50136 (Semester, child→parent year link, YearKey), 50139 (Unit), 50142 (Programme Unit allocation: composite PK, stage validation, Mandatory, Unit Name FlowField); codeunit 50120 `CHU Academic Validation` (`UnitInProgrammeExists`). Cards/lists/part 50131–50144. Delete guards live in the referenced masters' OnDelete; the same pattern is what Modules 3/7 rely on.
+Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Year), 50136 (Semester, child→parent year link, YearKey), 50139 (Unit), 50142 (Programme Unit allocation: composite PK, stage validation, Mandatory, Unit Name FlowField). The cross-table allocation check `UnitInProgrammeExists` lives on codeunit 50145 `CHU Registration Management`, which is its only consumer. Cards/lists/part 50131–50144. Delete guards live in the referenced masters' OnDelete; the same pattern is what Modules 3/7 rely on.
 
 ## Shared enums
 
@@ -41,15 +41,13 @@ Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Ye
 |---|---|---|
 | 50150 | table `CHU Application` | Full applicant record; OnInsert numbers from setup series; audit fields read-only on pages; OnDelete allows Draft/Rejected only. |
 | 50151/50152 | pages | Card (actions: Submit, HOD Approve/Reject, Dean Approve/Reject) + read-back list. |
-| 50153 | codeunit `CHU Application Management` | `SubmitApplication` + `ValidateSubmission`: identity fields, programme not blocked, fee paid/waived, duplicate application per ID/passport per year. |
-| 50154 | codeunit `CHU HOD Approval` | Approve/Reject while status=Submitted. Separate object so permissions can isolate the role. |
-| 50155 | codeunit `CHU Dean Approval` | Approve/Reject while status=HOD Approved; approval triggers admission in the same transaction (rollback semantics). |
+| 50153 | codeunit `CHU Admissions Management` | The whole application lifecycle: `CreateFromJson` intake, `SubmitApplication` + `ValidateSubmission` (identity fields, programme not blocked, fee paid/waived, duplicate application per ID/passport per year), `ConfirmApplicationPayment`, `ApproveAsHOD`/`RejectAsHOD` (status=Submitted), `ApproveAsDean`/`RejectAsDean` (status=HOD Approved; approval triggers admission in the same transaction), `AdmitApplication`/`CreateApplicantCustomer` and the admission-letter procedures. |
 
-Order enforcement is a status check inside the codeunits, valid regardless of the caller (card, API, test).
+Order enforcement is a status check inside the codeunit, valid regardless of the caller (card, API, test).
 
 ## Module 5 — Admission and Customer creation
 
-`Customer` + `CHU Customer Extension` (50199: admission no. = Customer No.), pages 50166/50167 are Customer-backed student views, codeunit 50168 `CHU Admission Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates one standard Customer with university fields and posting groups from setup in one transaction. The former `CHU Student` table (50165) is retained as obsolete migration residue and is not populated.
+`Customer` + `CHU Customer Extension` (50199: admission no. = Customer No.), pages 50166/50167 are Customer-backed student views; admission lives in codeunit 50153 `CHU Admissions Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates one standard Customer with university fields and posting groups from setup in one transaction. The former `CHU Student` table (50165) is retained as obsolete migration residue and is not populated.
 
 ## Module 6 — Charges
 
@@ -62,11 +60,11 @@ Order enforcement is a status check inside the codeunits, valid regardless of th
 | 50195 | table `CHU Student Registration` | Header; one per student+semester (creation-time check); FlowFields for student context. |
 | 50196 | table `CHU Registered Unit` | Line; **OnInsert routes through Registration Management** so manual/API lines cannot bypass validation. |
 | 50197–50199, 50146 | pages | Card + list + ListPart + cross-registration list. |
-| 50145 | codeunit `CHU Registration Management` | `CreateSemesterRegistration` (student/customer/programme/semester gates, duplicate check), `RegisterUnit`, `CommitRegistration` (lines+header → Registered with fresh threshold check), `CancelRegistration`, `ValidateUnitForRegistration` (shared validator: unit exists/blocked, allocation at stage, duplicate within and across same student+semester, threshold NOW). |
+| 50145 | codeunit `CHU Registration Management` | Registration and billing for a student: `UnitInProgrammeExists`, `CreateSemesterRegistration` (student/customer/programme/semester gates, duplicate check), `RegisterUnit`, `CommitRegistration` (lines+header → Registered with fresh threshold check), `CancelRegistration`, `ValidateUnitForRegistration` (shared validator: unit exists/blocked, allocation at stage, duplicate within and across same student+semester, threshold NOW), plus the billing procedures in Module 8. |
 
 ## Module 8 — Billing and finance
 
-`CHU Invoice Link` (50147) + list 50149; codeunit 50148 `CHU Finance Management`:
+`CHU Invoice Link` (50147) + list 50149. Billing lives on codeunit 50145 `CHU Registration Management` - the same object that enforces the payment gate, so "what is owed" and "may this student register" can never drift apart:
 - `GenerateStudentInvoice`: eligibility scan first (fails before creating a header), then ONE standard Sales Invoice with lines per unbilled mandatory charge (G/L or Item), then link rows.
 - `CreateCreditMemo`: only for POSTED invoices, then marks the link credited.
 - `CalcQualifyingPaymentPercent`: documented formula `Round((Sum(linked Amount) - Sum(Cust. Ledger Remaining Amt.)) / Sum(linked Amount) * 100, 0.01)` clamped 0..100; unposted invoices count as due, Remaining automatically accounts for payments AND applied credit memos.
@@ -78,11 +76,11 @@ Order enforcement is a status check inside the codeunits, valid regardless of th
 
 ## Module 10 — Security
 
-`CHU Master Data Read` (50175) shared read-only set included by all roles; working roles 50169 ADM OFFICER (submit only), 50170 HOD, 50171 DEAN, 50172 REGISTRAR, 50173 FINANCE; 50174 ADMIN keeps setup and master data RIMD. Defense in depth: table triggers (deletion guards, account checks), read-only workflow/audit fields on pages, per-actor codeunits for approval/registration/billing operations, status-gated procedures, and API pages with Insert/Delete/Modify disabled for business records.
+`CHU Master Data Read` (50175) shared read-only set included by all roles; working roles 50169 ADM OFFICER (submit only), 50170 HOD, 50171 DEAN, 50172 REGISTRAR, 50173 FINANCE; 50174 ADMIN keeps setup and master data RIMD. Defense in depth: table triggers (deletion guards, account checks), read-only workflow/audit fields on pages, status-gated procedures on the business codeunits, and API pages with Insert/Delete/Modify disabled for business records.
 
 ## Module 11 — API
 
-Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50193 `CHU Admissions API` exposes all business operations as `[ServiceEnabled]` OData actions delegating to the dedicated codeunits — no logic in the API layer, unrestricted writes excluded.
+Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50193 `CHU Admissions API` exposes all business operations as `[ServiceEnabled]` OData actions delegating to the dedicated codeunits — no logic in the API layer, unrestricted writes excluded. Portal-account actions (`CreatePortalUser`, `UpdatePortalUser`, `SetPasswordCredential`, `BumpTokenVersion`, `GetPasswordHash`, `TouchLastLogin`) are on the same codeunit, so the integration registers it under both service names it uses (`admissionActions`, `portalUsers`).
 
 ## Tests
 

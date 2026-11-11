@@ -3,7 +3,7 @@
  * (`invoiceLinks`).
  *
  * Read paths only. Posting an invoice or a credit memo is never done from Node:
- * `GenerateStudentInvoice` and `CreateCreditMemo` run inside AL (codeunit 50148),
+ * `GenerateStudentInvoice` and `CreateCreditMemo` run inside AL (codeunit 50145),
  * and posting stays in the Business Central client as the AL design intends.
  *
  * @param {object} options

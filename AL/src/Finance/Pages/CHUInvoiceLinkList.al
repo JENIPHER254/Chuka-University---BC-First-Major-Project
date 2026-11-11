@@ -1,7 +1,8 @@
 
 /// <summary>
 /// Module 8. Finance review list for the charge-to-invoice links. Read-only
-/// by design: links are written only by CHU Finance Management so the
+/// by design: links are written only by the billing procedures of CHU
+/// Registration Management so the
 /// duplicate-prevention data stays trustworthy.
 /// </summary>
 page 50149 "CHU Invoice Link List"

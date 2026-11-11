@@ -5,7 +5,7 @@
 /// invoice no.) is what makes duplicate billing detectable, and the
 /// qualifying-payment formula sums Amount from these rows together with
 /// Remaining amounts from the linked Customer Ledger Entries. Rows are
-/// created ONLY by CHU Finance Management, never by hand.
+/// created ONLY by CHU Registration Management (billing), never by hand.
 /// </summary>
 table 50147 "CHU Invoice Link"
 {

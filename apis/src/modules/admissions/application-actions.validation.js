@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Write-side schemas for applications.
  *
- * These mirror what AL codeunit 50194 accepts. They validate *shape* only: the
+ * These mirror what AL codeunit 50153 accepts. They validate *shape* only: the
  * business rules (programme blocked, fee paid, duplicates, status transitions)
  * live in AL and are re-checked there on every call. Duplicating them here would
  * create two versions of the truth.
