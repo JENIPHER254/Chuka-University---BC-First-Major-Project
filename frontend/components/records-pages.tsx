@@ -5,18 +5,22 @@
  */
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowUp,
   Check,
   ClipboardCheck,
   Download,
+  Eye,
   FileSignature,
   FileText,
   GraduationCap,
+  MoreVertical,
+  Pencil,
   Plus,
   Search,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react'
@@ -25,8 +29,12 @@ import { Badge, Pagination, useTablePagination } from '@/components/shared'
 import type {
   Application,
   ApplicationInput,
+  AcademicYear,
+  Programme,
   SemesterRegistration,
+  Semester,
   Student as ApiStudent,
+  Unit,
   UnitRegistrationLine,
 } from '@/lib/api/endpoints'
 import {
@@ -66,6 +74,7 @@ type Column<Row> = {
   label: string
   render: (row: Row) => React.ReactNode
   text: (row: Row) => string
+  exportable?: boolean
 }
 
 type FilterSpec<Row> = {
@@ -138,7 +147,8 @@ export function RecordTable<Row>({
 
   const exportCsv = () => {
     if (!exportName) return
-    const lines = [columns.map((c) => c.label), ...filtered.map((row) => columns.map((c) => c.text(row)))]
+    const exportColumns = columns.filter((column) => column.exportable !== false)
+    const lines = [exportColumns.map((c) => c.label), ...filtered.map((row) => exportColumns.map((c) => c.text(row)))]
     const csv = lines.map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
@@ -1228,14 +1238,17 @@ export function ProgramsPage({ role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.programmes.list({ top: 100 }), [])
   const rows = data?.items ?? []
   const [adding, setAdding] = useState(false)
+  const canManage = role === 'System Administrator' || role === 'Registrar'
+  const actions = useAcademicActions<Programme>('programme', (code) => api.programmes.delete(code), reload)
 
   return (
     <TablePage
       eyebrow="Academic setup"
       title="Programs"
       subtitle="Programs as stored in Business Central."
-      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button> : undefined}
+      action={canManage ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add program</button> : undefined}
     >
+      {actions.actionError && <div className="form-error-banner" role="alert">{actions.actionError}</div>}
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -1264,29 +1277,65 @@ export function ProgramsPage({ role }: PageProps) {
             text: (p) => (p.blocked ? 'Blocked' : 'Active'),
             render: (p) => <Badge tone={p.blocked ? 'red' : 'green'}>{p.blocked ? 'Blocked' : 'Active'}</Badge>,
           },
+          AcademicActionsColumn<Programme>({
+            canManage,
+            busy: actions.deleting,
+            onView: actions.setViewing,
+            onEdit: actions.setEditing,
+            onDelete: actions.remove,
+          }),
         ]}
       />
       {adding && (
         <AddProgrammeModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
+      {actions.editing && (
+        <AddProgrammeModal
+          programme={actions.editing}
+          onClose={() => actions.setEditing(null)}
+          onSaved={() => { actions.setEditing(null); reload() }}
+        />
+      )}
+      {actions.viewing && (
+        <RecordDetailsModal
+          title="Programme details"
+          onClose={() => actions.setViewing(null)}
+          details={[
+            { label: 'Code', value: actions.viewing.code },
+            { label: 'Name', value: actions.viewing.name },
+            { label: 'Qualification level', value: actions.viewing.qualificationLevel ?? '' },
+            { label: 'Stages', value: String(actions.viewing.noOfStages) },
+            { label: 'Upfront payment', value: `${actions.viewing.upfrontPaymentPct}%` },
+            { label: 'Status', value: actions.viewing.blocked ? 'Blocked' : 'Active' },
+          ]}
+        />
       )}
     </TablePage>
   )
 }
 
 /**
- * New programme — inserts through AL API page 50183.
+ * Adds or edits a programme through AL API page 50183.
  *
  * Only the fields the page actually stores are offered. `code` is required and
  * capped at 10 characters by BC; the rest are optional because AL applies its own
  * defaults (blocked flag, stage count, upfront percentage).
  */
-function AddProgrammeModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [level, setLevel] = useState('')
-  const [stages, setStages] = useState('')
-  const [upfront, setUpfront] = useState('')
-  const [blocked, setBlocked] = useState(false)
+function AddProgrammeModal({
+  onClose,
+  onSaved,
+  programme,
+}: {
+  onClose: () => void
+  onSaved: () => void
+  programme?: Programme
+}) {
+  const [code, setCode] = useState(programme?.code ?? '')
+  const [name, setName] = useState(programme?.name ?? '')
+  const [level, setLevel] = useState(programme?.qualificationLevel ?? '')
+  const [stages, setStages] = useState(programme ? String(programme.noOfStages) : '')
+  const [upfront, setUpfront] = useState(programme ? String(programme.upfrontPaymentPct) : '')
+  const [blocked, setBlocked] = useState(programme?.blocked ?? false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1295,14 +1344,24 @@ function AddProgrammeModal({ onClose, onSaved }: { onClose: () => void; onSaved:
     setSaving(true)
     setError(null)
     try {
-      await api.programmes.create({
-        code: code.trim(),
-        name: name.trim() === '' ? undefined : name.trim(),
-        qualificationLevel: level === '' ? undefined : level,
-        noOfStages: stages === '' ? undefined : Number(stages),
-        upfrontPaymentPct: upfront === '' ? undefined : Number(upfront),
-        blocked,
-      })
+      if (programme) {
+        await api.programmes.update(programme.code, {
+          name: name.trim(),
+          qualificationLevel: level || null,
+          noOfStages: Number(stages),
+          upfrontPaymentPct: Number(upfront),
+          blocked,
+        })
+      } else {
+        await api.programmes.create({
+          code: code.trim(),
+          name: name.trim() === '' ? undefined : name.trim(),
+          qualificationLevel: level === '' ? undefined : level,
+          noOfStages: stages === '' ? undefined : Number(stages),
+          upfrontPaymentPct: upfront === '' ? undefined : Number(upfront),
+          blocked,
+        })
+      }
       onSaved()
     } catch (err) {
       setError(apiErrorMessage(err))
@@ -1312,8 +1371,8 @@ function AddProgrammeModal({ onClose, onSaved }: { onClose: () => void; onSaved:
   }
 
   return (
-    <FormModal title="Add programme" submitLabel="Create programme" onClose={onClose} onSubmit={save} saving={saving} error={error}>
-      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. BSC-CS" /></label>
+    <FormModal title={programme ? 'Edit programme' : 'Add programme'} submitLabel={programme ? 'Save changes' : 'Create programme'} onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. BSC-CS" disabled={Boolean(programme)} /></label>
       <label className="field"><span className="field-label">Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></label>
       <label className="field">
         <span className="field-label">Qualification level</span>
@@ -1364,6 +1423,161 @@ function FormModal({
   )
 }
 
+function useAcademicActions<Row extends { code: string }>(
+  label: string,
+  deleteRecord: (code: string) => Promise<void>,
+  reload: () => void,
+) {
+  const [viewing, setViewing] = useState<Row | null>(null)
+  const [editing, setEditing] = useState<Row | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const remove = async (row: Row) => {
+    if (!window.confirm(`Delete ${label} "${row.code}"? This cannot be undone.`)) return
+    setActionError(null)
+    setDeleting(true)
+    try {
+      await deleteRecord(row.code)
+      reload()
+    } catch (error) {
+      setActionError(apiErrorMessage(error))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return { viewing, setViewing, editing, setEditing, actionError, deleting, remove }
+}
+
+function AcademicActionsColumn<Row>({
+  canManage,
+  busy,
+  onView,
+  onEdit,
+  onDelete,
+}: {
+  canManage: boolean
+  busy: boolean
+  onView: (row: Row) => void
+  onEdit: (row: Row) => void
+  onDelete: (row: Row) => void
+}): Column<Row> {
+  return {
+    label: 'Actions',
+    exportable: false,
+    text: () => canManage ? 'View Edit Delete' : 'View',
+    render: (row) => (
+      <AcademicRecordActionsMenu
+        canManage={canManage}
+        busy={busy}
+        onView={() => onView(row)}
+        onEdit={() => onEdit(row)}
+        onDelete={() => onDelete(row)}
+      />
+    ),
+  }
+}
+
+function AcademicRecordActionsMenu({
+  canManage,
+  busy,
+  onView,
+  onEdit,
+  onDelete,
+}: {
+  canManage: boolean
+  busy: boolean
+  onView: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  const selectAction = (action: () => void) => {
+    setOpen(false)
+    action()
+  }
+
+  return (
+    <div className="record-actions-menu" ref={menuRef}>
+      <button
+        type="button"
+        className="record-actions-trigger"
+        aria-label="Record actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <MoreVertical aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="record-actions-popover" role="menu">
+          <button type="button" role="menuitem" onClick={() => selectAction(onView)}>
+            <Eye aria-hidden="true" /> View
+          </button>
+          {canManage && <>
+            <button type="button" role="menuitem" onClick={() => selectAction(onEdit)}>
+              <Pencil aria-hidden="true" /> Edit
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="danger"
+              disabled={busy}
+              onClick={() => selectAction(onDelete)}
+            >
+              <Trash2 aria-hidden="true" /> Delete
+            </button>
+          </>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RecordDetailsModal({
+  title,
+  details,
+  onClose,
+}: {
+  title: string
+  details: { label: string; value: string }[]
+  onClose: () => void
+}) {
+  return (
+    <FormModal title={title} submitLabel="Close" onClose={onClose} onSubmit={onClose} saving={false} error={null}>
+      <dl className="record-details">
+        {details.map((detail) => (
+          <div key={detail.label}>
+            <dt>{detail.label}</dt>
+            <dd>{detail.value || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+    </FormModal>
+  )
+}
+
 /* ------------------------------------------------------------------ */
 /* Program units                                                        */
 /* ------------------------------------------------------------------ */
@@ -1374,14 +1588,17 @@ export function UnitsPage({ role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.units.list({ top: 100 }), [])
   const rows = data?.items ?? []
   const [adding, setAdding] = useState(false)
+  const canManage = role === 'System Administrator' || role === 'Registrar'
+  const actions = useAcademicActions<Unit>('unit', (code) => api.units.delete(code), reload)
 
   return (
     <TablePage
       eyebrow="Academic setup"
       title="Program units"
       subtitle="Units as stored in Business Central."
-      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button> : undefined}
+      action={canManage ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add unit</button> : undefined}
     >
+      {actions.actionError && <div className="form-error-banner" role="alert">{actions.actionError}</div>}
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -1408,26 +1625,60 @@ export function UnitsPage({ role }: PageProps) {
             text: (u) => (u.blocked ? 'Blocked' : 'Active'),
             render: (u) => <Badge tone={u.blocked ? 'red' : 'green'}>{u.blocked ? 'Blocked' : 'Active'}</Badge>,
           },
+          AcademicActionsColumn<Unit>({
+            canManage,
+            busy: actions.deleting,
+            onView: actions.setViewing,
+            onEdit: actions.setEditing,
+            onDelete: actions.remove,
+          }),
         ]}
       />
       {adding && (
         <AddUnitModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
+      {actions.editing && (
+        <AddUnitModal
+          unit={actions.editing}
+          onClose={() => actions.setEditing(null)}
+          onSaved={() => { actions.setEditing(null); reload() }}
+        />
+      )}
+      {actions.viewing && (
+        <RecordDetailsModal
+          title="Unit details"
+          onClose={() => actions.setViewing(null)}
+          details={[
+            { label: 'Code', value: actions.viewing.code },
+            { label: 'Unit title', value: actions.viewing.name },
+            { label: 'Credit hours', value: String(actions.viewing.creditHours) },
+            { label: 'Status', value: actions.viewing.blocked ? 'Blocked' : 'Active' },
+          ]}
+        />
       )}
     </TablePage>
   )
 }
 
 /**
- * New unit — inserts through AL API page 50186.
+ * Adds or edits a unit through AL API page 50186.
  *
  * `creditHours` accepts fractional values because AL stores it as a Decimal
  * (1.5 is a real allocation); the field is a number input, never an integer one.
  */
-function AddUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [creditHours, setCreditHours] = useState('')
-  const [blocked, setBlocked] = useState(false)
+function AddUnitModal({
+  onClose,
+  onSaved,
+  unit,
+}: {
+  onClose: () => void
+  onSaved: () => void
+  unit?: Unit
+}) {
+  const [code, setCode] = useState(unit?.code ?? '')
+  const [name, setName] = useState(unit?.name ?? '')
+  const [creditHours, setCreditHours] = useState(unit ? String(unit.creditHours) : '')
+  const [blocked, setBlocked] = useState(unit?.blocked ?? false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1436,12 +1687,20 @@ function AddUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
     setSaving(true)
     setError(null)
     try {
-      await api.units.create({
-        code: code.trim(),
-        name: name.trim() === '' ? undefined : name.trim(),
-        creditHours: creditHours === '' ? undefined : Number(creditHours),
-        blocked,
-      })
+      if (unit) {
+        await api.units.update(unit.code, {
+          name: name.trim(),
+          creditHours: Number(creditHours),
+          blocked,
+        })
+      } else {
+        await api.units.create({
+          code: code.trim(),
+          name: name.trim() === '' ? undefined : name.trim(),
+          creditHours: creditHours === '' ? undefined : Number(creditHours),
+          blocked,
+        })
+      }
       onSaved()
     } catch (err) {
       setError(apiErrorMessage(err))
@@ -1451,8 +1710,8 @@ function AddUnitModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   }
 
   return (
-    <FormModal title="Add unit" submitLabel="Create unit" onClose={onClose} onSubmit={save} saving={saving} error={error}>
-      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. CSC101" /></label>
+    <FormModal title={unit ? 'Edit unit' : 'Add unit'} submitLabel={unit ? 'Save changes' : 'Create unit'} onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. CSC101" disabled={Boolean(unit)} /></label>
       <label className="field"><span className="field-label">Unit title</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /></label>
       <label className="field"><span className="field-label">Credit hours</span><input type="number" min={0} max={100} step="0.5" value={creditHours} onChange={(e) => setCreditHours(e.target.value)} /></label>
       <label className="field checkbox-field"><input type="checkbox" checked={blocked} onChange={(e) => setBlocked(e.target.checked)} /> <span>Blocked</span></label>
@@ -1510,6 +1769,12 @@ export function AcademicYearsPage({ role }: PageProps) {
   const rows = data?.items ?? []
   const page = data?.page
   const [adding, setAdding] = useState(false)
+  const canManage = role === 'System Administrator' || role === 'Registrar'
+  const actions = useAcademicActions<AcademicYear>(
+    'academic year',
+    (code) => api.academicYears.delete(code),
+    reload,
+  )
 
   // The list endpoint caps a single request at 100 records. Saying so is honest;
   // the Phase 3 paging rework replaces this note with real server-side paging.
@@ -1524,8 +1789,9 @@ export function AcademicYearsPage({ role }: PageProps) {
       eyebrow="Academic setup"
       title="Academic years"
       subtitle="Academic years as stored in Business Central."
-      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button> : undefined}
+      action={canManage ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add academic year</button> : undefined}
     >
+      {actions.actionError && <div className="form-error-banner" role="alert">{actions.actionError}</div>}
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -1546,27 +1812,61 @@ export function AcademicYearsPage({ role }: PageProps) {
           },
           { label: 'Starts', text: (y) => y.startDate ?? '', render: (y) => formatBcDate(y.startDate) },
           { label: 'Ends', text: (y) => y.endDate ?? '', render: (y) => formatBcDate(y.endDate) },
+          AcademicActionsColumn<AcademicYear>({
+            canManage,
+            busy: actions.deleting,
+            onView: actions.setViewing,
+            onEdit: actions.setEditing,
+            onDelete: actions.remove,
+          }),
         ]}
       />
       {adding && (
         <AddAcademicYearModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
+      {actions.editing && (
+        <AddAcademicYearModal
+          academicYear={actions.editing}
+          onClose={() => actions.setEditing(null)}
+          onSaved={() => { actions.setEditing(null); reload() }}
+        />
+      )}
+      {actions.viewing && (
+        <RecordDetailsModal
+          title="Academic year details"
+          onClose={() => actions.setViewing(null)}
+          details={[
+            { label: 'Code', value: actions.viewing.code },
+            { label: 'Description', value: actions.viewing.description ?? '' },
+            { label: 'Starts', value: formatBcDate(actions.viewing.startDate) },
+            { label: 'Ends', value: formatBcDate(actions.viewing.endDate) },
+          ]}
+        />
       )}
     </TablePage>
   )
 }
 
 /**
- * New academic year — inserts through AL API page 50184.
+ * Adds or edits an academic year through AL API page 50184.
  *
  * Dates are `Edm.Date` in the page, so they travel as ISO days. An end date before
  * the start is refused by the API's schema and by AL, so it is also refused here
  * before the round trip.
  */
-function AddAcademicYearModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const [code, setCode] = useState('')
-  const [description, setDescription] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+function AddAcademicYearModal({
+  onClose,
+  onSaved,
+  academicYear,
+}: {
+  onClose: () => void
+  onSaved: () => void
+  academicYear?: AcademicYear
+}) {
+  const [code, setCode] = useState(academicYear?.code ?? '')
+  const [description, setDescription] = useState(academicYear?.description ?? '')
+  const [startDate, setStartDate] = useState(academicYear?.startDate ?? '')
+  const [endDate, setEndDate] = useState(academicYear?.endDate ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1576,12 +1876,20 @@ function AddAcademicYearModal({ onClose, onSaved }: { onClose: () => void; onSav
     setSaving(true)
     setError(null)
     try {
-      await api.academicYears.create({
-        code: code.trim(),
-        description: description.trim() === '' ? undefined : description.trim(),
-        startDate: startDate === '' ? undefined : startDate,
-        endDate: endDate === '' ? undefined : endDate,
-      })
+      if (academicYear) {
+        await api.academicYears.update(academicYear.code, {
+          description: description.trim(),
+          startDate: startDate || null,
+          endDate: endDate || null,
+        })
+      } else {
+        await api.academicYears.create({
+          code: code.trim(),
+          description: description.trim() === '' ? undefined : description.trim(),
+          startDate: startDate === '' ? undefined : startDate,
+          endDate: endDate === '' ? undefined : endDate,
+        })
+      }
       onSaved()
     } catch (err) {
       setError(apiErrorMessage(err))
@@ -1591,8 +1899,8 @@ function AddAcademicYearModal({ onClose, onSaved }: { onClose: () => void; onSav
   }
 
   return (
-    <FormModal title="Add academic year" submitLabel="Create academic year" onClose={onClose} onSubmit={save} saving={saving} error={error}>
-      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026/27" /></label>
+    <FormModal title={academicYear ? 'Edit academic year' : 'Add academic year'} submitLabel={academicYear ? 'Save changes' : 'Create academic year'} onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026/27" disabled={Boolean(academicYear)} /></label>
       <label className="field"><span className="field-label">Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} /></label>
       <div className="form-grid two">
         <label>Starts<input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
@@ -1606,14 +1914,17 @@ export function SemestersPage({ role }: PageProps) {
   const { status, data, error, reload } = useApi(() => api.semesters.list({ top: 100 }), [])
   const rows = data?.items ?? []
   const [adding, setAdding] = useState(false)
+  const canManage = role === 'System Administrator' || role === 'Registrar'
+  const actions = useAcademicActions<Semester>('semester', (code) => api.semesters.delete(code), reload)
 
   return (
     <TablePage
       eyebrow="Academic setup"
       title="Semesters"
       subtitle="Teaching terms as stored in Business Central."
-      action={(role === 'System Administrator' || role === 'Registrar') ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button> : undefined}
+      action={canManage ? <button className="button primary" onClick={() => setAdding(true)}><Plus /> Add semester</button> : undefined}
     >
+      {actions.actionError && <div className="form-error-banner" role="alert">{actions.actionError}</div>}
       <RecordTable
         rows={rows}
         loading={status === 'loading'}
@@ -1630,30 +1941,65 @@ export function SemestersPage({ role }: PageProps) {
           { label: 'Academic year', text: (s) => s.academicYearCode ?? '', render: (s) => s.academicYearCode ?? '—' },
           { label: 'Starts', text: (s) => s.startDate ?? '', render: (s) => formatBcDate(s.startDate) },
           { label: 'Ends', text: (s) => s.endDate ?? '', render: (s) => formatBcDate(s.endDate) },
+          AcademicActionsColumn<Semester>({
+            canManage,
+            busy: actions.deleting,
+            onView: actions.setViewing,
+            onEdit: actions.setEditing,
+            onDelete: actions.remove,
+          }),
         ]}
       />
       {adding && (
         <AddSemesterModal onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload() }} />
+      )}
+      {actions.editing && (
+        <AddSemesterModal
+          semester={actions.editing}
+          onClose={() => actions.setEditing(null)}
+          onSaved={() => { actions.setEditing(null); reload() }}
+        />
+      )}
+      {actions.viewing && (
+        <RecordDetailsModal
+          title="Semester details"
+          onClose={() => actions.setViewing(null)}
+          details={[
+            { label: 'Code', value: actions.viewing.code },
+            { label: 'Description', value: actions.viewing.description ?? '' },
+            { label: 'Academic year', value: actions.viewing.academicYearCode ?? '' },
+            { label: 'Starts', value: formatBcDate(actions.viewing.startDate) },
+            { label: 'Ends', value: formatBcDate(actions.viewing.endDate) },
+          ]}
+        />
       )}
     </TablePage>
   )
 }
 
 /**
- * New semester — inserts through AL API page 50185.
+ * Adds or edits a semester through AL API page 50185.
  *
  * A semester must exist before `CreateSemesterRegistration` will accept a code, so
  * this form is the step that unblocks student registration for a term. The
  * academic year is suggested from the years Business Central actually holds; AL
  * rejects a semester that points at one that does not exist.
  */
-function AddSemesterModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+function AddSemesterModal({
+  onClose,
+  onSaved,
+  semester,
+}: {
+  onClose: () => void
+  onSaved: () => void
+  semester?: Semester
+}) {
   const academicYears = useApi(() => api.academicYears.list({ top: 100 }), [])
-  const [code, setCode] = useState('')
-  const [description, setDescription] = useState('')
-  const [academicYearCode, setAcademicYearCode] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  const [code, setCode] = useState(semester?.code ?? '')
+  const [description, setDescription] = useState(semester?.description ?? '')
+  const [academicYearCode, setAcademicYearCode] = useState(semester?.academicYearCode ?? '')
+  const [startDate, setStartDate] = useState(semester?.startDate ?? '')
+  const [endDate, setEndDate] = useState(semester?.endDate ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -1665,13 +2011,22 @@ function AddSemesterModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
     setSaving(true)
     setError(null)
     try {
-      await api.semesters.create({
-        code: code.trim(),
-        description: description.trim() === '' ? undefined : description.trim(),
-        academicYearCode: academicYearCode.trim() === '' ? undefined : academicYearCode.trim(),
-        startDate: startDate === '' ? undefined : startDate,
-        endDate: endDate === '' ? undefined : endDate,
-      })
+      if (semester) {
+        await api.semesters.update(semester.code, {
+          description: description.trim(),
+          academicYearCode: academicYearCode.trim() || null,
+          startDate: startDate || null,
+          endDate: endDate || null,
+        })
+      } else {
+        await api.semesters.create({
+          code: code.trim(),
+          description: description.trim() === '' ? undefined : description.trim(),
+          academicYearCode: academicYearCode.trim() === '' ? undefined : academicYearCode.trim(),
+          startDate: startDate === '' ? undefined : startDate,
+          endDate: endDate === '' ? undefined : endDate,
+        })
+      }
       onSaved()
     } catch (err) {
       setError(apiErrorMessage(err))
@@ -1681,8 +2036,8 @@ function AddSemesterModal({ onClose, onSaved }: { onClose: () => void; onSaved: 
   }
 
   return (
-    <FormModal title="Add semester" submitLabel="Create semester" onClose={onClose} onSubmit={save} saving={saving} error={error}>
-      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026S1" /></label>
+    <FormModal title={semester ? 'Edit semester' : 'Add semester'} submitLabel={semester ? 'Save changes' : 'Create semester'} onClose={onClose} onSubmit={save} saving={saving} error={error}>
+      <label className="field"><span className="field-label">Code *</span><input value={code} onChange={(e) => setCode(e.target.value)} maxLength={10} placeholder="e.g. 2026S1" disabled={Boolean(semester)} /></label>
       <label className="field"><span className="field-label">Description</span><input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} placeholder="e.g. September 2026 semester" /></label>
       <label className="field">
         <span className="field-label">Academic year</span>

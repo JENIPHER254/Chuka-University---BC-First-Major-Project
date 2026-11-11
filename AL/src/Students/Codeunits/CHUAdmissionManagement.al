@@ -21,7 +21,43 @@ codeunit 50168 "CHU Admission Management"
     begin
         Application.Get(ApplicationNo);
         CheckAdmissionEligibility(Application);
-        CreateStudentAndCustomer(Application);
+        EnsureAdmittedCustomer(Application);
+    end;
+
+    procedure CreateApplicantCustomer(ApplicationNo: Code[20]): Code[20]
+    var
+        Application: Record "CHU Application";
+        Customer: Record Customer;
+        SetupMgt: Codeunit "CHU Setup Management";
+    begin
+        Application.Get(ApplicationNo);
+        if Application.Status <> Application.Status::Draft then
+            Application.FieldError(Status, 'must be Draft when the applicant customer is created');
+
+        SetupMgt.CheckAdmissionSetup();
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        if Customer.FindFirst() then
+            exit(Customer."No.");
+
+        CheckCustomerNationalId(Application);
+        CreateStudentAndCustomer(
+            Application,
+            Customer."CHU Admission Status"::"Not Admitted",
+            0D);
+
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        Customer.FindFirst();
+        exit(Customer."No.");
+    end;
+
+    procedure CustomerNoForApplication(ApplicationNo: Code[20]): Code[20]
+    var
+        Customer: Record Customer;
+    begin
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        if not Customer.FindFirst() then
+            Error('No customer exists for application %1.', ApplicationNo);
+        exit(Customer."No.");
     end;
 
     local procedure CheckAdmissionEligibility(var Application: Record "CHU Application")
@@ -38,27 +74,50 @@ codeunit 50168 "CHU Admission Management"
         if Application."Application Fee Status" = Application."Application Fee Status"::"Not Paid" then
             Application.FieldError("Application Fee Status", 'must be paid or waived');
 
-        // Side 1: the application cannot admit twice.
         Customer.SetRange("CHU Application No.", Application."Application No.");
-        if not Customer.IsEmpty() then begin
-            Customer.FindFirst();
-            Error('Application %1 has already been admitted (customer %2).', Application."Application No.", Customer."No.");
+        if Customer.FindFirst() then begin
+            if Customer."CHU National ID No." <> Application."National ID No." then
+                Error('The customer linked to application %1 does not match the applicant National ID.', Application."Application No.");
+            exit;
         end;
 
-        // Side 2: the person cannot be admitted twice via two applications.
-        // Passport-only applicants are not caught here (no passport field on
-        // the student record); National ID dedupe covers the mainstream.
-        if Application."National ID No." <> '' then begin
-            Customer.Reset();
-            Customer.SetRange("CHU National ID No.", Application."National ID No.");
-            if not Customer.IsEmpty() then begin
-                Customer.FindFirst();
-                Error('A student with National ID %1 already exists (%2).', Application."National ID No.", Customer."No.");
-            end;
-        end;
+        CheckCustomerNationalId(Application);
     end;
 
-    local procedure CreateStudentAndCustomer(var Application: Record "CHU Application")
+    local procedure EnsureAdmittedCustomer(var Application: Record "CHU Application")
+    var
+        Customer: Record Customer;
+    begin
+        Customer.SetRange("CHU Application No.", Application."Application No.");
+        if Customer.FindFirst() then begin
+            Customer."CHU Admission Date" := WorkDate();
+            Customer."CHU Admission Status" := Customer."CHU Admission Status"::"Pending Admission";
+            Customer.Modify(true);
+            exit;
+        end;
+
+        CreateStudentAndCustomer(
+            Application,
+            Customer."CHU Admission Status"::"Pending Admission",
+            WorkDate());
+    end;
+
+    local procedure CheckCustomerNationalId(Application: Record "CHU Application")
+    var
+        Customer: Record Customer;
+    begin
+        if Application."National ID No." = '' then
+            exit;
+
+        Customer.SetRange("CHU National ID No.", Application."National ID No.");
+        if Customer.FindFirst() then
+            Error('A student with National ID %1 already exists (%2).', Application."National ID No.", Customer."No.");
+    end;
+
+    local procedure CreateStudentAndCustomer(
+        var Application: Record "CHU Application";
+        AdmissionStatus: Enum "CHU Admission Status";
+        AdmissionDate: Date)
     var
         Customer: Record Customer;
         NoSeries: Codeunit "No. Series";
@@ -92,8 +151,8 @@ codeunit 50168 "CHU Admission Management"
         Customer."CHU Programme Code" := Application."Programme Code";
         Customer."CHU Academic Year Code" := Application."Academic Year Code";
         Customer."CHU Application No." := Application."Application No.";
-        Customer."CHU Admission Date" := WorkDate();
-        Customer."CHU Admission Status" := Customer."CHU Admission Status"::"Pending Admission";
+        Customer."CHU Admission Date" := AdmissionDate;
+        Customer."CHU Admission Status" := AdmissionStatus;
         Customer."CHU Student Blocked" := false;
         Customer.Insert(true);
     end;

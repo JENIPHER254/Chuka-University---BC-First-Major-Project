@@ -2,7 +2,7 @@
 /// <summary>
 /// Module 10. Read-only access to academic master data, included by every
 /// role permission set via IncludedPermissionSets so the list stays in one
-/// place. Editing master data belongs to the Administrator set only.
+/// place. Write access is granted separately to the Registrar and Administrator.
 /// </summary>
 permissionset 50175 "CHU Master Data Read"
 {

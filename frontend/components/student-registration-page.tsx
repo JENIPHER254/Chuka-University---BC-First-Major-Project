@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { CheckCircle2, Clock3, FileText } from 'lucide-react'
 
 import { AuthBrand, AuthShell } from '@/components/auth-shell'
-import { getSession, onSessionChange, validateEmail, validatePassword } from '@/lib/auth'
+import { getSession, onSessionChange, validateEmail } from '@/lib/auth'
 import { api, type PublicApplicationResult } from '@/lib/api/endpoints'
 import { apiErrorMessage } from '@/lib/api/client'
 import { useApi } from '@/lib/api/hooks'
@@ -20,14 +20,13 @@ import { useApi } from '@/lib/api/hooks'
  * the public catalogue endpoints; nothing in the dropdowns is hardcoded.
  *
  * The API creates a Draft application through the same AL operation the staff form
- * uses and creates the applicant's inactive portal account. The confirmation says
- * exactly that: the application is received, the fee is still due, and sign-in works
- * once an administrator approves the account.
+ * uses, creates the applicant's Business Central Customer and emails a one-time
+ * password setup link. The account stays inactive until application approval.
  */
 
 type FormValues = {
   // Account
-  name: string; email: string; password: string; confirm: string
+  name: string; email: string
   // Personal information
   firstName: string; middleName: string; lastName: string; dob: string; gender: string; nationality: string; nationalId: string
   // Contact details
@@ -39,7 +38,7 @@ type FormValues = {
 }
 
 const initial: FormValues = {
-  name: '', email: '', password: '', confirm: '',
+  name: '', email: '',
   firstName: '', middleName: '', lastName: '', dob: '', gender: '', nationality: '', nationalId: '',
   phone: '', address: '', nextOfKinName: '', nextOfKinPhone: '',
   programmeCode: '', intake: '', academicYear: '',
@@ -47,7 +46,7 @@ const initial: FormValues = {
 }
 
 const STEPS = [
-  { title: 'Account', hint: 'Create your portal sign-in.' },
+  { title: 'Account', hint: 'Your portal sign-in link will be sent by email.' },
   { title: 'Personal', hint: 'Legal details as they appear on official documents.' },
   { title: 'Contact', hint: 'How the admissions office reaches you.' },
   { title: 'Programme', hint: 'Choose your course and intake.' },
@@ -122,8 +121,6 @@ export default function RegisterPage() {
       return onlyIfInvalid({
         name: v.name.trim().length < 2 ? 'Enter your full name.' : undefined,
         email: validateEmail(v.email) ?? undefined,
-        password: validatePassword(v.password) ?? undefined,
-        confirm: v.confirm !== v.password ? 'Passwords do not match.' : undefined,
       })
     }
     if (index === 1) {
@@ -209,7 +206,6 @@ export default function RegisterPage() {
         parentGuardianPhone: values.nextOfKinPhone.trim() || undefined,
         programmeCode: values.programmeCode,
         academicYearCode: values.academicYear,
-        password: values.password,
       })
 
       setSubmitted(result)
@@ -242,14 +238,12 @@ export default function RegisterPage() {
             <div>
               <strong>Pending approval</strong>
               <p>
-                {programmeLabel(programmes, values.programmeCode) || values.programmeCode} · {values.academicYear}. Your
-                portal account
-                {submitted.account?.created
-                  ? ' has been created and is inactive'
-                  : submitted.account?.existing
-                    ? ' already exists; it becomes active once an administrator approves your application'
-                    : ' will be created by the admissions office'}.
-                You can sign in once an administrator approves it and registers you for units.
+                {programmeLabel(programmes, values.programmeCode) || values.programmeCode} · {values.academicYear}.
+                {submitted.account?.customerNo && <> Your Business Central Customer number is <strong>{submitted.account.customerNo}</strong>.</>}
+                {submitted.account?.setupEmailSent
+                  ? ` A one-time password setup link was sent to ${values.email}.`
+                  : ' Check the notice below for the status of your portal account setup.'}
+                Your account becomes available for sign-in after the application is approved.
               </p>
             </div>
           </div>
@@ -283,7 +277,7 @@ export default function RegisterPage() {
       {step === 0 && (
         <section className="wizard-panel">
           <h3>Create your account</h3>
-          <p className="muted">Your portal sign-in. It stays inactive until an administrator approves your application.</p>
+          <p className="muted">We will email you a one-time link to choose your password. Sign-in is enabled after your application is approved.</p>
           <div className="form-grid two">
             <label className="form-field">Full Name *
               <input value={values.name} onChange={(e) => setName(e.target.value)} className={errors.name ? 'invalid' : ''} placeholder="e.g. Amina Wanjiku Mumo" autoComplete="name" />
@@ -292,14 +286,6 @@ export default function RegisterPage() {
             <label className="form-field">Email Address *
               <input type="email" value={values.email} onChange={(e) => set('email', e.target.value)} className={errors.email ? 'invalid' : ''} placeholder="you@chuka.ac.ke" autoComplete="email" />
               {errors.email && <span className="field-error">{errors.email}</span>}
-            </label>
-            <label className="form-field">Password *
-              <input type="password" value={values.password} onChange={(e) => set('password', e.target.value)} className={errors.password ? 'invalid' : ''} placeholder="At least 8 characters" autoComplete="new-password" />
-              {errors.password && <span className="field-error">{errors.password}</span>}
-            </label>
-            <label className="form-field">Confirm Password *
-              <input type="password" value={values.confirm} onChange={(e) => set('confirm', e.target.value)} className={errors.confirm ? 'invalid' : ''} placeholder="Repeat password" autoComplete="new-password" />
-              {errors.confirm && <span className="field-error">{errors.confirm}</span>}
             </label>
           </div>
         </section>

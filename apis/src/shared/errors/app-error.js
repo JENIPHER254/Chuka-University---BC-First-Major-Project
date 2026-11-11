@@ -82,6 +82,31 @@ export class TooManyRequestsError extends AppError {
   }
 }
 
+export class EmailNotConfiguredError extends AppError {
+  constructor() {
+    super({
+      message: 'Password recovery email is not configured. Contact the university administrator.',
+      code: 'EMAIL_NOT_CONFIGURED',
+      status: 503,
+      expose: true,
+    });
+    this.name = 'EmailNotConfiguredError';
+  }
+}
+
+export class EmailDeliveryError extends AppError {
+  constructor(cause) {
+    super({
+      message: 'The password recovery email could not be sent. Try again later.',
+      code: 'EMAIL_DELIVERY_FAILED',
+      status: 502,
+      cause,
+      expose: true,
+    });
+    this.name = 'EmailDeliveryError';
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message = 'You are not allowed to perform this operation') {
     super({ message, code: 'FORBIDDEN', status: 403 });

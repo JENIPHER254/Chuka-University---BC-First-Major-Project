@@ -2,12 +2,11 @@
 /// Module 12. Permissions for the Node.js integration's Business Central service
 /// account ONLY.
 ///
-/// This is the set that lets the API manage portal accounts: read the account rows,
-/// create/modify them, and execute the credential procedures on codeunit 50161
-/// (including GetPasswordHash). It is deliberately NOT included by any portal role
-/// permission set and NOT assignable, so it cannot be handed to a human or to a
-/// portal account by accident — a BC administrator assigns it to the service
-/// account directly.
+/// This set lets the API create public applications and their pending Customers,
+/// bootstrap the required University Setup number series, manage portal accounts,
+/// and execute the credential procedures on codeunit 50161. It is not included
+/// by any human portal role permission set; a BC administrator assigns it only
+/// to the non-interactive API service account.
 ///
 /// Standard Business Central users, permission sets and authentication are not
 /// referenced here at all.
@@ -15,11 +14,28 @@
 permissionset 50162 "CHU Portal API"
 {
     Caption = 'Chuka Portal API';
-    Assignable = false;
+    Assignable = true;
 
     Permissions =
         tabledata "CHU Portal User" = RIMD,
         tabledata "Gen. Journal Line" = RIMD,
+        tabledata "CHU Application" = RIM,
+        tabledata "CHU Programme" = R,
+        tabledata "CHU Academic Year" = R,
+        tabledata "CHU University Setup" = RIM,
+        tabledata Customer = RIM,
+        tabledata "Customer Posting Group" = R,
+        tabledata "Gen. Business Posting Group" = R,
+        tabledata "VAT Business Posting Group" = R,
+        tabledata "No. Series" = RIM,
+        tabledata "No. Series Line" = RIM,
+        tabledata "Gen. Journal Template" = RIM,
+        tabledata "Gen. Journal Batch" = RIM,
+        codeunit "CHU Application Intake" = X,
+        codeunit "CHU Admission Management" = X,
+        codeunit "CHU Setup Management" = X,
+        codeunit "No. Series" = X,
+        codeunit "CHU Admissions API" = X,
         page "CHU Portal Users" = X,
         page "CHU Portal User Card" = X,
         page "CHU API Portal User" = X,

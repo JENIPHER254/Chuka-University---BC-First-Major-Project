@@ -9,6 +9,7 @@ import {
   listUnitsBodySchema,
   listUnitsQuerySchema,
   unitCodeBodySchema,
+  updateUnitBodySchema,
 } from './units.validation.js';
 
 export function createUnitsRouter({ academic }) {
@@ -37,6 +38,18 @@ export function createUnitsRouter({ academic }) {
     authorize(ROLES.REGISTRAR, ROLES.ADMIN),
     validateRequest({ body: createUnitBodySchema }),
     controller.create,
+  );
+  router.patch(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: unitCodeBodySchema, body: updateUnitBodySchema }),
+    controller.update,
+  );
+  router.delete(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: unitCodeBodySchema }),
+    controller.delete,
   );
 
   router.post(

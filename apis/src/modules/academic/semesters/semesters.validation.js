@@ -38,6 +38,20 @@ export const createSemesterBodySchema = z
     { message: 'endDate cannot be before startDate', path: ['endDate'] },
   );
 
+export const updateSemesterBodySchema = z.strictObject({
+  description: z.string().trim().max(100).nullable().optional(),
+  academicYearCode: z.string().trim().min(1).max(10).nullable().optional(),
+  startDate: isoDate.nullable().optional(),
+  endDate: isoDate.nullable().optional(),
+})
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'Give at least one field to update',
+  })
+  .refine(
+    (body) => !body.startDate || !body.endDate || body.endDate >= body.startDate,
+    { message: 'endDate cannot be before startDate', path: ['endDate'] },
+  );
+
 /** GET twin of `listSemestersBodySchema` (see shared/utils/query-params.js). */
 export const listSemestersQuerySchema = z.strictObject({
   academicYearCode: textParam(20).optional(),

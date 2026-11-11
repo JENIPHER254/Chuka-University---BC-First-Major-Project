@@ -1,7 +1,7 @@
 
 /// <summary>
-/// Module 11. students (admitted) entity, read-only; admissions happen only
-/// through the Dean-approval transaction.
+/// Module 11. Admitted students, read-only. Applicant Customer cards are created
+/// at application time but remain outside this entity until admitted.
 /// </summary>
 page 50188 "CHU API Student"
 {
@@ -13,7 +13,7 @@ page 50188 "CHU API Student"
     EntityName = 'student';
     EntitySetName = 'students';
     SourceTable = Customer;
-    SourceTableView = where("CHU Application No." = filter(<> ''));
+    SourceTableView = where("CHU Application No." = filter(<> ''), "CHU Admission Status" = filter(<> "Not Admitted"));
     DelayedInsert = false;
     InsertAllowed = false;
     DeleteAllowed = false;

@@ -9,6 +9,7 @@ import {
   listSemestersBodySchema,
   listSemestersQuerySchema,
   semesterCodeBodySchema,
+  updateSemesterBodySchema,
 } from './semesters.validation.js';
 
 export function createSemestersRouter({ academic }) {
@@ -38,6 +39,18 @@ export function createSemestersRouter({ academic }) {
     authorize(ROLES.REGISTRAR, ROLES.ADMIN),
     validateRequest({ body: createSemesterBodySchema }),
     controller.create,
+  );
+  router.patch(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: semesterCodeBodySchema, body: updateSemesterBodySchema }),
+    controller.update,
+  );
+  router.delete(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: semesterCodeBodySchema }),
+    controller.delete,
   );
 
   router.post(

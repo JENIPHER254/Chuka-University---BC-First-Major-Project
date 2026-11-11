@@ -35,6 +35,19 @@ export const createAcademicYearBodySchema = z
     { message: 'endDate cannot be before startDate', path: ['endDate'] },
   );
 
+export const updateAcademicYearBodySchema = z.strictObject({
+  description: z.string().trim().max(100).nullable().optional(),
+  startDate: isoDate.nullable().optional(),
+  endDate: isoDate.nullable().optional(),
+})
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'Give at least one field to update',
+  })
+  .refine(
+    (body) => !body.startDate || !body.endDate || body.endDate >= body.startDate,
+    { message: 'endDate cannot be before startDate', path: ['endDate'] },
+  );
+
 /** GET twin of `listAcademicYearsBodySchema` (see shared/utils/query-params.js). */
 export const listAcademicYearsQuerySchema = z.strictObject({
   top: intParam(1, 100, 50),

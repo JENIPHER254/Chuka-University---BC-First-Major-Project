@@ -70,6 +70,20 @@ test('reads one record by key and forwards OData query options', async () => {
   );
 });
 
+test('only academic master-data sets can be updated or deleted', async () => {
+  const { client, calls } = makeClient(() => emptyResponse());
+
+  await assert.rejects(
+    () => client.update('studentCharges', 'TUITION01', { amount: 1 }),
+    /not editable academic master data/,
+  );
+  await assert.rejects(
+    () => client.deleteOne('studentCharges', 'TUITION01'),
+    /not editable academic master data/,
+  );
+  assert.equal(calls.length, 0, 'disallowed entity sets must not reach Business Central');
+});
+
 test('attaches the basic authorization header to every request', async () => {
   const { client, calls } = makeClient(() => jsonResponse(odataCollection([])));
 

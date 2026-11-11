@@ -24,5 +24,17 @@ export function createUnitsController({ service }) {
         status: 201,
       });
     },
+
+    async update(req, res) {
+      const { code } = req.validated.params;
+      const unit = await service.update(code, req.validated.body);
+      return sendSuccess(res, { data: unit, message: 'Unit updated successfully' });
+    },
+
+    async delete(req, res) {
+      const { code } = req.validated.params;
+      await service.delete(code);
+      return sendSuccess(res, { message: 'Unit deleted successfully' });
+    },
   };
 }

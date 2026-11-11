@@ -28,5 +28,17 @@ export function createAcademicYearsController({ service }) {
         status: 201,
       });
     },
+
+    async update(req, res) {
+      const { code } = req.validated.params;
+      const academicYear = await service.update(code, req.validated.body);
+      return sendSuccess(res, { data: academicYear, message: 'Academic year updated successfully' });
+    },
+
+    async delete(req, res) {
+      const { code } = req.validated.params;
+      await service.delete(code);
+      return sendSuccess(res, { message: 'Academic year deleted successfully' });
+    },
   };
 }

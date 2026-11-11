@@ -7,9 +7,8 @@ import { sendSuccess } from '../../shared/responses/respond.js';
  * body carries `expiresIn` so the frontend can refresh before expiry instead of
  * discovering a 401 mid-workflow.
  *
- * The reset response is deliberately identical for a known and an unknown account:
- * this endpoint must not become a way to discover which staff emails exist. It says
- * "if the account exists", and the server log records what actually happened.
+ * The reset request response is deliberately identical for a known and an unknown
+ * account so it cannot be used to discover registered email addresses.
  */
 export function createAuthController({ authService, passwordService }) {
   return {
@@ -47,14 +46,26 @@ export function createAuthController({ authService, passwordService }) {
       });
     },
 
-    async resetPassword(req, res) {
-      const { email, newPassword } = req.validated.body;
+    async requestPasswordReset(req, res) {
+      const { email } = req.validated.body;
 
-      await passwordService.reset({ email, newPassword, callerKey: req.ip ?? 'unknown' });
+      await passwordService.requestReset({ email, callerKey: req.ip ?? 'unknown' });
+
+      return sendSuccess(res, {
+        data: { requested: true },
+        message: 'If an active account matches that email, a password reset link has been sent.',
+      });
+    },
+
+    async completePasswordReset(req, res) {
+      await passwordService.completeReset({
+        ...req.validated.body,
+        callerKey: req.ip ?? 'unknown',
+      });
 
       return sendSuccess(res, {
         data: { reset: true },
-        message: 'If that account exists, its password has been reset. Sign in with the new password.',
+        message: 'Password reset successfully. You can now sign in with your new password.',
       });
     },
 

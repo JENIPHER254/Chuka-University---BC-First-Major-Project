@@ -1,5 +1,5 @@
 /**
- * CORS configuration for the future React frontend.
+ * CORS configuration for the staff frontend and separate Student Portal.
  *
  * Only the explicitly configured origin(s) are allowed, and credentials are
  * off: the browser never holds Business Central credentials, and the API does

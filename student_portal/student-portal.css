@@ -1,0 +1,260 @@
+body.student-portal-app {
+    color-scheme: light;
+    --ink: #2b180f;
+    --muted: #775f50;
+    --line: #eadfd6;
+    --bg: #fbf8f4;
+    --green: #dc7908;
+    --green-dark: #a94d05;
+    --gold: #c98231;
+    --navy: #3a1c0c;
+    background: var(--bg);
+    color: var(--ink);
+}
+
+.student-portal-app .recovery-success-banner {
+    padding: 14px 16px;
+    border: 1px solid #cfe7d7;
+    border-radius: 8px;
+    background: #f0faf2;
+    color: #245d35;
+    line-height: 1.6;
+}
+
+.student-portal-app .recovery-success-banner a {
+    color: #245d35;
+    font-weight: 700;
+}
+
+.student-portal-app .sidebar {
+    color: #f7eee7;
+}
+
+.student-portal-app .brand-mark {
+    color: var(--green);
+    background: #fffaf5;
+}
+
+.student-portal-app .brand span,
+.student-portal-app .nav-label {
+    color: #f2ad62;
+}
+
+.student-portal-app .nav-item {
+    color: #ead9ca;
+}
+
+.student-portal-app .nav-item:hover,
+.student-portal-app .nav-item.active,
+.student-portal-app .sidebar-footer:hover {
+    color: #fffaf5;
+    background: #653417;
+}
+
+.student-portal-app .nav-item.active {
+    box-shadow: inset 3px 0 0 #f0a13c;
+}
+
+.student-portal-app .sidebar-footer span,
+.student-portal-app .more {
+    color: #d3b39a;
+}
+
+.student-portal-app .user-menu {
+    box-shadow: 0 12px 30px rgba(58, 28, 12, 0.2);
+}
+
+.student-portal-app .user-menu button svg,
+.student-portal-app .icon-button,
+.student-portal-app .menu-button,
+.student-portal-app .more-button,
+.student-portal-app .row-action {
+    color: var(--muted);
+}
+
+.student-portal-app .avatar,
+.student-portal-app .avatar.small,
+.student-portal-app .applicant,
+.student-portal-app .empty-icon,
+.student-portal-app .progress-item.current span {
+    color: var(--green-dark);
+    background: #fff0dc;
+    border-color: #f1d2ad;
+}
+
+.student-portal-app .stat-card.blue,
+.student-portal-app .stat-card.green,
+.student-portal-app .stat-card.purple {
+    border-top-color: var(--green);
+}
+
+.student-portal-app .stat-card.amber {
+    border-top-color: var(--gold);
+}
+
+.student-portal-app .table-empty,
+.student-portal-app .form-grid label,
+.student-portal-app .profile-fields label,
+.student-portal-app .field-label,
+.student-portal-app .checkbox,
+.student-portal-app .modal-card .form-grid label,
+.student-portal-app .wizard-panel .form-grid label {
+    color: var(--muted);
+}
+
+.student-portal-app th {
+    background: #faf5ef;
+    color: var(--muted);
+}
+
+.student-portal-app td,
+.student-portal-app .stat-top,
+.student-portal-app .select-button,
+.student-portal-app .donut-legend,
+.student-portal-app .form-grid label,
+.student-portal-app .profile-fields label {
+    color: var(--muted);
+}
+
+.student-portal-app td,
+.student-portal-app .approval-row,
+.student-portal-app .profile-identity {
+    border-color: var(--line);
+}
+
+.student-portal-app .shortcut-list button,
+.student-portal-app .status-summary > div {
+    background: #fff;
+    border-color: var(--line);
+}
+
+.student-portal-app .shortcut-list button:hover,
+.student-portal-app .row-action:hover,
+.student-portal-app .pagination-page:hover,
+.student-portal-app .modal-close:hover,
+.student-portal-app .user-menu button:hover {
+    background: #fff3e5;
+}
+
+.student-portal-app .info-panel {
+    background: #fff7ec;
+    border-color: #f1dfca;
+}
+
+.student-portal-app .info-panel > svg,
+.student-portal-app .info-panel p {
+    color: #81552d;
+}
+
+.student-portal-app .status-summary > div,
+.student-portal-app .flow-action {
+    background: #fcf8f3;
+}
+
+.student-portal-app .pagination-button,
+.student-portal-app .pagination-controls select,
+.student-portal-app .select-button,
+.student-portal-app .search input,
+.student-portal-app .toolbar select,
+.student-portal-app .form-grid input,
+.student-portal-app .form-grid select,
+.student-portal-app .form-grid textarea,
+.student-portal-app .profile-fields input,
+.student-portal-app .state-preview,
+.student-portal-app .modal-card .form-grid input,
+.student-portal-app .modal-card .form-grid select,
+.student-portal-app .wizard-panel .form-grid input,
+.student-portal-app .wizard-panel .form-grid select,
+.student-portal-app .wizard-panel .form-grid textarea,
+.student-portal-app .auth-form input,
+.student-portal-app .auth-form select {
+    border-color: #e6d8cb;
+    color: var(--ink);
+    background-color: #fff;
+}
+
+.student-portal-app input:focus,
+.student-portal-app select:focus,
+.student-portal-app textarea:focus,
+.student-portal-app .pagination-controls select:focus,
+.student-portal-app .search input:focus,
+.student-portal-app .toolbar select:focus,
+.student-portal-app .modal-card .form-grid input:focus,
+.student-portal-app .modal-card .form-grid select:focus,
+.student-portal-app .wizard-panel .form-grid input:focus,
+.student-portal-app .wizard-panel .form-grid select:focus,
+.student-portal-app .wizard-panel .form-grid textarea:focus,
+.student-portal-app .auth-form input:focus,
+.student-portal-app .auth-form select:focus {
+    border-color: #dc8a33;
+    outline-color: #f9e3ca;
+}
+
+.student-portal-app input:disabled,
+.student-portal-app select:disabled,
+.student-portal-app textarea:disabled {
+    color: #806b5c;
+    background-color: #f7f1eb;
+}
+
+.student-portal-app .status-banner.approved {
+    background: #fff7ec;
+    border-color: #f1dfca;
+    color: #795019;
+}
+
+.student-portal-app .status-banner.approved svg {
+    color: var(--green);
+}
+
+.student-portal-app .badge-green {
+    color: #a94d05;
+    background: #fff0dc;
+}
+
+.student-portal-app .badge-amber {
+    color: #81552d;
+    background: #fff3e5;
+}
+
+.student-portal-app .view-button,
+.student-portal-app .view-button.approve {
+    color: var(--green-dark);
+    border-color: #f1d2ad;
+    background: #fff7ec;
+}
+
+.student-portal-app .footer {
+    color: #8d796a;
+}
+
+.student-portal-app .modal-backdrop {
+    background: rgba(58, 28, 12, 0.45);
+}
+
+.student-portal-app .auth-brand .brand-mark {
+    background: #fff0dc;
+}
+
+.student-portal-app .auth-visual {
+    background-color: #3a1c0c;
+}
+
+.student-portal-app .auth-visual:before {
+    background: linear-gradient(
+        160deg,
+        rgba(58, 28, 12, 0.94) 0%,
+        rgba(73, 35, 14, 0.9) 48%,
+        rgba(47, 22, 10, 0.95) 100%
+    );
+}
+
+.student-portal-app .auth-check {
+    color: #f2ad62;
+    background: rgba(242, 173, 98, 0.16);
+    border-color: rgba(242, 173, 98, 0.4);
+}
+
+.student-portal-app .auth-stats span {
+    color: #e7c4a4;
+}

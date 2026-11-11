@@ -24,5 +24,17 @@ export function createSemestersController({ service }) {
         status: 201,
       });
     },
+
+    async update(req, res) {
+      const { code } = req.validated.params;
+      const semester = await service.update(code, req.validated.body);
+      return sendSuccess(res, { data: semester, message: 'Semester updated successfully' });
+    },
+
+    async delete(req, res) {
+      const { code } = req.validated.params;
+      await service.delete(code);
+      return sendSuccess(res, { message: 'Semester deleted successfully' });
+    },
   };
 }

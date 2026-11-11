@@ -30,6 +30,9 @@ import {
 } from 'lucide-react'
 
 import { Badge, DataTable, StatCard } from '@/components/shared'
+import { apiErrorMessage } from '@/lib/api/client'
+import { api } from '@/lib/api/endpoints'
+import { useApi } from '@/lib/api/hooks'
 
 type PageSetter = (page: string) => void
 
@@ -38,9 +41,54 @@ type PageSetter = (page: string) => void
 /* ------------------------------------------------------------------ */
 
 export function AdminDashboard({ setPage }: { setPage: PageSetter }) {
-  // Counters are zero until Business Central is connected and returns real
-  // records. Nothing on this dashboard is invented any more.
-  const pending = 0
+  const [academicYearCode, setAcademicYearCode] = useState('')
+  const yearsQuery = useApi(() => api.academicYears.list({ top: 100 }), [])
+  const summaryQuery = useApi(
+    () => api.dashboard.summary({ academicYearCode: academicYearCode || undefined }),
+    [academicYearCode],
+  )
+  const usersQuery = useApi(() => api.users.list({ top: 100 }), [])
+  const years = yearsQuery.data?.items ?? []
+  const selectedYear = years.find((year) => year.code === academicYearCode)
+  const summary = summaryQuery.data
+  const users = usersQuery.data
+  const pending = summary?.applications.awaitingReview
+  const count = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString('en-US')
+  const errors = [
+    summaryQuery.status === 'error' ? { message: apiErrorMessage(summaryQuery.error), retry: summaryQuery.reload } : null,
+    usersQuery.status === 'error' ? { message: apiErrorMessage(usersQuery.error), retry: usersQuery.reload } : null,
+    yearsQuery.status === 'error' ? { message: apiErrorMessage(yearsQuery.error), retry: yearsQuery.reload } : null,
+  ].filter((error): error is { message: string; retry: () => void } => error !== null)
+
+  useEffect(() => {
+    if (academicYearCode || yearsQuery.status !== 'ready') return
+
+    const today = new Date().toISOString().slice(0, 10)
+    const currentYear = years.find(
+      (year) => year.startDate && year.startDate <= today && (!year.endDate || year.endDate >= today),
+    )
+    if (currentYear) setAcademicYearCode(currentYear.code)
+  }, [academicYearCode, years, yearsQuery.status])
+
+  const applicationsNote = selectedYear
+    ? `applications for ${selectedYear.description || selectedYear.code}`
+    : 'applications across all academic years'
+  const accountNote = usersQuery.status === 'ready'
+    ? users?.page?.truncated ? 'at least — Business Central page cap reached' : 'portal accounts in Business Central'
+    : usersQuery.status === 'error' ? 'could not load from Business Central' : 'loading from Business Central'
+  const studentNote = summaryQuery.status === 'ready'
+    ? summary?.students.truncated ? 'at least — Business Central page cap reached' : 'student records in Business Central'
+    : summaryQuery.status === 'error' ? 'could not load from Business Central' : 'loading from Business Central'
+  const applicationCountNote = summaryQuery.status === 'ready'
+    ? summary?.applications.truncated ? `at least — ${applicationsNote}` : applicationsNote
+    : summaryQuery.status === 'error' ? 'could not load from Business Central' : 'loading from Business Central'
+  const inactiveUsers = users?.items.filter((user) => !user.active).length
+  const inactiveNote = usersQuery.status === 'ready'
+    ? users?.page?.truncated ? 'at least — Business Central page cap reached' : 'inactive portal accounts'
+    : usersQuery.status === 'error' ? 'could not load from Business Central' : 'loading from Business Central'
+  const pendingNote = summaryQuery.status === 'ready'
+    ? 'submitted or with the Dean'
+    : summaryQuery.status === 'error' ? 'could not load from Business Central' : 'loading from Business Central'
 
   return (
     <>
@@ -53,27 +101,47 @@ export function AdminDashboard({ setPage }: { setPage: PageSetter }) {
         <button className="button primary" onClick={() => setPage('User Management')}><Plus /> Manage users</button>
       </div>
 
+      {errors.map((error, index) => (
+        <div className="form-error-banner" role="alert" key={`${index}-${error.message}`}>
+          {error.message} <button className="link-button" onClick={error.retry}>Retry</button>
+        </div>
+      ))}
+      {years.length > 0 && (
+        <div className="toolbar dashboard-year-filter">
+          <label htmlFor="admin-dashboard-year">Applications academic year</label>
+          <select
+            id="admin-dashboard-year"
+            value={academicYearCode}
+            onChange={(event) => setAcademicYearCode(event.target.value)}
+          >
+            <option value="">All academic years</option>
+            {years.map((year) => (
+              <option key={year.code} value={year.code}>{year.description || year.code}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="stat-grid">
-        <StatCard label="Total Users" value="0" note="not connected to Business Central yet" icon={Users} tone="green" />
-        <StatCard label="Student Registrations" value="0" note="not connected to Business Central yet" icon={GraduationCap} tone="green" />
-        <StatCard label="Pending Approvals" value={String(pending)} note="not connected to Business Central yet" icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Applications (2026/27)" value="0" note="not connected to Business Central yet" icon={FileText} tone="purple" />
-        <StatCard label="Inactive Accounts" value="0" note="not connected to Business Central yet" icon={AlertCircle} tone="red" />
+        <StatCard label="Total Users" value={count(users?.items.length)} note={accountNote} icon={Users} tone="green" showTrend={false} />
+        <StatCard label="Student Registrations" value={count(summary?.students.total)} note={studentNote} icon={GraduationCap} tone="green" showTrend={false} />
+        <StatCard label="Pending Approvals" value={count(pending)} note={pendingNote} icon={ClipboardCheck} tone="amber" showTrend={false} />
+        <StatCard label={`Applications (${selectedYear?.description || selectedYear?.code || 'All years'})`} value={count(summary?.applications.total)} note={applicationCountNote} icon={FileText} tone="purple" showTrend={false} />
+        <StatCard label="Inactive Accounts" value={count(inactiveUsers)} note={inactiveNote} icon={AlertCircle} tone="red" showTrend={false} />
       </div>
 
       <div className="content-grid">
         <section className="panel">
           <div className="panel-heading"><div><h3>Recent system activity</h3><p className="muted">Latest actions across modules</p></div><button className="more-button"><MoreHorizontal /></button></div>
           <div className="activity-feed">
-            <div className="table-empty">No system activity to show. Activity is recorded by the API and Business Central, which are not connected yet.</div>
+            <div className="table-empty">The activity feed is not available from Business Central yet.</div>
           </div>
         </section>
 
         <section className="panel">
-          <div className="panel-heading"><div><h3>Administration shortcuts</h3><p className="muted">Jump into common tasks</p></div><Badge tone="amber">{pending} pending</Badge></div>
+          <div className="panel-heading"><div><h3>Administration shortcuts</h3><p className="muted">Jump into common tasks</p></div><Badge tone="amber">{pending === undefined ? '—' : count(pending)} pending</Badge></div>
           <div className="shortcut-list">
-            <button onClick={() => setPage('User Management')}><Users /> Manage staff accounts</button>
-            <button onClick={() => setPage('User Management')}><CheckCircle2 /> Review student registrations<Badge tone="amber">{pending}</Badge></button>
+            <button onClick={() => setPage('User Management')}><Users /> Manage portal accounts</button>
+            <button onClick={() => setPage('Applications')}><CheckCircle2 /> Review pending approvals<Badge tone="amber">{pending === undefined ? '—' : count(pending)}</Badge></button>
             <button onClick={() => setPage('Applications')}><FileText /> Applications register</button>
             <button onClick={() => setPage('Admitted Students')}><GraduationCap /> Admitted students</button>
             <button onClick={() => setPage('System Settings')}><LayoutDashboard /> System settings</button>

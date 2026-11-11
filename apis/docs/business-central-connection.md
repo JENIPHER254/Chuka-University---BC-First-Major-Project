@@ -22,7 +22,7 @@ different company identifiers**.
 | Company scoped by | **GUID** (`BC_COMPANY_ID`) | **name** (`BC_COMPANY_NAME`) |
 | Registration needed | none — API pages ship with the extension | yes: Web Services page, Object Type `Code Unit`, ID `50193` |
 | Written code | `bc.urls.js → apiPageUrl()` | `bc.urls.js → actionUrl()` |
-| HTTP method | `GET`, plus `POST`/`PATCH`/`DELETE` on the 5 writable sets | `POST` (OData V4 unbound actions) |
+| HTTP method | `GET`; `POST` on 5 writable sets; `PATCH`/`DELETE` on the 4 academic master-data sets | `POST` (OData V4 unbound actions) |
 
 Examples:
 
@@ -165,12 +165,23 @@ Two practical consequences:
    exposes `semesterCode`. The mapper reads either spelling, so the Node layer keeps
    working against an instance that still runs the older extension.
 
-Twelve operations in codeunit 50193 (all delegating to the dedicated codeunits, so
+Seventeen operations in codeunit 50193 (all delegating to the dedicated codeunits, so
 validation lives in exactly one place):
 
-`CreateApplication`, `SubmitApplication`, `ApproveAsHOD`, `RejectAsHOD`, `ApproveAsDean`, `RejectAsDean`,
-`StudentNoForApplication`, `CreateSemesterRegistration`, `RegisterUnit`,
-`CommitRegistration`, `GenerateStudentInvoice`, `CreateCreditMemo`.
+`CreateApplication`, `CreatePublicApplication`, `SubmitApplication`,
+`ConfirmApplicationPayment`, `IssueAdmissionLetter`, `SignAdmissionLetter`,
+`ApproveAsHOD`, `RejectAsHOD`, `ApproveAsDean`, `RejectAsDean`,
+`StudentNoForApplication`, `CustomerNoForApplication`,
+`CreateSemesterRegistration`, `RegisterUnit`, `CommitRegistration`,
+`GenerateStudentInvoice`, `CreateCreditMemo`.
+
+Public registration calls `CreatePublicApplication`, which creates the Draft
+application and pending Customer in the same AL transaction. The Node API then
+creates an inactive Student portal account and emails a one-time password setup
+link; the student cannot sign in until approval. Assign the non-interactive BC
+service account the `CHU Portal API` permission set (50162). It includes the
+minimum custom-table and setup permissions required by this operation and is not
+included in staff or Student role permission sets.
 
 `AL/docs/api-catalog.md` lists their parameters, return values and failure modes.
 
@@ -237,9 +248,10 @@ Error translation:
    `GET …/companies` succeeds; the probe prints the list and marks the configured id.
 3. **Publisher 50193 as a web service** (`admissionActions` or another name) — needed
    before any write endpoint can be built.
-4. **Effective permissions of the service user.** Demo data (`CRONUS`) has all
-   permissions; a production company may not grant the AL permission sets
-   (50169–50175) to a service account, which would surface as 401/403 at runtime.
+4. **Effective permissions of the service user.** Assign the `CHU Portal API`
+   permission set (50162) to the non-interactive service account. Staff role
+   permission sets (50169–50175) are not substitutes for this integration set;
+   missing service-account rights surface as 401/403 at runtime.
 
 If the instance is later switched to `NavUserPassword`, `BC_AUTH_MODE=basic` with a
 web service access key becomes usable with no code change — that mode is already

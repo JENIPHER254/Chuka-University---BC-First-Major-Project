@@ -144,15 +144,18 @@ export type PublicApplicationInput = {
   parentGuardianPhone?: string
   programmeCode: string
   academicYearCode: string
-  /** At least 8 characters; hashed by the API, never stored in the browser. */
-  password: string
 }
 
 export type PublicApplicationResult = {
   applicationNo: string
   application?: Application
-  /** The portal account created (inactive) for the applicant. */
-  account?: { created: boolean; existing: boolean }
+  /** The Business Central customer and inactive portal account for the applicant. */
+  account?: {
+    created: boolean
+    existing: boolean
+    customerNo: string
+    setupEmailSent: boolean
+  }
   warnings?: Warning[]
 }
 
@@ -290,6 +293,10 @@ export type ProgrammeInput = {
   upfrontPaymentPct?: number
 }
 
+export type ProgrammeUpdate = Omit<Partial<Omit<ProgrammeInput, 'code'>>, 'qualificationLevel'> & {
+  qualificationLevel?: string | null
+}
+
 /** Create payload for a unit (AL API page 50186). `creditHours` may be fractional. */
 export type UnitInput = {
   code: string
@@ -297,6 +304,8 @@ export type UnitInput = {
   creditHours?: number
   blocked?: boolean
 }
+
+export type UnitUpdate = Partial<Omit<UnitInput, 'code'>>
 
 /** Create payload for a semester (AL API page 50185). The academic year must exist. */
 export type SemesterInput = {
@@ -307,12 +316,25 @@ export type SemesterInput = {
   endDate?: string
 }
 
+export type SemesterUpdate = Omit<Partial<Omit<SemesterInput, 'code'>>, 'description' | 'academicYearCode' | 'startDate' | 'endDate'> & {
+  description?: string | null
+  academicYearCode?: string | null
+  startDate?: string | null
+  endDate?: string | null
+}
+
 /** Create payload for an academic year (AL API page 50184). Dates are ISO days. */
 export type AcademicYearInput = {
   code: string
   description?: string
   startDate?: string
   endDate?: string
+}
+
+export type AcademicYearUpdate = Omit<Partial<Omit<AcademicYearInput, 'code'>>, 'description' | 'startDate' | 'endDate'> & {
+  description?: string | null
+  startDate?: string | null
+  endDate?: string | null
 }
 
 /** AL `CHU Semester Registration` (page 50189). */
@@ -475,6 +497,17 @@ export const api = {
       )
       return result.data
     },
+
+    async update(code: string, input: AcademicYearUpdate): Promise<AcademicYear> {
+      return (await request<AcademicYear>(
+        `/api/v1/academic-years/${encodeURIComponent(code)}`,
+        { method: 'PATCH', body: input },
+      )).data
+    },
+
+    async delete(code: string): Promise<void> {
+      await request<never>(`/api/v1/academic-years/${encodeURIComponent(code)}`, { method: 'DELETE' })
+    },
   },
 
   programmes: {
@@ -488,6 +521,17 @@ export const api = {
     async create(input: ProgrammeInput): Promise<Programme> {
       return (await request<Programme>('/api/v1/programmes', { method: 'POST', body: input })).data
     },
+
+    async update(code: string, input: ProgrammeUpdate): Promise<Programme> {
+      return (await request<Programme>(
+        `/api/v1/programmes/${encodeURIComponent(code)}`,
+        { method: 'PATCH', body: input },
+      )).data
+    },
+
+    async delete(code: string): Promise<void> {
+      await request<never>(`/api/v1/programmes/${encodeURIComponent(code)}`, { method: 'DELETE' })
+    },
   },
 
   units: {
@@ -498,6 +542,17 @@ export const api = {
     async create(input: UnitInput): Promise<Unit> {
       return (await request<Unit>('/api/v1/units', { method: 'POST', body: input })).data
     },
+
+    async update(code: string, input: UnitUpdate): Promise<Unit> {
+      return (await request<Unit>(
+        `/api/v1/units/${encodeURIComponent(code)}`,
+        { method: 'PATCH', body: input },
+      )).data
+    },
+
+    async delete(code: string): Promise<void> {
+      await request<never>(`/api/v1/units/${encodeURIComponent(code)}`, { method: 'DELETE' })
+    },
   },
 
   semesters: {
@@ -507,6 +562,17 @@ export const api = {
 
     async create(input: SemesterInput): Promise<Semester> {
       return (await request<Semester>('/api/v1/semesters', { method: 'POST', body: input })).data
+    },
+
+    async update(code: string, input: SemesterUpdate): Promise<Semester> {
+      return (await request<Semester>(
+        `/api/v1/semesters/${encodeURIComponent(code)}`,
+        { method: 'PATCH', body: input },
+      )).data
+    },
+
+    async delete(code: string): Promise<void> {
+      await request<never>(`/api/v1/semesters/${encodeURIComponent(code)}`, { method: 'DELETE' })
     },
   },
 

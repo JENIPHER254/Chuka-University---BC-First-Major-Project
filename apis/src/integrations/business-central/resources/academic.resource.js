@@ -23,15 +23,21 @@ export function createAcademicResource({ bc }) {
     getAcademicYear: (code) => bc.getOne('academicYears', code),
     /** Insert an academic year; AL validates the code and dates. */
     createAcademicYear: (payload) => bc.create('academicYears', payload),
+    updateAcademicYear: (code, payload) => bc.update('academicYears', code, payload),
+    deleteAcademicYear: (code) => bc.deleteOne('academicYears', code),
 
     listSemesters: (options) => collection('semesters', options),
     getSemester: (code) => bc.getOne('semesters', code),
     /** Insert a semester; AL validates the code, dates and academic year link. */
     createSemester: (payload) => bc.create('semesters', payload),
+    updateSemester: (code, payload) => bc.update('semesters', code, payload),
+    deleteSemester: (code) => bc.deleteOne('semesters', code),
 
     listUnits: (options) => collection('units', options),
     getUnit: (code) => bc.getOne('units', code),
     /** Insert a unit; AL validates the code and credit hours. */
     createUnit: (payload) => bc.create('units', payload),
+    updateUnit: (code, payload) => bc.update('units', code, payload),
+    deleteUnit: (code) => bc.deleteOne('units', code),
   };
 }

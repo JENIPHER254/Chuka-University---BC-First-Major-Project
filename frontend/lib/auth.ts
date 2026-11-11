@@ -280,3 +280,19 @@ export async function changePassword(currentPassword: string, newPassword: strin
   )
   notify()
 }
+
+/** Requests an email-verified password reset without disclosing account existence. */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await request('/api/v1/auth/password/reset', {
+    method: 'POST',
+    body: { email: email.trim() },
+  })
+}
+
+/** Completes a reset using the short-lived token delivered to the account email. */
+export async function completePasswordReset(token: string, newPassword: string): Promise<void> {
+  await request('/api/v1/auth/password/reset/complete', {
+    method: 'POST',
+    body: { token, newPassword },
+  })
+}

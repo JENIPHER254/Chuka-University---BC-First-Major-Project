@@ -10,6 +10,7 @@ import {
   onSessionChange,
   setRememberMe,
   signIn,
+  signOut,
   validateEmail,
 } from '@/lib/auth'
 import { apiErrorMessage } from '@/lib/api/client'
@@ -50,7 +51,12 @@ export default function LoginPage() {
 
     setSubmitting(true)
     try {
-      await signIn(email, password)
+      const session = await signIn(email, password)
+      if (session.role === 'Student') {
+        await signOut()
+        window.location.assign(studentPortalUrl())
+        return
+      }
       router.replace(nextPath())
     } catch (err) {
       setErrors({ form: apiErrorMessage(err) })
@@ -106,10 +112,7 @@ export default function LoginPage() {
             <input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); setRememberMe(e.target.checked) }} />
             Remember me
           </label>
-          {/* No self-service reset: the API sends no email, so an administrator sets
-              the credential (scripts/set-portal-password.js). Saying so beats a link
-              that would only fail. */}
-          <span className="muted">Forgot your password? Ask an administrator to reset it.</span>
+          <Link className="muted" href={`${studentPortalUrl()}/forgot-password`}>Forgot your password?</Link>
         </div>
 
         <button type="submit" className="button primary auth-submit" disabled={submitting}>
@@ -118,10 +121,14 @@ export default function LoginPage() {
       </form>
 
       <p className="auth-alt">
-        New to the portal? <Link href="/register">Student Application</Link>
+        New to the portal? <Link href={`${studentPortalUrl()}/register`}>Student Application</Link>
       </p>
     </AuthShell>
   )
+}
+
+function studentPortalUrl() {
+  return (process.env.NEXT_PUBLIC_STUDENT_PORTAL_URL ?? 'http://localhost:3002').replace(/\/+$/, '')
 }
 
 function getRememberInitialState() {

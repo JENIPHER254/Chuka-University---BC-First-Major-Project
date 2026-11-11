@@ -27,6 +27,14 @@ export const createUnitBodySchema = z.strictObject({
   blocked: z.boolean().optional(),
 });
 
+export const updateUnitBodySchema = z.strictObject({
+  name: z.string().trim().max(100).optional(),
+  creditHours: z.number().min(0).max(100).optional(),
+  blocked: z.boolean().optional(),
+}).refine((body) => Object.keys(body).length > 0, {
+  message: 'Give at least one field to update',
+});
+
 /** GET twin of `listUnitsBodySchema` (see shared/utils/query-params.js). */
 export const listUnitsQuerySchema = z.strictObject({
   blocked: booleanParam.optional(),

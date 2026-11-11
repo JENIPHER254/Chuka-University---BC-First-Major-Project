@@ -7,7 +7,7 @@ request validation, authentication and orchestration, and **every** business rul
 is re-enforced inside AL.
 
 ```
-React frontend (:3000) → this API (:3001) → BC260 HTTP APIs + AL operations → BC records
+Staff frontend (:3000) / Student Portal (:3002) → this API (:3001) → BC260 → BC records
 ```
 
 ## Status
@@ -18,7 +18,7 @@ React frontend (:3000) → this API (:3001) → BC260 HTTP APIs + AL operations 
 | 3 — BC connection | ✅ client, two auth transports, URL builders, error mapping, pagination, read-only probe. **Handshake verified live; successful BC authentication still needs valid Windows credentials.** |
 | 4–5 — Reads | ✅ programmes, academic years, semesters, units, applications, students, charges, invoice links |
 | 6 — Writes | ✅ application create/submit, HOD and Dean decisions, semester registration, unit registration, commit, invoice generation, credit memo |
-| 7 — Auth | ✅ email+password → JWT, per-route role gates, user provisioning script, logout with real revocation |
+| 7 — Auth | ✅ email+password → JWT, per-route role gates, BC-backed user provisioning, logout with real revocation, email-verified password recovery |
 | later | refresh tokens, login rate limiting, registration reads for the portal, retries — Phase 8+ |
 
 **No endpoint has returned real Business Central data yet.** Reads and writes are
@@ -29,11 +29,14 @@ role enforcement and login are verified live end to end.
 ## Endpoints
 
 `/health` and `/docs` are public. **Everything under `/api/v1` except
-`/auth/login` requires `Authorization: Bearer <token>`.**
+`/auth/login` and the password-reset request/completion endpoints are public;
+all protected endpoints require `Authorization: Bearer <token>`.**
 
 **Reads are `GET` with query parameters** (`GET /api/v1/academic-years?top=2`) or a
-path key for a single record (`GET /api/v1/academic-years/2026`). **Writes are
-`POST` with a JSON body.**
+path key for a single record (`GET /api/v1/academic-years/2026`). Creates use
+`POST` with a JSON body. Registrar and Administrator can also update or delete
+programmes, academic years, semesters and units using `PATCH`/`DELETE` with a
+record code in the URL.
 
 | GET | Query parameters | Single record |
 | --- | --- | --- |
@@ -64,12 +67,20 @@ same handler and build the same Business Central query, and
 | POST | `/api/v1/auth/logout` | — | any (revokes every token for the caller) | — |
 | POST | `/api/v1/programmes/list` | filters, `top`, `skip` | staff | API page 50183 |
 | POST | `/api/v1/programmes/get` | `{code}` | staff | API page 50183 |
+| PATCH | `/api/v1/programmes/{code}` | editable programme fields | Registrar, Admin | API page 50183 |
+| DELETE | `/api/v1/programmes/{code}` | — | Registrar, Admin | API page 50183 |
 | POST | `/api/v1/academic-years/list` | `top`, `skip` | staff | API page 50184 |
 | POST | `/api/v1/academic-years/get` | `{code}` | staff | API page 50184 |
+| PATCH | `/api/v1/academic-years/{code}` | description, dates | Registrar, Admin | API page 50184 |
+| DELETE | `/api/v1/academic-years/{code}` | — | Registrar, Admin | API page 50184 |
 | POST | `/api/v1/semesters/list` | `{academicYearCode?, top, skip}` | staff | API page 50185 |
 | POST | `/api/v1/semesters/get` | `{code}` | staff | API page 50185 |
+| PATCH | `/api/v1/semesters/{code}` | description, academic year, dates | Registrar, Admin | API page 50185 |
+| DELETE | `/api/v1/semesters/{code}` | — | Registrar, Admin | API page 50185 |
 | POST | `/api/v1/units/list` | filters, `top`, `skip` | staff | API page 50186 |
 | POST | `/api/v1/units/get` | `{code}` | staff | API page 50186 |
+| PATCH | `/api/v1/units/{code}` | name, credit hours, blocked | Registrar, Admin | API page 50186 |
+| DELETE | `/api/v1/units/{code}` | — | Registrar, Admin | API page 50186 |
 | POST | `/api/v1/applications/list` | filters, `top`, `skip` | Admissions, HOD, Dean, Registrar, Admin | API page 50187 |
 | POST | `/api/v1/applications/get` | `{applicationNo}` | Admissions, HOD, Dean, Registrar, Admin | API page 50187 |
 | POST | `/api/v1/applications` | applicant fields | Admissions, Admin | `CreateApplication` |
@@ -117,10 +128,15 @@ curl -s -H "authorization: Bearer $TOKEN" \
   "http://localhost:3001/api/v1/students?top=2"
 ```
 
-## Write operations
+## Business Central write operations
 
-Every state change is one AL operation on codeunit 50193 — never a table write, and
-never a PATCH on a read-only API page. Order is enforced by AL, not by us:
+Academic master data (programmes, academic years, semesters and units) supports
+create, update and delete through its writable API pages. Updates keep the URL
+code immutable and send the OData `If-Match: *` header. Business Central remains
+the system of record and enforces references and validation; deletion failures are
+returned to the caller. Other state changes use one AL operation on codeunit
+50193, never a direct table write or PATCH on a read-only API page. Their order is
+enforced by AL, not by us:
 
 ```
 create (Draft) → submit → HOD decision → Dean decision (admits + creates Customer)
@@ -152,8 +168,14 @@ POST /api/v1/auth/login   { "email": "...", "password": "..." }
   lifetime, issuer/audience validated on every request.
 - Identical `401` for wrong password, unknown email and disabled user
   (constant-time by construction), so account existence is not disclosed.
-- Users live in `.auth/users.json` (git-ignored, created by the script below); the
-  store reloads on change, so no restart is needed to add a user.
+- Users and scrypt hashes live in Business Central `CHU Portal User` records;
+  the API does not keep a local account store.
+- `POST /api/v1/auth/password/reset` emails a generic, 20-minute reset link;
+  `POST /api/v1/auth/password/reset/complete` accepts that link's token and a new
+  password. Each link can be used once and password changes revoke existing sessions.
+- A public application creates a pending Business Central Customer and an inactive
+  linked student account together; the applicant receives a one-time email link to
+  set a password. Account sign-in remains disabled until application approval.
 - Roles: `ADMISSIONS_OFFICER`, `HOD`, `DEAN`, `REGISTRAR`, `FINANCE`, `ADMIN`,
   `STUDENT`. A role in a request body is ignored — the token is the only authority.
 - `AUTH_JWT_SECRET` is required in production; in development an absent value
@@ -183,7 +205,7 @@ provisioning command cannot create a second administrator. `--update` edits the
 record in place and preserves its id, timestamps and disabled state.
 
 Still missing (Phase 8): login rate limiting, refresh tokens, and
-student/lecturer access (which needs new AL read surfaces).
+student/lecturer self-service records (which need new AL read surfaces).
 
 ## Business Central authentication
 
@@ -221,7 +243,9 @@ web service.
 | `LOG_LEVEL` | `error` \| `warn` \| `info` \| `debug` |
 | `AUTH_JWT_SECRET` | 32+ chars; required in production |
 | `AUTH_TOKEN_TTL_MINUTES`, `AUTH_ISSUER`, `AUTH_AUDIENCE` | Token settings |
-| `AUTH_USERS_FILE` | Identity file (default `apis/.auth/users.json`) |
+| `AUTH_RESET_MAX_PER_HOUR` | Password recovery request/completion limit (default 5) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, `SMTP_FROM` | Admission and password recovery email |
+| `STUDENT_PORTAL_URL` | Student Portal base URL in recovery emails |
 | `BC_BASE_URL` | BC web service root, e.g. `http://localhost:7048/BC260` |
 | `BC_COMPANY_ID` | Company **GUID** — `/api/...` URLs |
 | `BC_COMPANY_NAME` | Company **name** — `?company=` on action URLs |
@@ -255,10 +279,10 @@ src/
   docs/openapi.js        OpenAPI document + Swagger UI router
   integrations/
     business-central/     client, transport (basic/ntlm), urls, errors, pagination, resources/
-    auth/users.store.js   identity file reader
+    auth/portal-users.repository.js  Business Central portal account access
   middleware/            request id, logging, authenticate, authorize, validate, 404, errors
   modules/
-    auth/                 login + me
+    auth/                 login, password change and email-based password recovery
     academic/             programmes, academic-years, semesters, units
     admissions/           application reads + write operations
     students/  charges/

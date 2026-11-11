@@ -1,4 +1,3 @@
-import { hashPassword } from '../../shared/auth/password.js';
 import { ConflictError } from '../../shared/errors/app-error.js';
 import { allOf, equals, odataString } from '../../shared/utils/odata.js';
 import { createApplicationActionsService } from './application-actions.service.js';
@@ -8,23 +7,16 @@ import { createProgrammesService } from '../academic/programmes/programmes.servi
 /**
  * Public student registration.
  *
- * Two things happen when a student submits the registration form:
- *
- *  1. The application is created in Business Central through the *same* AL operation
- *     the staff form uses (`CreateApplication`), via the existing
- *     `application-actions.service`. There is no second intake implementation: the
- *     AL number series, programme/year checks and defaults apply exactly as before.
- *  2. An inactive STUDENT portal account is created for the applicant's chosen email,
- *     with the password they chose. It stays inactive until an administrator approves
- *     the application, which is what the confirmation screen promises.
+ * The application and its pending Customer are created in one AL transaction.
+ * The linked STUDENT account is inactive until approval; a one-time email link lets
+ * the applicant choose a password without sending credentials in plain text.
  *
  * The AL application is left in **Draft** on purpose. Submission requires a paid or
  * waived application fee, and AL is the authority on both — the public form cannot
  * pay a fee, so it must not pretend the application is submitted.
  *
- * Duplicate prevention here is a courtesy check with a clear message. AL still
- * enforces the real rule at submission time (one active application per identifier per
- * academic year).
+ * Duplicate prevention here is a courtesy check; AL also guards customer IDs and
+ * application/customer linkage in the atomic create operation.
  *
  * @param {object} options
  * @param {ReturnType<import('../../integrations/business-central/bc.client.js').createBcClient>} options.bc
@@ -40,6 +32,7 @@ export function createPublicApplicationsService({
   programmes,
   academic,
   userRepository,
+  passwordService,
   logger,
 }) {
   const applicationActions = createApplicationActionsService({ bc, applicationsResource: applications });
@@ -95,26 +88,53 @@ export function createPublicApplicationsService({
     listAcademicYears,
 
     /**
-     * Creates the Draft application, then the applicant's inactive account. A failure
-     * to create the account does not discard an application Business Central already
-     * committed; it is reported as a warning so the applicant is not told to start
-     * over.
+     * Creates the Draft application and Customer atomically in Business Central,
+     * then creates the inactive student account and emails a password setup link.
      */
     async apply(payload) {
-      const { password, ...application } = payload;
+      const application = payload;
 
       await assertNotDuplicate(application);
 
-      const created = await applicationActions.create(application);
+      const created = await applicationActions.createPublicApplicant(application);
       const warnings = [...created.warnings];
 
-      let account = { created: false, existing: false };
+      let account = {
+        created: false,
+        existing: false,
+        customerNo: created.customerNo,
+        setupEmailSent: false,
+      };
 
       try {
         const existing = await userRepository.findByEmail(application.email);
 
         if (existing) {
-          account = { created: false, existing: true };
+          if (existing.role !== 'STUDENT') {
+            warnings.push({
+              code: 'ACCOUNT_EMAIL_IN_USE',
+              message:
+                'Your Customer record was created, but this email belongs to a non-student portal account. Contact admissions to link your student login.',
+            });
+          } else if (existing.customerNo && existing.customerNo !== created.customerNo) {
+            warnings.push({
+              code: 'ACCOUNT_ALREADY_LINKED',
+              message:
+                'Your Customer record was created, but this student portal account is linked to a different Customer. Contact admissions.',
+            });
+          } else {
+            const linked = await userRepository.update(existing.email, {
+              customerNo: created.customerNo,
+              phoneNo: application.phoneNo ?? existing.phoneNo,
+              active: existing.active,
+            });
+            account = { ...account, existing: true };
+            const passwordHash = await userRepository.getPasswordHash(linked.email);
+            if (!passwordHash) {
+              await passwordService.sendSetupLink(linked);
+              account.setupEmailSent = true;
+            }
+          }
         } else {
           const name = [application.firstName, application.middleName, application.lastName]
             .filter(Boolean)
@@ -125,23 +145,23 @@ export function createPublicApplicationsService({
             name,
             role: 'STUDENT',
             phoneNo: application.phoneNo ?? '',
+            customerNo: created.customerNo,
             // Inactive until an administrator approves the application.
             active: false,
           });
 
-          // The account cannot sign in until a credential exists; the applicant's
-          // chosen password is stored as a scrypt hash, never in plain text.
-          await userRepository.setPassword(record.email, await hashPassword(password));
-          account = { created: true, existing: false };
+          account.created = true;
+          await passwordService.sendSetupLink(record);
+          account.setupEmailSent = true;
         }
       } catch (error) {
-        logger.warn('public registration: portal account was not created', {
+        logger.warn('public registration: portal account setup did not complete', {
           code: error?.code ?? 'ERROR',
         });
         warnings.push({
-          code: 'ACCOUNT_NOT_CREATED',
+          code: 'ACCOUNT_SETUP_INCOMPLETE',
           message:
-            'Your application was received, but the portal account could not be created. The admissions office will create it for you.',
+            'Your application and Customer record were created, but portal account setup could not be completed. Use Forgot password to request a setup link, or contact admissions.',
         });
       }
 

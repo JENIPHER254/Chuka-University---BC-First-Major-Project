@@ -42,5 +42,17 @@ export function createProgrammesController({ service }) {
         status: 201,
       });
     },
+
+    async update(req, res) {
+      const { code } = req.validated.params;
+      const programme = await service.update(code, req.validated.body);
+      return sendSuccess(res, { data: programme, message: 'Programme updated successfully' });
+    },
+
+    async delete(req, res) {
+      const { code } = req.validated.params;
+      await service.delete(code);
+      return sendSuccess(res, { message: 'Programme deleted successfully' });
+    },
   };
 }

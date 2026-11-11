@@ -67,7 +67,7 @@ const envSchema = z.object({
   // its own `req.ip` and evade the public-registration rate limit. Set 1 behind one
   // nginx/IIS layer so that limit applies per real client.
   TRUST_PROXY: withDefault(z.enum(['false', 'true', '1', '2', '3']), 'false'),
-  CORS_ORIGIN: withDefault(z.string(), 'http://localhost:3000'),
+  CORS_ORIGIN: withDefault(z.string(), 'http://localhost:3000,http://localhost:3002'),
   LOG_LEVEL: withDefault(z.enum(LOG_LEVELS), 'info'),
 
   BC_BASE_URL: optionalHttpUrl,
@@ -106,6 +106,7 @@ const envSchema = z.object({
   SMTP_APP_PASSWORD: optionalPassword,
   SMTP_FROM: optionalString,
   PORTAL_LOGIN_URL: optionalHttpUrl,
+  STUDENT_PORTAL_URL: withDefault(optionalHttpUrl, 'http://localhost:3002'),
 });
 
 function deepFreeze(value) {
@@ -244,6 +245,7 @@ export function parseEnv(source = process.env) {
     auth,
     mail,
     portalLoginUrl: env.PORTAL_LOGIN_URL,
+    studentPortalUrl: env.STUDENT_PORTAL_URL,
   });
 }
 

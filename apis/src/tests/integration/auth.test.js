@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SignJWT } from 'jose';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/env.js';
 import { createNullLogger } from '../../shared/utils/logger.js';
@@ -18,7 +19,7 @@ const NEW_PASSWORD = 'a much longer replacement phrase';
  * Business Central's `CHU Portal User` table. The app cannot tell the difference,
  * which is exactly what these tests are about: no JSON file, no fallback store.
  */
-async function withAuthApi(fn, { users, env } = {}) {
+async function withAuthApi(fn, { users, env, passwordResetMailer } = {}) {
   const repository = await createTestPortalUsers(
     users ?? [
       { email: 'hod@chuka.ac.ke', name: 'Dr. Otieno', role: ROLES.HOD, password: PASSWORD },
@@ -29,7 +30,19 @@ async function withAuthApi(fn, { users, env } = {}) {
   );
 
   const config = parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET, ...env });
-  const app = createApp({ config, logger: createNullLogger(), userRepository: repository });
+  const sentResetEmails = [];
+  const resetMailer = passwordResetMailer ?? {
+    enabled: true,
+    async sendResetLink(message) {
+      sentResetEmails.push(message);
+    },
+  };
+  const app = createApp({
+    config,
+    logger: createNullLogger(),
+    userRepository: repository,
+    passwordResetMailer: resetMailer,
+  });
 
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -37,7 +50,7 @@ async function withAuthApi(fn, { users, env } = {}) {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    await fn({ baseUrl, repository, config });
+    await fn({ baseUrl, repository, config, sentResetEmails });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -64,6 +77,13 @@ const logout = (baseUrl, token) =>
 
 const resetPassword = (baseUrl, body) =>
   fetch(`${baseUrl}/api/v1/auth/password/reset`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+const completePasswordReset = (baseUrl, body) =>
+  fetch(`${baseUrl}/api/v1/auth/password/reset/complete`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -295,42 +315,65 @@ test('the account survives an API restart because it lives in BC', async () => {
   }
 });
 
-test('password reset works without authentication and revokes old sessions', async () => {
-  await withAuthApi(async ({ baseUrl }) => {
+test('email-verified password reset changes the password and revokes old sessions', async () => {
+  await withAuthApi(async ({ baseUrl, sentResetEmails }) => {
     const oldToken = await tokenFor(baseUrl, 'hod@chuka.ac.ke', PASSWORD);
 
     const response = await resetPassword(baseUrl, {
       email: 'hod@chuka.ac.ke',
-      newPassword: NEW_PASSWORD,
     });
     const body = await response.json();
 
     assert.equal(response.status, 200);
-    assert.equal(body.data.reset, true);
-    assert.doesNotMatch(JSON.stringify(body), new RegExp(NEW_PASSWORD));
-    assert.doesNotMatch(JSON.stringify(body), /scrypt\$/);
+    assert.deepEqual(body.data, { requested: true });
+    assert.equal(sentResetEmails.length, 1);
+    assert.equal(sentResetEmails[0].user.email, 'hod@chuka.ac.ke');
+    assert.doesNotMatch(JSON.stringify(body), /hod@chuka\.ac\.ke|token/i);
 
+    const token = sentResetEmails[0].token;
+    const complete = await completePasswordReset(baseUrl, { token, newPassword: NEW_PASSWORD });
+    assert.equal(complete.status, 200);
     assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', PASSWORD)).status, 401, 'old password is dead');
     assert.equal((await login(baseUrl, 'hod@chuka.ac.ke', NEW_PASSWORD)).status, 200);
     assert.equal((await whoami(baseUrl, oldToken)).status, 401, 'old token is dead');
+
+    const replay = await completePasswordReset(baseUrl, { token, newPassword: `${NEW_PASSWORD}!` });
+    assert.equal(replay.status, 401, 'a successful reset invalidates its link');
   });
 });
 
-test('a reset for an unknown account creates nothing and says nothing', async () => {
-  await withAuthApi(async ({ baseUrl, repository }) => {
-    const response = await resetPassword(baseUrl, {
-      email: 'ghost@chuka.ac.ke',
-      newPassword: NEW_PASSWORD,
-    });
+test('a reset link can only be claimed once, including concurrent submissions', async () => {
+  await withAuthApi(async ({ baseUrl, sentResetEmails }) => {
+    await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke' });
+    const token = sentResetEmails[0].token;
+    const requests = await Promise.all([
+      completePasswordReset(baseUrl, { token, newPassword: NEW_PASSWORD }),
+      completePasswordReset(baseUrl, { token, newPassword: `${NEW_PASSWORD}!` }),
+    ]);
+
+    assert.deepEqual(requests.map((response) => response.status).sort(), [200, 401]);
+    const firstPassword = await login(baseUrl, 'hod@chuka.ac.ke', NEW_PASSWORD);
+    const secondPassword = await login(baseUrl, 'hod@chuka.ac.ke', `${NEW_PASSWORD}!`);
+    assert.notEqual(firstPassword.status, secondPassword.status);
+  });
+});
+
+test('a reset request for an unknown account is indistinguishable and sends no email', async () => {
+  await withAuthApi(async ({ baseUrl, repository, sentResetEmails }) => {
+    const known = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke' });
+    const response = await resetPassword(baseUrl, { email: 'ghost@chuka.ac.ke' });
     const body = await response.json();
+    const knownBody = await known.json();
 
     assert.equal(response.status, 200);
-    assert.deepEqual(body.data, { reset: true });
+    assert.deepEqual(body, knownBody);
+    assert.equal(body.data.requested, true);
+    assert.equal(sentResetEmails.length, 1, 'only the active known account receives an email');
     assert.equal(await repository.findByEmail('ghost@chuka.ac.ke'), undefined);
   });
 });
 
-test('a reset enforces the password policy', async () => {
+test('the legacy anonymous password-setting request is rejected', async () => {
   await withAuthApi(async ({ baseUrl }) => {
     const response = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke', newPassword: 'short' });
 
@@ -339,22 +382,78 @@ test('a reset enforces the password policy', async () => {
   });
 });
 
-test('reset attempts are rate limited per caller and account', async () => {
+test('password reset requests are rate limited per caller and account', async () => {
   await withAuthApi(
-    async ({ baseUrl }) => {
+    async ({ baseUrl, sentResetEmails }) => {
       const statuses = [];
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const response = await resetPassword(baseUrl, {
-          email: 'hod@chuka.ac.ke',
-          newPassword: `${NEW_PASSWORD} ${attempt}`,
-        });
+        const response = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke' });
         statuses.push(response.status);
       }
 
       assert.deepEqual(statuses, [200, 200, 429]);
+      assert.equal(sentResetEmails.length, 2);
     },
     { env: { AUTH_RESET_MAX_PER_HOUR: '2' } },
   );
+});
+
+test('disabled accounts receive the generic reset response but no email', async () => {
+  await withAuthApi(async ({ baseUrl, sentResetEmails }) => {
+    const response = await resetPassword(baseUrl, { email: 'off@chuka.ac.ke' });
+    assert.equal(response.status, 200);
+    assert.equal(sentResetEmails.length, 0);
+  });
+});
+
+test('reset completion rejects invalid and expired tokens', async () => {
+  await withAuthApi(async ({ baseUrl, config }) => {
+    const empty = await completePasswordReset(baseUrl, { token: '', newPassword: NEW_PASSWORD });
+    assert.equal(empty.status, 400, 'empty token is rejected by request validation');
+    const invalid = await completePasswordReset(baseUrl, {
+      token: 'not-a-token',
+      newPassword: NEW_PASSWORD,
+    });
+    assert.equal(invalid.status, 401);
+
+    const now = Math.floor(Date.now() / 1000);
+    const expiredToken = await new SignJWT({
+      email: 'hod@chuka.ac.ke',
+      ver: 0,
+      purpose: 'password-reset',
+    })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('11111111-1111-1111-1111-000000000001')
+      .setIssuer(config.auth.issuer)
+      .setAudience(config.auth.audience)
+      .setIssuedAt(now - 120)
+      .setExpirationTime(now - 60)
+      .sign(new TextEncoder().encode(TEST_JWT_SECRET));
+    const expired = await completePasswordReset(baseUrl, {
+      token: expiredToken,
+      newPassword: NEW_PASSWORD,
+    });
+    assert.equal(expired.status, 401);
+  });
+});
+
+test('reset requests fail explicitly when email is not configured or delivery fails', async () => {
+  await withAuthApi(async ({ baseUrl }) => {
+    const response = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke' });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'EMAIL_NOT_CONFIGURED');
+  }, { passwordResetMailer: { enabled: false } });
+
+  await withAuthApi(async ({ baseUrl }) => {
+    const response = await resetPassword(baseUrl, { email: 'hod@chuka.ac.ke' });
+    assert.equal(response.status, 502);
+    assert.equal((await response.json()).error.code, 'EMAIL_DELIVERY_FAILED');
+  }, {
+    passwordResetMailer: {
+      enabled: true,
+      async sendResetLink() { throw new Error('test SMTP failure'); },
+    },
+  });
 });
 
 test('an authenticated password change requires the current password', async () => {

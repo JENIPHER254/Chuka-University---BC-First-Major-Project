@@ -11,8 +11,8 @@ import swaggerUi from 'swagger-ui-express';
  *    which Business Central capability is really behind it.
  *
  * Served at /docs (Swagger UI) and /docs/openapi.json (raw).
- * Coverage: /health plus the read-only academic, admissions, students, charges and
- * billing endpoints. Write operations are added as they are implemented.
+ * Coverage: /health, academic master-data CRUD and the documented admissions,
+ * student, registration, charge and billing operations.
  */
 
 const errorEnvelope = {
@@ -360,6 +360,57 @@ const schemas = {
     },
   },
 
+  ProgrammeUpdateRequest: {
+    type: 'object',
+    minProperties: 1,
+    description: 'Editable programme fields; the code in the URL is immutable.',
+    properties: {
+      name: { type: 'string', maxLength: 100 },
+      qualificationLevel: {
+        type: 'string',
+        nullable: true,
+        enum: ['Certificate', 'Diploma', 'Degree', 'Masters', 'Doctorate'],
+      },
+      noOfStages: { type: 'integer', minimum: 1, maximum: 20 },
+      blocked: { type: 'boolean' },
+      upfrontPaymentPct: { type: 'integer', minimum: 0, maximum: 100 },
+    },
+  },
+
+  AcademicYearUpdateRequest: {
+    type: 'object',
+    minProperties: 1,
+    description: 'Editable academic-year fields; the code in the URL is immutable.',
+    properties: {
+      description: { type: 'string', nullable: true, maxLength: 100 },
+      startDate: { type: 'string', format: 'date', nullable: true },
+      endDate: { type: 'string', format: 'date', nullable: true },
+    },
+  },
+
+  SemesterUpdateRequest: {
+    type: 'object',
+    minProperties: 1,
+    description: 'Editable semester fields; the code in the URL is immutable.',
+    properties: {
+      description: { type: 'string', nullable: true, maxLength: 100 },
+      academicYearCode: { type: 'string', nullable: true, maxLength: 10 },
+      startDate: { type: 'string', format: 'date', nullable: true },
+      endDate: { type: 'string', format: 'date', nullable: true },
+    },
+  },
+
+  UnitUpdateRequest: {
+    type: 'object',
+    minProperties: 1,
+    description: 'Editable unit fields; the code in the URL is immutable.',
+    properties: {
+      name: { type: 'string', maxLength: 100 },
+      creditHours: { type: 'number', minimum: 0, maximum: 100 },
+      blocked: { type: 'boolean' },
+    },
+  },
+
   DecisionRequest: {
     type: 'object',
     required: ['applicationNo', 'decision'],
@@ -697,6 +748,64 @@ function actionOperation({
   };
 }
 
+function academicCrudOperation({
+  tag,
+  summary,
+  alSource,
+  roles,
+  requestSchemaRef,
+  dataSchema,
+  message,
+}) {
+  return {
+    tags: [tag],
+    summary,
+    description: `${alSource}\n\nAllowed roles: ${roles.join(', ')}.`,
+    parameters: [{
+      name: 'code',
+      in: 'path',
+      required: true,
+      description: 'Immutable Business Central record key',
+      schema: { type: 'string', maxLength: 20 },
+    }],
+    ...(requestSchemaRef
+      ? {
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: `#/components/schemas/${requestSchemaRef}` } },
+            },
+          },
+        }
+      : {}),
+    responses: {
+      200: {
+        description: message,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                success: { type: 'boolean', enum: [true] },
+                ...(dataSchema ? { data: dataSchema } : {}),
+                message: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      400: errorResponses[400],
+      401: errorResponses[401],
+      403: errorResponses[403],
+      404: errorResponses[404],
+      409: errorResponses[409],
+      502: errorResponses[502],
+      503: errorResponses[503],
+      504: errorResponses[504],
+    },
+  };
+}
+
 /** A body property that identifies the record, replacing the old path parameter. */
 const pathParam = (name, example) => ({
   name,
@@ -750,6 +859,7 @@ function addGetReadAliases(paths) {
     if (!key) continue;
 
     paths[`${base}/{${key}}`] = {
+      ...(paths[`${base}/{${key}}`] ?? {}),
       get: {
         tags: post.tags,
         summary: `${post.summary} (GET)`,
@@ -1080,6 +1190,24 @@ export function buildOpenApiSpec({ config }) {
           status: 201,
         }),
       },
+      '/api/v1/programmes/{code}': {
+        patch: academicCrudOperation({
+          tag: ACADEMIC_TAG,
+          summary: 'Update a programme',
+          alSource: 'Updates editable fields on AL API page 50183 and returns the updated Business Central record.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'ProgrammeUpdateRequest',
+          dataSchema: { $ref: '#/components/schemas/Programme' },
+          message: 'Programme updated',
+        }),
+        delete: academicCrudOperation({
+          tag: ACADEMIC_TAG,
+          summary: 'Delete a programme',
+          alSource: 'Deletes the programme from AL API page 50183; Business Central rejects deletion when the programme is still referenced.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          message: 'Programme deleted',
+        }),
+      },
 
       '/api/v1/programmes/list': {
         post: listOperation({
@@ -1122,6 +1250,24 @@ export function buildOpenApiSpec({ config }) {
           status: 201,
         }),
       },
+      '/api/v1/academic-years/{code}': {
+        patch: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Update an academic year',
+          alSource: 'Updates editable fields on AL API page 50184 and returns the updated Business Central record.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'AcademicYearUpdateRequest',
+          dataSchema: { $ref: '#/components/schemas/AcademicYear' },
+          message: 'Academic year updated',
+        }),
+        delete: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Delete an academic year',
+          alSource: 'Deletes the academic year from AL API page 50184; Business Central rejects deletion when it is still referenced.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          message: 'Academic year deleted',
+        }),
+      },
 
       '/api/v1/academic-years/list': {
         post: listOperation({
@@ -1154,6 +1300,24 @@ export function buildOpenApiSpec({ config }) {
           dataSchema: { $ref: '#/components/schemas/Semester' },
           message: 'Semester created',
           status: 201,
+        }),
+      },
+      '/api/v1/semesters/{code}': {
+        patch: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Update a semester',
+          alSource: 'Updates editable fields on AL API page 50185 and returns the updated Business Central record.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'SemesterUpdateRequest',
+          dataSchema: { $ref: '#/components/schemas/Semester' },
+          message: 'Semester updated',
+        }),
+        delete: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Delete a semester',
+          alSource: 'Deletes the semester from AL API page 50185; Business Central rejects deletion when it is still referenced.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          message: 'Semester deleted',
         }),
       },
 
@@ -1194,6 +1358,24 @@ export function buildOpenApiSpec({ config }) {
           dataSchema: { $ref: '#/components/schemas/Unit' },
           message: 'Unit created',
           status: 201,
+        }),
+      },
+      '/api/v1/units/{code}': {
+        patch: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Update a unit',
+          alSource: 'Updates editable fields on AL API page 50186 and returns the updated Business Central record.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          requestSchemaRef: 'UnitUpdateRequest',
+          dataSchema: { $ref: '#/components/schemas/Unit' },
+          message: 'Unit updated',
+        }),
+        delete: academicCrudOperation({
+          tag: YEARS_TAG,
+          summary: 'Delete a unit',
+          alSource: 'Deletes the unit from AL API page 50186; Business Central rejects deletion when it is still referenced.',
+          roles: ['REGISTRAR', 'ADMIN'],
+          message: 'Unit deleted',
         }),
       },
 
@@ -1842,14 +2024,14 @@ export function buildOpenApiSpec({ config }) {
         security: [],
         summary: 'Submit a public registration application',
         description:
-          'Creates a Draft application in Business Central through AL `CreateApplication` (the same operation the staff form uses), after a duplicate check for the same applicant and academic year. Also creates the applicant\'s inactive STUDENT portal account with the chosen password; it becomes usable once an administrator approves the application. The application stays Draft because AL only accepts submission when the fee is paid or waived. Rate limited per caller.',
+          'Creates a Draft application and a pending Business Central Customer atomically. Creates a linked inactive STUDENT portal account and sends a one-time password setup link by email. The applicant chooses their own password; sign-in remains disabled until application approval. The application stays Draft because AL only accepts submission when the fee is paid or waived. Rate limited per caller.',
         requestBody: {
           required: true,
           content: {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['firstName', 'lastName', 'email', 'password', 'programmeCode', 'academicYearCode'],
+                required: ['firstName', 'lastName', 'email', 'programmeCode', 'academicYearCode'],
                 properties: {
                   firstName: { type: 'string', maxLength: 50 },
                   middleName: { type: 'string', maxLength: 50 },
@@ -1864,7 +2046,6 @@ export function buildOpenApiSpec({ config }) {
                   parentGuardianPhone: { type: 'string', maxLength: 30 },
                   programmeCode: { type: 'string', maxLength: 10 },
                   academicYearCode: { type: 'string', maxLength: 10 },
-                  password: { type: 'string', format: 'password', minLength: 8, maxLength: 200 },
                 },
               },
             },
@@ -1889,6 +2070,8 @@ export function buildOpenApiSpec({ config }) {
                           properties: {
                             created: { type: 'boolean' },
                             existing: { type: 'boolean' },
+                            customerNo: { type: 'string' },
+                            setupEmailSent: { type: 'boolean' },
                           },
                         },
                       },
@@ -1914,18 +2097,50 @@ export function buildOpenApiSpec({ config }) {
       post: {
         tags: ['System'],
         security: [],
-        summary: 'Reset a password (development flow: no OTP, no sign-in)',
+        summary: 'Request a password reset email',
         description:
-          'Temporary development flow. Resets an existing account password without OTP verification or prior authentication. The response is generic, attempts are rate limited, and every existing session for the account ends.',
+          'Sends a short-lived reset or first-time password setup link. The response does not reveal whether the account exists. Requests are rate limited.',
         requestBody: {
           required: true,
           content: {
             'application/json': {
               schema: {
                 type: 'object',
-                required: ['email', 'newPassword'],
+                required: ['email'],
                 properties: {
                   email: { type: 'string', format: 'email' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Reset request accepted; no account existence information is disclosed' },
+          400: errorResponses[400],
+          429: errorResponses[429],
+          502: errorResponses[502],
+          503: errorResponses[503],
+          504: errorResponses[504],
+        },
+      },
+    },
+
+    '/api/v1/auth/password/reset/complete': {
+      post: {
+        tags: ['System'],
+        security: [],
+        summary: 'Complete an email-verified password reset',
+        description:
+          'Verifies the signed, expiring reset token, stores a new scrypt password hash in Business Central and invalidates the reset link and all existing sessions.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['token', 'newPassword'],
+                properties: {
+                  token: { type: 'string' },
                   newPassword: { type: 'string', format: 'password', minLength: 12, maxLength: 200 },
                 },
               },
@@ -1933,8 +2148,9 @@ export function buildOpenApiSpec({ config }) {
           },
         },
         responses: {
-          200: { description: 'Reset request accepted' },
+          200: { description: 'Password reset completed' },
           400: errorResponses[400],
+          401: errorResponses[401],
           429: errorResponses[429],
           502: errorResponses[502],
           503: errorResponses[503],

@@ -38,5 +38,13 @@ export function createAcademicYearsService({ resource }) {
       const { record } = await resource.createAcademicYear(omitUndefined(input));
       return toAcademicYear(record);
     },
+
+    async update(code, input) {
+      return toAcademicYear(await resource.updateAcademicYear(code, omitUndefined(input)));
+    },
+
+    async delete(code) {
+      await resource.deleteAcademicYear(code);
+    },
   };
 }

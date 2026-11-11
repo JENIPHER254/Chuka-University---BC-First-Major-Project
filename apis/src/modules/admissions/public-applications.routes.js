@@ -26,6 +26,7 @@ import { publicApplicationBodySchema } from './public-applications.validation.js
  * @param {object} options.programmes
  * @param {object} options.academic
  * @param {object} options.userRepository
+ * @param {object} options.passwordService
  * @param {object} options.logger
  */
 export function createPublicApplicationsRouter({
@@ -34,6 +35,7 @@ export function createPublicApplicationsRouter({
   programmes,
   academic,
   userRepository,
+  passwordService,
   logger,
   maxPerHour = 10,
 }) {
@@ -45,6 +47,7 @@ export function createPublicApplicationsRouter({
       programmes,
       academic,
       userRepository,
+      passwordService,
       logger,
     }),
   });

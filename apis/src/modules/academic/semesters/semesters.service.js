@@ -44,5 +44,13 @@ export function createSemestersService({ resource }) {
       const { record } = await resource.createSemester(omitUndefined(input));
       return toSemester(record);
     },
+
+    async update(code, input) {
+      return toSemester(await resource.updateSemester(code, omitUndefined(input)));
+    },
+
+    async delete(code) {
+      await resource.deleteSemester(code);
+    },
   };
 }

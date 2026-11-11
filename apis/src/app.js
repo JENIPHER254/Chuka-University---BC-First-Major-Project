@@ -38,6 +38,7 @@ import { createCashReceiptJournalsRouter } from './modules/finance/cash-receipt-
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { createDocsRouter } from './docs/openapi.js';
 import { createAdmissionMailer } from './modules/admissions/admission-mailer.js';
+import { createPasswordResetMailer } from './modules/auth/password-reset-mailer.js';
 
 /** All business endpoints live under this prefix; /health and /docs sit outside it. */
 export const API_PREFIX = '/api/v1';
@@ -64,6 +65,7 @@ export function createApp({
   userRepository: injectedUserRepository,
   authService: injectedAuthService,
   passwordService: injectedPasswordService,
+  passwordResetMailer: injectedPasswordResetMailer,
 }) {
   const app = express();
 
@@ -86,13 +88,27 @@ export function createApp({
     injectedAuthService ??
     createAuthService({ authConfig: config.auth, userRepository, logger });
 
+  const passwordResetMailer =
+    injectedPasswordResetMailer ??
+    createPasswordResetMailer({
+      mail: config.mail,
+      portalUrl: config.studentPortalUrl,
+      logger,
+    });
+
   const passwordService =
     injectedPasswordService ??
     createPasswordService({
       userRepository,
       authService,
+      authConfig: config.auth,
+      passwordResetMailer,
       logger,
-      rateLimiter: createRateLimiter({
+      requestRateLimiter: createRateLimiter({
+        max: config.auth.resetMaxPerHour,
+        windowMs: 60 * 60 * 1000,
+      }),
+      completionRateLimiter: createRateLimiter({
         max: config.auth.resetMaxPerHour,
         windowMs: 60 * 60 * 1000,
       }),
@@ -138,6 +154,7 @@ export function createApp({
       programmes: resources.programmes,
       academic: resources.academic,
       userRepository,
+      passwordService,
       logger,
     }),
   );

@@ -9,6 +9,7 @@ import {
   createAcademicYearBodySchema,
   listAcademicYearsBodySchema,
   listAcademicYearsQuerySchema,
+  updateAcademicYearBodySchema,
 } from './academic-years.validation.js';
 
 /**
@@ -40,6 +41,18 @@ export function createAcademicYearsRouter({ academic }) {
     authorize(ROLES.REGISTRAR, ROLES.ADMIN),
     validateRequest({ body: createAcademicYearBodySchema }),
     controller.create,
+  );
+  router.patch(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: academicYearCodeBodySchema, body: updateAcademicYearBodySchema }),
+    controller.update,
+  );
+  router.delete(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: academicYearCodeBodySchema }),
+    controller.delete,
   );
 
   router.post(

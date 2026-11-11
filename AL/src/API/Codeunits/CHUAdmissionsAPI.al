@@ -24,6 +24,25 @@ codeunit 50193 "CHU Admissions API"
     end;
 
     [ServiceEnabled]
+    procedure CreatePublicApplication(PayloadJson: Text): Text
+    var
+        Intake: Codeunit "CHU Application Intake";
+        AdmissionMgt: Codeunit "CHU Admission Management";
+        ApplicationNo: Code[20];
+        CustomerNo: Code[20];
+        Result: JsonObject;
+        ResultText: Text;
+    begin
+        ApplicationNo := Intake.CreateFromJson(PayloadJson);
+        CustomerNo := AdmissionMgt.CreateApplicantCustomer(ApplicationNo);
+
+        Result.Add('applicationNo', Format(ApplicationNo));
+        Result.Add('customerNo', Format(CustomerNo));
+        Result.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    [ServiceEnabled]
     procedure SubmitApplication(ApplicationNo: Code[20])
     var
         AppMgt: Codeunit "CHU Application Management";
@@ -97,6 +116,14 @@ codeunit 50193 "CHU Admissions API"
         Customer.SetRange("CHU Application No.", ApplicationNo);
         Customer.FindFirst();
         exit(Customer."No.");
+    end;
+
+    [ServiceEnabled]
+    procedure CustomerNoForApplication(ApplicationNo: Code[20]): Code[20]
+    var
+        AdmissionMgt: Codeunit "CHU Admission Management";
+    begin
+        exit(AdmissionMgt.CustomerNoForApplication(ApplicationNo));
     end;
 
     [ServiceEnabled]

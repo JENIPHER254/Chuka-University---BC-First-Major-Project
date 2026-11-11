@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { changePassword, getSession, onSessionChange, signOut } from '@/lib/auth'
 import { AuthBrand, AuthShell } from '@/components/auth-shell'
@@ -375,6 +375,7 @@ export default function AppShell() {
   const [userEmail, setUserEmail] = useState('')
   const [role, setRole] = useState<Role>('System Administrator')
   const [mustChangePassword, setMustChangePassword] = useState(false)
+  const redirectingStudent = useRef(false)
 
   // Protected workspace: kick unauthenticated visitors to the sign-in page.
   //
@@ -386,9 +387,19 @@ export default function AppShell() {
     const check = () => {
       const session = getSession()
       if (!session) {
+        if (redirectingStudent.current) return
         const here = `${window.location.pathname}${window.location.search}`
         setAuthState('checking')
         router.replace(here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`)
+      } else if (session.role === 'Student') {
+        if (redirectingStudent.current) return
+        redirectingStudent.current = true
+        setAuthState('checking')
+        void signOut().then(() => {
+          window.location.assign(
+            (process.env.NEXT_PUBLIC_STUDENT_PORTAL_URL ?? 'http://localhost:3002').replace(/\/+$/, ''),
+          )
+        })
       } else {
         setUserName(session.name)
         setUserEmail(session.email)

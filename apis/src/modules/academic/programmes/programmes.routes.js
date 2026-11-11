@@ -10,6 +10,7 @@ import {
   listProgrammesBodySchema,
   listProgrammesQuerySchema,
   programmeCodeBodySchema,
+  updateProgrammeBodySchema,
 } from './programmes.validation.js';
 
 /**
@@ -21,7 +22,7 @@ import {
  *
  * Authentication is enforced by the `/api/v1` router in app.js; each route adds
  * its own role gate. Read access requires a staff role, and master-data writes
- * will require the Administrator or Registrar role when they are added.
+ * require the Administrator or Registrar role.
  *
  * @param {object} options
  * @param {ReturnType<import('../../../integrations/business-central/bc.client.js').createBcClient>} options.bc
@@ -31,9 +32,8 @@ export function createProgrammesRouter({ bc }) {
   const service = createProgrammesService({ resource: createProgrammesResource({ bc }) });
   const controller = createProgrammesController({ service });
 
-  // Programme master data is readable by every staff role. Creating one changes
-  // academic setup, so it is limited to the Registrar (who owns the academic
-  // calendar and programme catalogue) and Administrators.
+  // Programme master data is readable by every staff role. Writes change
+  // academic setup, so they are limited to the Registrar and Administrators.
   //
   // GET is the portal's read contract: parameters travel in the URL, which is what
   // browsers, caches, bookmarks and the Swagger "Try it out" panel expect. The
@@ -58,6 +58,18 @@ export function createProgrammesRouter({ bc }) {
     authorize(ROLES.REGISTRAR, ROLES.ADMIN),
     validateRequest({ body: createProgrammeBodySchema }),
     controller.create,
+  );
+  router.patch(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: programmeCodeBodySchema, body: updateProgrammeBodySchema }),
+    controller.update,
+  );
+  router.delete(
+    '/:code',
+    authorize(ROLES.REGISTRAR, ROLES.ADMIN),
+    validateRequest({ params: programmeCodeBodySchema }),
+    controller.delete,
   );
 
   router.post(

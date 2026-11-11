@@ -65,7 +65,7 @@ export type ApiResult<T> = {
 export type Query = Record<string, string | number | boolean | undefined | null>
 
 type RequestOptions = {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   query?: Query
   body?: unknown
   timeoutMs?: number
@@ -235,6 +235,10 @@ export function apiErrorMessage(error: unknown): string {
       return 'Business Central is not configured for the portal yet. An administrator must complete University Setup (number series and posting groups) before this can work.'
     case 'PASSWORD_CHANGE_REQUIRED':
       return 'Change your temporary password before using the rest of the system.'
+    case 'EMAIL_NOT_CONFIGURED':
+      return 'Password recovery email is not configured. Contact the university administrator.'
+    case 'EMAIL_DELIVERY_FAILED':
+      return 'The password recovery email could not be sent. Try again later.'
     case 'NOT_FOUND':
       return 'That record does not exist in Business Central.'
     case 'CONFLICT':

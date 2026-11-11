@@ -48,6 +48,16 @@ export const createProgrammeBodySchema = z.strictObject({
   upfrontPaymentPct: z.number().int().min(0).max(100).optional(),
 });
 
+export const updateProgrammeBodySchema = z.strictObject({
+  name: z.string().trim().max(100).optional(),
+  qualificationLevel: z.string().trim().min(1).max(50).nullable().optional(),
+  noOfStages: z.number().int().min(1).max(20).optional(),
+  blocked: z.boolean().optional(),
+  upfrontPaymentPct: z.number().int().min(0).max(100).optional(),
+}).refine((body) => Object.keys(body).length > 0, {
+  message: 'Give at least one field to update',
+});
+
 /**
  * GET twin of `listProgrammesBodySchema`: byte-for-byte the same fields, bounds
  * and defaults, with the number/boolean coercion a query string needs.

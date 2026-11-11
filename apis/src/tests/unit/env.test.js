@@ -9,7 +9,7 @@ test('applies development defaults and reports BC as unconfigured', () => {
   assert.equal(config.port, 3001);
   assert.equal(config.host, '127.0.0.1', 'loopback by default: the API exposes personal data');
   assert.equal(config.logLevel, 'info');
-  assert.deepEqual(config.corsOrigins, ['http://localhost:3000']);
+  assert.deepEqual(config.corsOrigins, ['http://localhost:3000', 'http://localhost:3002']);
   assert.equal(config.bc.configured, false);
   assert.equal(config.bc.api.publisher, 'chukauniversity');
   assert.equal(config.bc.api.version, 'v1.0');

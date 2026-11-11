@@ -48,5 +48,13 @@ export function createUnitsService({ resource }) {
       const { record } = await resource.createUnit(omitUndefined(input));
       return toUnit(record);
     },
+
+    async update(code, input) {
+      return toUnit(await resource.updateUnit(code, omitUndefined(input)));
+    },
+
+    async delete(code) {
+      await resource.deleteUnit(code);
+    },
   };
 }

@@ -58,6 +58,39 @@ export function createApplicationActionsService({ bc, applicationsResource, port
       return { applicationNo, application: value, warnings };
     },
 
+    /** Atomically creates a public Draft application and its pending Customer. */
+    async createPublicApplicant(payload) {
+      const result = await bc.postAction('CreatePublicApplication', {
+        payloadJson: JSON.stringify(payload),
+      });
+
+      let created;
+      try {
+        created = JSON.parse(result.value);
+      } catch (error) {
+        throw new Error('Business Central returned an invalid public application result', { cause: error });
+      }
+
+      if (
+        !created ||
+        typeof created.applicationNo !== 'string' ||
+        typeof created.customerNo !== 'string'
+      ) {
+        throw new Error('Business Central returned an incomplete public application result');
+      }
+
+      const { value, warnings } = await readBack('the application', () =>
+        loadApplication(created.applicationNo),
+      );
+
+      return {
+        applicationNo: created.applicationNo,
+        customerNo: created.customerNo,
+        application: value,
+        warnings,
+      };
+    },
+
     async submit(applicationNo) {
       const existing = await loadApplication(applicationNo);
       const canonicalApplicationNo = existing.applicationNo.trim();

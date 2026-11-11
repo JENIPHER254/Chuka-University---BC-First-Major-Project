@@ -6,12 +6,13 @@ import {
   loginBodySchema,
   passwordChangeBodySchema,
   passwordResetBodySchema,
+  passwordResetCompleteBodySchema,
 } from './auth.validation.js';
 
 /**
  * Authentication routes. Mounted at /api/v1/auth, *outside* the global
- * authentication guard — /login must be reachable without a token, and so must
- * /password/reset, which is the explicitly temporary unauthenticated flow.
+ * authentication guard — /login and the email-verified password reset endpoints
+ * must be reachable without an existing access token.
  *
  * /logout, /me and /password/change are guarded by `authenticate` on this router:
  * they need a known identity, and handing an unauthenticated caller a "signed out"
@@ -33,7 +34,12 @@ export function createAuthRouter({ authService, passwordService }) {
   router.post(
     '/password/reset',
     validateRequest({ body: passwordResetBodySchema }),
-    controller.resetPassword,
+    controller.requestPasswordReset,
+  );
+  router.post(
+    '/password/reset/complete',
+    validateRequest({ body: passwordResetCompleteBodySchema }),
+    controller.completePasswordReset,
   );
   router.post(
     '/password/change',

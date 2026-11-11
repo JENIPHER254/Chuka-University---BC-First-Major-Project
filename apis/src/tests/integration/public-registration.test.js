@@ -49,13 +49,17 @@ const ACADEMIC_YEAR = { code: '2026', description: 'Academic Year 2026', startDa
  * the application must be created through the same AL operation as the staff form,
  * and the duplicate check must stop a second application for the same year.
  */
-async function withPublicApi(fn, { duplicate = false } = {}) {
+async function withPublicApi(fn, { duplicate = false, mailerEnabled = true } = {}) {
   const handler = (rawUrl, options = {}) => {
     const url = decodeURIComponent(rawUrl);
     const method = options.method ?? 'GET';
 
     if (method === 'POST') {
-      if (url.includes('_CreateApplication')) return jsonResponse(actionValueResponse('APP-0100'));
+      if (url.includes('_CreatePublicApplication')) {
+        return jsonResponse(
+          actionValueResponse(JSON.stringify({ applicationNo: 'APP-0100', customerNo: 'ADM-0100' })),
+        );
+      }
       return jsonResponse(undefined);
     }
 
@@ -75,12 +79,18 @@ async function withPublicApi(fn, { duplicate = false } = {}) {
   const logger = createNullLogger();
   const bcClient = createBcClient({ bc: createTestBcConfig(), logger, fetchImpl });
   const userRepository = await createTestPortalUsers([]);
+  const sentSetupEmails = [];
 
   const app = createApp({
     config: parseEnv({ AUTH_JWT_SECRET: TEST_JWT_SECRET }),
     logger,
     bcClient,
     userRepository,
+    passwordResetMailer: {
+      enabled: mailerEnabled,
+      async sendResetLink(message) { sentSetupEmails.push(message); },
+      async sendSetupLink(message) { sentSetupEmails.push(message); },
+    },
   });
 
   const server = app.listen(0, '127.0.0.1');
@@ -97,7 +107,7 @@ async function withPublicApi(fn, { duplicate = false } = {}) {
     });
 
   try {
-    await fn({ get, post, calls, userRepository, baseUrl });
+    await fn({ get, post, calls, userRepository, baseUrl, sentSetupEmails });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -113,7 +123,6 @@ const PAYLOAD = {
   phoneNo: '0712000000',
   programmeCode: '101',
   academicYearCode: '2026',
-  password: 'student-password-1',
 };
 
 test('the registration page can read open programmes and academic years without signing in', async () => {
@@ -132,17 +141,19 @@ test('the registration page can read open programmes and academic years without 
   });
 });
 
-test('a public submission creates the Draft application and an inactive student account', async () => {
-  await withPublicApi(async ({ post, calls, userRepository }) => {
+test('a public submission creates a Customer and an inactive student account with emailed password setup', async () => {
+  await withPublicApi(async ({ post, calls, userRepository, sentSetupEmails }) => {
     const response = await post('/api/v1/public/applications', PAYLOAD);
     const body = await response.json();
 
     assert.equal(response.status, 201);
     assert.equal(body.data.applicationNo, 'APP-0100');
     assert.equal(body.data.account.created, true);
+    assert.equal(body.data.account.customerNo, 'ADM-0100');
+    assert.equal(body.data.account.setupEmailSent, true);
 
-    const create = calls.find((call) => call.url.includes('_CreateApplication'));
-    assert.ok(create, 'the initiative goes through the existing AL operation');
+    const create = calls.find((call) => call.url.includes('_CreatePublicApplication'));
+    assert.ok(create, 'application and Customer are created by one AL operation');
     const sent = JSON.parse(JSON.parse(create.options.body).payloadJson);
     assert.equal(sent.status, undefined, 'a public caller cannot set a status');
     assert.equal(sent.applicationFeeStatus, undefined, 'a public caller cannot declare the fee paid');
@@ -152,12 +163,27 @@ test('a public submission creates the Draft application and an inactive student 
     assert.ok(stored);
     assert.equal(stored.role, ROLES.STUDENT);
     assert.equal(stored.active, false, 'the account is inactive until an administrator approves');
+    assert.equal(stored.customerNo, 'ADM-0100');
+    assert.equal(await userRepository.getPasswordHash('achieng@example.com'), '');
+    assert.equal(sentSetupEmails.length, 1);
+    assert.equal(sentSetupEmails[0].user.customerNo, 'ADM-0100');
+    assert.ok(sentSetupEmails[0].token);
+    assert.doesNotMatch(JSON.stringify(body), /scrypt\$|token/);
+
+    const setup = await post('/api/v1/auth/password/reset/complete', {
+      token: sentSetupEmails[0].token,
+      newPassword: 'a secure applicant password',
+    });
+    assert.equal(setup.status, 200);
     assert.equal(
-      await userRepository.passwordMatches('achieng@example.com', 'student-password-1'),
+      await userRepository.passwordMatches('achieng@example.com', 'a secure applicant password'),
       true,
-      'the chosen password is stored only as a hash',
     );
-    assert.doesNotMatch(JSON.stringify(body), /student-password-1|scrypt\$/);
+    const login = await post('/api/v1/auth/login', {
+      email: 'achieng@example.com',
+      password: 'a secure applicant password',
+    });
+    assert.equal(login.status, 401, 'setting a password does not activate the pending account');
   });
 });
 
@@ -169,7 +195,7 @@ test('a duplicate application for the same year is refused before anything is wr
 
       assert.equal(response.status, 409);
       assert.match(body.error.message, /already exists/);
-      assert.equal(calls.some((call) => call.url.includes('_CreateApplication')), false);
+      assert.equal(calls.some((call) => call.url.includes('_CreatePublicApplication')), false);
     },
     { duplicate: true },
   );
@@ -181,6 +207,7 @@ test('the public submission rejects fields a client must not control', async () 
       ...PAYLOAD,
       status: 'Approved',
       applicationFeeStatus: 'Paid',
+      password: 'must-not-be-sent',
     });
 
     assert.equal(response.status, 400);
@@ -188,9 +215,22 @@ test('the public submission rejects fields a client must not control', async () 
   });
 });
 
-test('the public submission validates required fields before calling Business Central', async () => {
+test('Customer creation succeeds but reports setup email failure when SMTP is unavailable', async () => {
+  await withPublicApi(async ({ post, userRepository }) => {
+    const response = await post('/api/v1/public/applications', PAYLOAD);
+    const body = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.equal(body.data.account.created, true);
+    assert.equal(body.data.account.setupEmailSent, false);
+    assert.ok(body.meta.warnings.some((warning) => warning.code === 'ACCOUNT_SETUP_INCOMPLETE'));
+    assert.equal((await userRepository.findByEmail('achieng@example.com')).customerNo, 'ADM-0100');
+  }, { mailerEnabled: false });
+});
+
+test('public application requires no password and accepts no password field', async () => {
   await withPublicApi(async ({ post, calls }) => {
-    const response = await post('/api/v1/public/applications', { ...PAYLOAD, password: 'short' });
+    const response = await post('/api/v1/public/applications', { ...PAYLOAD, password: '12345678' });
 
     assert.equal(response.status, 400);
     assert.equal(calls.length, 0);

@@ -46,5 +46,14 @@ export function createProgrammesResource({ bc }) {
     async create(payload) {
       return bc.create(ENTITY_SET, payload);
     },
+
+    /** Update editable fields; the programme code remains the record key. */
+    async update(code, payload) {
+      return bc.update(ENTITY_SET, code, payload);
+    },
+
+    async delete(code) {
+      return bc.deleteOne(ENTITY_SET, code);
+    },
   };
 }

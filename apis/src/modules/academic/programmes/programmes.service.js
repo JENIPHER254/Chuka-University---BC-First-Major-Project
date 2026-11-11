@@ -21,10 +21,8 @@ export function buildProgrammeFilter({ blocked, qualificationLevel, search }) {
 /**
  * Programmes service.
  *
- * Read-only orchestration today. When master-data writes arrive (Phase 6 —
- * `programmes` is one of the five entity sets AL allows writes on), the create
- * and update paths belong here, including the double-submit protection BC does
- * not provide for API-page writes.
+ * Master-data writes are limited to editable fields; the code is the immutable
+ * Business Central record key.
  */
 export function createProgrammesService({ resource }) {
   return {
@@ -69,6 +67,14 @@ export function createProgrammesService({ resource }) {
     async create(input) {
       const { record } = await resource.create(omitUndefined(input));
       return toProgramme(record);
+    },
+
+    async update(code, input) {
+      return toProgramme(await resource.update(code, omitUndefined(input)));
+    },
+
+    async delete(code) {
+      await resource.delete(code);
     },
   };
 }

@@ -8,6 +8,21 @@ import {
 } from './bc.errors.js';
 import { followPages } from './bc.pagination.js';
 
+const WRITABLE_MASTER_DATA = new Set([
+  'programmes',
+  'academicYears',
+  'semesters',
+  'units',
+  'studentCharges',
+]);
+
+const EDITABLE_ACADEMIC_MASTER_DATA = new Set([
+  'programmes',
+  'academicYears',
+  'semesters',
+  'units',
+]);
+
 /**
  * The single place that talks HTTP to Business Central.
  *
@@ -204,6 +219,7 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
    * not hold. A duplicate key comes back as 409 and is mapped to CONFLICT.
    */
   async function create(entitySet, body, { requestId, timeoutMs } = {}) {
+    assertWritableMasterData(entitySet);
     assertConfigured();
     const url = urls.apiPageUrl(entitySet);
     const { status, body: created } = await request({
@@ -215,6 +231,58 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
     });
 
     return { status, record: created };
+  }
+
+  /**
+   * Update one record on an explicitly writable master-data API page. BC requires
+   * If-Match for OData updates; "*" is safe here because this integration does not
+   * currently expose ETags to callers.
+   */
+  async function update(entitySet, key, body, { requestId, timeoutMs } = {}) {
+    assertEditableAcademicMasterData(entitySet);
+    assertConfigured();
+    const url = urls.apiPageUrl(entitySet, key);
+
+    await request({
+      method: 'PATCH',
+      url,
+      body,
+      headers: { 'if-match': '*' },
+      requestId,
+      timeoutMs,
+    });
+
+    const { body: record } = await request({ url, requestId, timeoutMs });
+    return record;
+  }
+
+  /** Delete one record from an explicitly writable master-data API page. */
+  async function deleteOne(entitySet, key, { requestId, timeoutMs } = {}) {
+    assertEditableAcademicMasterData(entitySet);
+    assertConfigured();
+    const url = urls.apiPageUrl(entitySet, key);
+
+    const { status } = await request({
+      method: 'DELETE',
+      url,
+      headers: { 'if-match': '*' },
+      requestId,
+      timeoutMs,
+    });
+
+    return { status };
+  }
+
+  function assertWritableMasterData(entitySet) {
+    if (!WRITABLE_MASTER_DATA.has(entitySet)) {
+      throw new Error(`Business Central entity set "${entitySet}" is not writable master data`);
+    }
+  }
+
+  function assertEditableAcademicMasterData(entitySet) {
+    if (!EDITABLE_ACADEMIC_MASTER_DATA.has(entitySet)) {
+      throw new Error(`Business Central entity set "${entitySet}" is not editable academic master data`);
+    }
   }
 
   /**
@@ -296,6 +364,8 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
     getOne,
     getAll,
     create,
+    update,
+    deleteOne,
     postAction,
     postActionFor,
     getStandardOne,

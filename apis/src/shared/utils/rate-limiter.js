@@ -1,10 +1,9 @@
 /**
  * In-memory sliding-window counter.
  *
- * Deliberately not a persistent store: this is abuse protection for a temporary
- * development flow (unauthenticated password reset), not account data, and it must
- * never become one. A restart clears the counters, which is acceptable — the cost
- * of a restart is a few extra attempts, not a security boundary.
+ * Deliberately not a persistent store: this is in-process abuse protection for
+ * unauthenticated login/recovery workflows, not account data. A restart clears
+ * counters, so production deployments should also rate-limit at the edge.
  *
  * @param {object} options
  * @param {number} options.max Attempts allowed per window per key
