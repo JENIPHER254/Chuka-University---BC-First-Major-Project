@@ -1,18 +1,4 @@
-/// <summary>
-/// Module 1. All access to University Setup funnels through this codeunit so
-/// the singleton bootstrap exists in exactly one place, and the mandatory
-/// gates (CheckApplicationSetup / CheckAdmissionSetup / CheckRegistrationSetup)
-/// can be reused by every later module - application creation, admission,
-/// registration, billing - instead of each re-implementing its own validation
-/// (the duplication the master rules forbid).
-///
-/// The gate is split by phase on purpose: creating a Draft application needs
-/// nothing but the application number series, while admitting a student needs
-/// the admission series and the customer posting groups, and registering units
-/// needs the registration series. A single all-or-nothing gate made a blank
-/// posting group block public application intake, which is configuration the
-/// applicant cannot act on.
-/// </summary>
+
 codeunit 50112 "CHU Setup Management"
 {
     Access = Public;

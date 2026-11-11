@@ -14,7 +14,7 @@
  *   3. custom API metadata  → do the 10 expected entity sets exist?
  *   4. company discovery    → what is the real BC_COMPANY_ID?
  *   5. custom API pages     → does `programmes` answer?
- *   6. ODataV4 metadata     → is codeunit 50193 published as a web service?
+ *   6. ODataV4 metadata     → is codeunit 50153 published as a web service?
  *
  * Exit codes: 0 = all critical checks passed, 1 = a critical check failed.
  */
@@ -260,8 +260,8 @@ async function probeActionService() {
       pass(`service "${config.bc.actionService}" appears in ODataV4 metadata`);
     } else {
       warn(`service "${config.bc.actionService}" is NOT in ODataV4 metadata`);
-      console.log('        Publish codeunit 50193 on the Web Services page (Object Type: Code Unit,');
-      console.log(`        Object ID: 50193, Service Name: ${config.bc.actionService}) to enable write operations.`);
+      console.log('        Publish codeunit 50153 on the Web Services page (Object Type: Code Unit,');
+      console.log(`        Object ID: 50153, Service Name: ${config.bc.actionService}) to enable write operations.`);
     }
   } catch (error) {
     fail(`ODataV4 metadata request failed — ${describeError(error)}`);

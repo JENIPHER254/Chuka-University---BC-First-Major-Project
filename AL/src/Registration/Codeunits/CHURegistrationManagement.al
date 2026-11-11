@@ -1,32 +1,4 @@
-/// <summary>
-/// Modules 2, 7 and 8. Academic eligibility, semester/unit registration and
-/// student billing in one business-process codeunit. These steps share the
-/// same records and gates: registration asks the payment formula whether the
-/// student qualifies, and billing produces the charges that formula reads.
-/// Keeping them together removes the codeunit-to-codeunit hop that used to sit
-/// between "can this student register" and "what does this student owe".
-///
-/// Registration rule: the payment threshold is evaluated by
-/// ValidateUnitForRegistration() and AGAIN inside CommitRegistration - it is
-/// never read from anything captured when a page was opened, so a payment
-/// posted since then always widens eligibility and a cancelled credit memo
-/// always narrows it, at the moment it matters.
-///
-/// QUALIFYING PAYMENT FORMULA (documented rule):
-///   Due        = SUM( CHU Invoice Link.Amount )            for the student+semester
-///   Unpaid     = SUM( Cust. Ledger Entry."Remaining Amt. (LCY)" )
-///                over the linked invoices (zero for unposted invoices)
-///   Qualifying% = Round( (Due - Unpaid) / Due * 100, 0.01 ), clamped to 0..100
-/// Notes:
-/// - The denominator uses the LINKED charge amounts, so an unposted invoice
-///   already counts as due (registration stays blocked until it is posted
-///   and paid).
-/// - Remaining Amount naturally accounts for applied payments AND applied
-///   credit memos; nothing extra is needed for partial payments.
-/// - Nothing posts here: the finance officer posts through the standard Sales
-///   Invoice page. This codeunit never writes G/L, Customer Ledger, VAT or
-///   Vat Entry records - all ledgers are produced by standard posting.
-/// </summary>
+
 codeunit 50145 "CHU Registration Management"
 {
     Access = Public;

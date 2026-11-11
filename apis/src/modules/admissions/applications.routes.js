@@ -14,7 +14,7 @@ import {
  * Read routes for applications.
  *
  * Write routes live beside these, in application-actions.routes.js: `POST` calls
- * that delegate to codeunit 50193, never PATCHes on this read-only API page.
+ * that delegate to codeunit 50153, never PATCHes on this read-only API page.
  * Authentication comes from the `/api/v1` router and each route adds its role
  * gate; this endpoint returns personal data, so keep it on a trusted network.
  */

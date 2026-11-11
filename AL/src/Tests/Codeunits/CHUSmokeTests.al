@@ -354,7 +354,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAPISubmitUnknown()
     var
-        API: Codeunit "CHU Admissions API";
+        API: Codeunit "CHU Admissions Management";
     begin
         API.SubmitApplication('TST-NO-APP');
     end;
@@ -362,7 +362,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAPIRegisterUnitUnknown()
     var
-        API: Codeunit "CHU Admissions API";
+        API: Codeunit "CHU Admissions Management";
     begin
         API.RegisterUnit('TST-NO-REG', 'TSTU1', 1);
     end;

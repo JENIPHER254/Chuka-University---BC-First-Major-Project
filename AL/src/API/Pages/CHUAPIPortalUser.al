@@ -4,7 +4,7 @@
 /// account on every request.
 ///
 /// `Password Hash` is deliberately absent. Credential material is readable only
-/// through the privileged `GetPasswordHash` action on codeunit 50193, which is
+/// through the privileged `GetPasswordHash` action on codeunit 50153, which is
 /// granted to the integration's permission set and nothing else.
 ///
 /// Keys are the email address: it is the login identifier and is unique. The GUID

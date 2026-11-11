@@ -3,7 +3,7 @@
  * `Application No.`).
  *
  * The page is read-only (insert/modify/delete disabled), so applications are only
- * ever *read* here. Every state change goes through codeunit 50193's actions,
+ * ever *read* here. Every state change goes through codeunit 50153's actions,
  * which is what keeps the sequential HOD → Dean workflow enforceable.
  *
  * @param {object} options

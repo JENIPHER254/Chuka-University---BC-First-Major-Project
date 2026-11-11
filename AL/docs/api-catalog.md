@@ -22,11 +22,11 @@ Base URL (verify against BC260): `http://localhost:7048/BC260/api/chukauniversit
 | `studentCharges` (Charge Code) | 50191 | CRUD-style master data access. |
 | `invoiceLinks` (Student, Charge, Semester, Invoice) | 50192 | Read-only billing references. |
 
-## Operations — codeunit `CHU Admissions API` (50193, `[ServiceEnabled]` OData actions)
+## Operations — codeunit `CHU Admissions Management` (50153, `[ServiceEnabled]` OData actions)
 
-Publish the codeunit on the **Web Services** page (Object Type: Code Unit, Object Id 50193, Service Name e.g. `admissionActions`) and re-check the exact action URL in `$metadata`; actions are invoked with `POST`. Portal-account actions live on the same codeunit and are reached through a second web-service entry (Service Name e.g. `portalUsers`, the Node layer's `BC_PORTAL_SERVICE`), so both existing service names keep working.
+There is no separate API codeunit: 50153 owns the admissions rules **and** is the published action surface. Publish it on the **Web Services** page (Object Type: Code Unit, Object Id 50153, Service Name e.g. `admissionActions`) and re-check the exact action URL in `$metadata`; actions are invoked with `POST`. Portal-account actions are on the same object and are reached through a second web-service entry for it (Service Name e.g. `portalUsers`, the Node layer's `BC_PORTAL_SERVICE`), so both existing service names keep working. Registration and billing actions (`CreateSemesterRegistration`, `RegisterUnit`, `CommitRegistration`, `GenerateStudentInvoice`, `CreateCreditMemo`) are thin delegates to codeunit 50145.
 
-`CreateApplication` delegates JSON parsing to codeunit **50153 `CHU Admissions Management`**, so 50193 stays a pure delegation layer and submission rules stay in 50153. The intake leaves `Status` at Draft and `Application Fee Status` at `Not Paid` by design — accepting either from a caller would bypass the approval workflow and the fee gate. There is still no operation to mark the fee paid: that happens on the application card in Business Central, which is why a Node-created application is usually submitted after a staff member records the payment.
+Only `[ServiceEnabled]` procedures are published; the business procedures they call are not exposed directly. `CreateApplication` is the action name for the business procedure `CreateFromJson`. The intake leaves `Status` at Draft and `Application Fee Status` at `Not Paid` by design — accepting either from a caller would bypass the approval workflow and the fee gate. There is still no operation to mark the fee paid: that happens on the application card in Business Central, which is why a Node-created application is usually submitted after a staff member records the payment.
 
 | Action | Parameters | Returns | Main failures |
 |---|---|---|---|

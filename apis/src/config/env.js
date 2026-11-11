@@ -84,8 +84,8 @@ const envSchema = z.object({
   BC_API_GROUP: withDefault(z.string(), 'admissions'),
   BC_API_VERSION: withDefault(z.string(), 'v1.0'),
   BC_ACTION_SERVICE: withDefault(z.string(), 'admissionActions'),
-  // Portal accounts are a separate codeunit (50161), so they get their own
-  // published web service rather than being mixed into the business operations.
+  // Portal account actions live on codeunit 50153 but are published as their own
+  // service name, so existing portal URLs keep working.
   BC_PORTAL_SERVICE: withDefault(z.string(), 'portalUsers'),
   BC_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
   BC_MAX_PAGES: z.coerce.number().int().min(1).max(200).default(20),

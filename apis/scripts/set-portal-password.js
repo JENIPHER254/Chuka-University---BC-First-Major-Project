@@ -6,7 +6,7 @@
  *
  * This is the bootstrap and recovery tool, not an account creator: the account row
  * is created in Business Central (page "CHU Portal Users"), and this script only
- * writes a scrypt hash for it through AL codeunit 50193. It refuses an unknown
+ * writes a scrypt hash for it through AL codeunit 50153. It refuses an unknown
  * email, so a typo cannot silently create a second account.
  *
  * Why a script instead of a BC page action: BC cannot produce an scrypt hash (its

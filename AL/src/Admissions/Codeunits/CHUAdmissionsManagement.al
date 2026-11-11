@@ -1,16 +1,20 @@
+
 /// <summary>
-/// Modules 3-5. The complete application lifecycle in one business-process
-/// codeunit: JSON intake, submission validation, application-fee confirmation,
-/// HOD and Dean decisions, admission (Customer creation) and the admission
-/// letters. This logic used to be spread over five codeunits (50153 application,
-/// 50154 HOD, 50155 Dean, 50168 admission, 50194 intake). They all operate on
-/// the same "CHU Application" record and were only ever called as steps of the
-/// same flow, so they are maintained here as one object.
+/// Modules 3-5 and 11-12. The application lifecycle (intake, submission, fee,
+/// HOD and Dean decisions, admission, letters) AND the integration surface the
+/// Node.js backend calls.
 ///
-/// Ordering rules stay inside every procedure (status checks), so any caller -
-/// page action, API action or smoke test - gets the same behaviour. Approval
-/// order is therefore still enforced by status: an out-of-order call fails no
-/// matter which permissions the caller has.
+/// Business procedures carry the rules; the [ServiceEnabled] ones are the OData
+/// actions, and every action either is the rule-owning procedure itself or a
+/// thin delegate to "CHU Registration Management". There is no separate API
+/// codeunit: publishing this object as a Code Unit web service exposes the
+/// [ServiceEnabled] procedures as actions. Register it under both service names
+/// the Node layer uses (`admissionActions` and `portalUsers`).
+///
+/// Password handling: AL never hashes or verifies a password. BC 26.18 offers
+/// only SHA-family/keyed hashes through "Cryptography Management", so the Node
+/// API does the scrypt KDF and this codeunit stores the opaque string.
+/// `GetPasswordHash` is the single read of that material.
 /// </summary>
 codeunit 50153 "CHU Admissions Management"
 {
@@ -172,27 +176,23 @@ codeunit 50153 "CHU Admissions Management"
 
     #region Submission and application fee
 
-    procedure SubmitApplication(ApplicationNo: Code[20])
-    begin
-        SubmitApplication(ApplicationNo, '');
-    end;
-
     /// <summary>
-    /// Full submission entry point. Gets the record by number, so a caller
-    /// never operates on a half-copied Rec.
+    /// Submission entry point. Gets the record by number, so a caller never
+    /// operates on a half-copied Rec. Exposed as the OData action
+    /// `SubmitApplication`.
     /// </summary>
-    procedure SubmitApplication(ApplicationNo: Code[20]; Comment: Text[250])
+    [ServiceEnabled]
+    procedure SubmitApplication(ApplicationNo: Code[20])
     var
         Application: Record "CHU Application";
     begin
         Application.Get(ApplicationNo);
         ValidateSubmission(Application);
         Application.Status := Application.Status::Submitted;
-        if Comment <> '' then
-            Application."HOD Comments" := Comment;
         Application.Modify(true);
     end;
 
+    [ServiceEnabled]
     procedure ConfirmApplicationPayment(ApplicationNo: Code[20]; PaymentCode: Code[50]; PaymentDate: Date; PaymentAmount: Decimal)
     var
         Application: Record "CHU Application";
@@ -337,11 +337,7 @@ codeunit 50153 "CHU Admissions Management"
 
     #region HOD and Dean decisions
 
-    procedure ApproveAsHOD(ApplicationNo: Code[20])
-    begin
-        ApproveAsHOD(ApplicationNo, '');
-    end;
-
+    [ServiceEnabled]
     procedure ApproveAsHOD(ApplicationNo: Code[20]; Comments: Text[250])
     var
         Application: Record "CHU Application";
@@ -358,6 +354,7 @@ codeunit 50153 "CHU Admissions Management"
         Application.Modify(true);
     end;
 
+    [ServiceEnabled]
     procedure RejectAsHOD(ApplicationNo: Code[20]; Reason: Text[250])
     var
         Application: Record "CHU Application";
@@ -369,11 +366,7 @@ codeunit 50153 "CHU Admissions Management"
         RejectApplication(Application, Reason);
     end;
 
-    procedure ApproveAsDean(ApplicationNo: Code[20])
-    begin
-        ApproveAsDean(ApplicationNo, '');
-    end;
-
+    [ServiceEnabled]
     procedure ApproveAsDean(ApplicationNo: Code[20]; Comments: Text[250])
     var
         Application: Record "CHU Application";
@@ -395,6 +388,7 @@ codeunit 50153 "CHU Admissions Management"
         AdmitApplication(Application."Application No.");
     end;
 
+    [ServiceEnabled]
     procedure RejectAsDean(ApplicationNo: Code[20]; Reason: Text[250])
     var
         Application: Record "CHU Application";
@@ -470,6 +464,7 @@ codeunit 50153 "CHU Admissions Management"
         exit(Customer."No.");
     end;
 
+    [ServiceEnabled]
     procedure CustomerNoForApplication(ApplicationNo: Code[20]): Code[20]
     var
         Customer: Record Customer;
@@ -595,6 +590,7 @@ codeunit 50153 "CHU Admissions Management"
         Report.RunModal(Report::"CHU Admission Letter", false, false, Customer);
     end;
 
+    [ServiceEnabled]
     procedure IssueAdmissionLetter(ApplicationNo: Code[20])
     var
         Application: Record "CHU Application";
@@ -619,6 +615,7 @@ codeunit 50153 "CHU Admissions Management"
         Customer.Modify(true);
     end;
 
+    [ServiceEnabled]
     procedure SignAdmissionLetter(ApplicationNo: Code[20])
     var
         Application: Record "CHU Application";
@@ -641,6 +638,356 @@ codeunit 50153 "CHU Admissions Management"
 
         Customer."CHU Admission Status" := Customer."CHU Admission Status"::"Letter Signed";
         Customer.Modify(true);
+    end;
+
+    #endregion
+
+    #region Integration surface
+
+    /// <summary>
+    /// Creates a Draft application from JSON. The OData action name is kept
+    /// (`CreateApplication`) even though the business procedure is named
+    /// CreateFromJson, because the Node layer calls it by action name.
+    /// </summary>
+    [ServiceEnabled]
+    procedure CreateApplication(PayloadJson: Text): Code[20]
+    begin
+        exit(CreateFromJson(PayloadJson));
+    end;
+
+    /// <summary>
+    /// Public application: Draft application plus its pending Customer, so the
+    /// applicant can track the application before admission. Returns JSON
+    /// `{ applicationNo, customerNo }`.
+    /// </summary>
+    [ServiceEnabled]
+    procedure CreatePublicApplication(PayloadJson: Text): Text
+    var
+        ApplicationNo: Code[20];
+        CustomerNo: Code[20];
+        Result: JsonObject;
+        ResultText: Text;
+    begin
+        ApplicationNo := CreateFromJson(PayloadJson);
+        CustomerNo := CreateApplicantCustomer(ApplicationNo);
+
+        Result.Add('applicationNo', Format(ApplicationNo));
+        Result.Add('customerNo', Format(CustomerNo));
+        Result.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    /// <summary>
+    /// Admission number for an application, read after Dean approval so the API
+    /// does not have to crawl OData. Empty when the applicant is not admitted yet.
+    /// </summary>
+    [ServiceEnabled]
+    procedure StudentNoForApplication(ApplicationNo: Code[20]): Code[20]
+    var
+        Customer: Record Customer;
+    begin
+        Customer.SetRange("CHU Application No.", ApplicationNo);
+        Customer.FindFirst();
+        exit(Customer."No.");
+    end;
+
+    [ServiceEnabled]
+    procedure CreateSemesterRegistration(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
+    var
+        RegMgt: Codeunit "CHU Registration Management";
+    begin
+        exit(RegMgt.CreateSemesterRegistration(StudentNo, SemesterCode));
+    end;
+
+    [ServiceEnabled]
+    procedure RegisterUnit(RegistrationNo: Code[20]; UnitCode: Code[10]; Stage: Integer)
+    var
+        RegMgt: Codeunit "CHU Registration Management";
+    begin
+        RegMgt.RegisterUnit(RegistrationNo, UnitCode, Stage);
+    end;
+
+    [ServiceEnabled]
+    procedure CommitRegistration(RegistrationNo: Code[20])
+    var
+        RegMgt: Codeunit "CHU Registration Management";
+    begin
+        RegMgt.CommitRegistration(RegistrationNo);
+    end;
+
+    [ServiceEnabled]
+    procedure GenerateStudentInvoice(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
+    var
+        RegMgt: Codeunit "CHU Registration Management";
+    begin
+        exit(RegMgt.GenerateStudentInvoice(StudentNo, SemesterCode));
+    end;
+
+    [ServiceEnabled]
+    procedure CreateCreditMemo(StudentNo: Code[20]; SemesterCode: Code[10]; ChargeCode: Code[10]): Code[20]
+    var
+        RegMgt: Codeunit "CHU Registration Management";
+    begin
+        exit(RegMgt.CreateCreditMemo(StudentNo, SemesterCode, ChargeCode));
+    end;
+
+    #endregion
+
+    #region Portal accounts
+
+    /// <summary>
+    /// Creates a portal account from a complete JSON payload and returns its GUID.
+    /// No password is accepted here: an account cannot authenticate until a
+    /// credential is set through SetPasswordCredential, so it can never be born
+    /// with a known default password.
+    /// </summary>
+    [ServiceEnabled]
+    procedure CreatePortalUser(PayloadJson: Text): Text
+    var
+        PortalUser: Record "CHU Portal User";
+        Payload: JsonObject;
+        Email: Text;
+    begin
+        if PayloadJson.Trim() = '' then
+            Error('The portal user payload is empty.');
+        if not Payload.ReadFrom(PayloadJson) then
+            Error('The portal user payload is not a valid JSON object.');
+
+        Email := NormalizeEmail(RequireText(Payload, 'email'));
+
+        PortalUser.SetRange(Email, Email);
+        if not PortalUser.IsEmpty() then
+            Error('A portal account for %1 already exists.', Email);
+
+        PortalUser.Init();
+        PortalUser.Email := Email;
+        PortalUser.Name := CopyStr(RequireText(Payload, 'name'), 1, 100);
+        PortalUser.Role := ResolveRole(RequireText(Payload, 'role'));
+        PortalUser.Department := CopyStr(OptionalText(Payload, 'department'), 1, 100);
+        PortalUser.Faculty := CopyStr(OptionalText(Payload, 'faculty'), 1, 100);
+        PortalUser."Phone No." := CopyStr(OptionalText(Payload, 'phoneNo'), 1, 30);
+        PortalUser."Customer No." := CopyStr(OptionalText(Payload, 'customerNo'), 1, 20);
+        PortalUser.Active := OptionalBoolean(Payload, 'active', true);
+
+        // Empty until a credential is set. Stated explicitly so the intent survives
+        // a future "default password" shortcut.
+        PortalUser."Password Hash" := '';
+        PortalUser.Insert(true);
+
+        exit(Format(PortalUser.Id));
+    end;
+
+    /// <summary>
+    /// Applies a complete profile payload to an existing account, identified by
+    /// its current email. Omitted fields are cleared, not left behind. A role or
+    /// status change raises the token version, so a demoted or disabled user
+    /// cannot keep acting on a token that carries the old authority.
+    /// </summary>
+    [ServiceEnabled]
+    procedure UpdatePortalUser(CurrentEmail: Text; PayloadJson: Text)
+    var
+        PortalUser: Record "CHU Portal User";
+        Payload: JsonObject;
+        PreviousRole: Enum "CHU Portal Role";
+        WasActive: Boolean;
+    begin
+        if PayloadJson.Trim() = '' then
+            Error('The portal user payload is empty.');
+        if not Payload.ReadFrom(PayloadJson) then
+            Error('The portal user payload is not a valid JSON object.');
+        if not GetPortalUserByEmail(NormalizeEmail(CurrentEmail), PortalUser) then
+            Error('No portal account exists for %1.', CurrentEmail);
+
+        PreviousRole := PortalUser.Role;
+        WasActive := PortalUser.Active;
+
+        PortalUser.Email := UniquePortalEmail(RequireText(Payload, 'email'), PortalUser.Id);
+        PortalUser.Name := CopyStr(RequireText(Payload, 'name'), 1, 100);
+        PortalUser.Role := ResolveRole(RequireText(Payload, 'role'));
+        PortalUser.Department := CopyStr(OptionalText(Payload, 'department'), 1, 100);
+        PortalUser.Faculty := CopyStr(OptionalText(Payload, 'faculty'), 1, 100);
+        PortalUser."Phone No." := CopyStr(OptionalText(Payload, 'phoneNo'), 1, 30);
+        PortalUser."Customer No." := CopyStr(OptionalText(Payload, 'customerNo'), 1, 20);
+        PortalUser.Active := OptionalBoolean(Payload, 'active', PortalUser.Active);
+
+        if (PortalUser.Role <> PreviousRole) or (PortalUser.Active <> WasActive) then
+            PortalUser."Token Version" := PortalUser."Token Version" + 1;
+
+        PortalUser.Modify(true);
+    end;
+
+    /// <summary>
+    /// Stores a new credential. The value must be the Node-generated scrypt
+    /// string; anything else is refused so plaintext can never be parked here.
+    /// Setting a credential ends every existing session.
+    /// </summary>
+    [ServiceEnabled]
+    procedure SetPasswordCredential(Email: Text; PasswordHash: Text)
+    var
+        PortalUser: Record "CHU Portal User";
+    begin
+        if not IsScryptHash(PasswordHash) then
+            Error('The password credential is not a scrypt hash and was not stored.');
+
+        if not GetPortalUserByEmail(NormalizeEmail(Email), PortalUser) then
+            Error('No portal account exists for %1.', Email);
+
+        PortalUser."Password Hash" := PasswordHash;
+        PortalUser."Password Changed At" := CurrentDateTime();
+        PortalUser."Token Version" := PortalUser."Token Version" + 1;
+        PortalUser.Modify(true);
+    end;
+
+    /// <summary>
+    /// Ends every token already issued for the account (logout). Returns the new
+    /// version, or -1 when there is no such account.
+    /// </summary>
+    [ServiceEnabled]
+    procedure BumpTokenVersion(Email: Text): Integer
+    var
+        PortalUser: Record "CHU Portal User";
+    begin
+        if not GetPortalUserByEmail(NormalizeEmail(Email), PortalUser) then
+            exit(-1);
+
+        PortalUser."Token Version" := PortalUser."Token Version" + 1;
+        PortalUser.Modify(true);
+        exit(PortalUser."Token Version");
+    end;
+
+    /// <summary>
+    /// The stored scrypt hash, or '' when the account does not exist. This is the
+    /// only procedure that returns credential material; it exists so the API can
+    /// verify a password, and only the integration's permission set grants it.
+    /// </summary>
+    [ServiceEnabled]
+    procedure GetPasswordHash(Email: Text): Text
+    var
+        PortalUser: Record "CHU Portal User";
+    begin
+        if not GetPortalUserByEmail(NormalizeEmail(Email), PortalUser) then
+            exit('');
+        exit(PortalUser."Password Hash");
+    end;
+
+    /// <summary>
+    /// Records a successful sign-in. Failure here must never block a login that has
+    /// already been verified, so the API treats this as best-effort.
+    /// </summary>
+    [ServiceEnabled]
+    procedure TouchLastLogin(Email: Text)
+    var
+        PortalUser: Record "CHU Portal User";
+    begin
+        if not GetPortalUserByEmail(NormalizeEmail(Email), PortalUser) then
+            exit;
+        PortalUser."Last Login At" := CurrentDateTime();
+        PortalUser.Modify(true);
+    end;
+
+    local procedure GetPortalUserByEmail(Email: Text; var PortalUser: Record "CHU Portal User"): Boolean
+    begin
+        if Email = '' then
+            exit(false);
+        PortalUser.Reset();
+        PortalUser.SetRange(Email, Email);
+        exit(PortalUser.FindFirst());
+    end;
+
+    /// <summary>
+    /// Normalises and validates the login identifier. Lowercasing here means the
+    /// unique key and the API's lookups agree regardless of how BC or a page user
+    /// typed it.
+    /// </summary>
+    local procedure NormalizeEmail(Email: Text): Text
+    var
+        Value: Text;
+    begin
+        Value := CopyStr(LowerCase(Email.Trim()), 1, 80);
+        if StrPos(Value, '@') < 2 then
+            Error('%1 is not a valid email address.', Email);
+        exit(Value);
+    end;
+
+    /// <summary>Rejects a duplicate email while allowing an account to keep its own.</summary>
+    local procedure UniquePortalEmail(Email: Text; CurrentId: Guid): Text
+    var
+        PortalUser: Record "CHU Portal User";
+        Value: Text;
+    begin
+        Value := NormalizeEmail(Email);
+        PortalUser.SetRange(Email, Value);
+        if PortalUser.FindSet() then
+            if PortalUser.Id <> CurrentId then
+                Error('A portal account for %1 already exists.', Value);
+        exit(Value);
+    end;
+
+    /// <summary>
+    /// Maps the API's role code onto the enum. Unknown values are refused rather
+    /// than silently defaulted, because a wrong default here is a wrong role.
+    /// </summary>
+    local procedure ResolveRole(RoleText: Text): Enum "CHU Portal Role"
+    var
+        Role: Enum "CHU Portal Role";
+    begin
+        case UpperCase(RoleText.Trim()) of
+            'ADMIN':
+                exit(Role::ADMIN);
+            'ADMISSIONS_OFFICER':
+                exit(Role::ADMISSIONS_OFFICER);
+            'HOD':
+                exit(Role::HOD);
+            'DEAN':
+                exit(Role::DEAN);
+            'REGISTRAR':
+                exit(Role::REGISTRAR);
+            'FINANCE':
+                exit(Role::FINANCE);
+            'STUDENT':
+                exit(Role::STUDENT);
+            'LECTURER':
+                exit(Role::LECTURER);
+            'VICE_CHANCELLOR':
+                exit(Role::VICE_CHANCELLOR);
+            else
+                Error('%1 is not a portal role.', RoleText);
+        end;
+    end;
+
+    /// <summary>
+    /// Shape check for the scrypt string produced by the API:
+    /// `scrypt$N$r$p$saltBase64$keyBase64`. This is not a security check - the KDF
+    /// parameters are validated by the verifier - it stops plaintext or a
+    /// half-written value from being stored.
+    /// </summary>
+    local procedure IsScryptHash(PasswordHash: Text): Boolean
+    begin
+        if StrLen(PasswordHash) < 100 then
+            exit(false);
+        exit(CopyStr(PasswordHash, 1, 7) = 'scrypt$');
+    end;
+
+    local procedure OptionalBoolean(Payload: JsonObject; FieldName: Text; DefaultValue: Boolean): Boolean
+    var
+        Token: JsonToken;
+        Value: JsonValue;
+        BoolValue: Boolean;
+    begin
+        if not Payload.Get(FieldName, Token) then
+            exit(DefaultValue);
+        if not Token.IsValue() then
+            exit(DefaultValue);
+        Value := Token.AsValue();
+        if not TryGetBoolean(Value, BoolValue) then
+            exit(DefaultValue);
+        exit(BoolValue);
+    end;
+
+    [TryFunction]
+    local procedure TryGetBoolean(Value: JsonValue; var BoolValue: Boolean)
+    begin
+        BoolValue := Value.AsBoolean();
     end;
 
     #endregion

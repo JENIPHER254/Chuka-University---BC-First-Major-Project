@@ -13,6 +13,11 @@ Charges / Registration / Finance            <- depends on: Admissions, Academic,
 Documents (reports) / Security / API        <- depends on: all above
 ```
 
+New to the project? Start with [`onboarding.md`](onboarding.md) — the
+application-to-registration lifecycle, stage by stage, with the objects involved.
+Per-object reference — every codeunit and the rules it enforces — is in
+[`codeunits.md`](codeunits.md).
+
 ## Numbering convention
 
 Number generation goes through the standard `No. Series` codeunit (`GetNextNo(SeriesCode, WorkDate(), true)`) driven by series codes configured in University Setup: applications (50150 OnInsert), admissions (50165 OnInsert + Admissions Management), registrations (50195 OnInsert), invoices/credit memos (Registration Management billing, series from standard Sales & Receivables Setup). **If the compiler rejects the exact `No. Series` signature**, adjust the call per IntelliSense and update this doc — it is the one Base App API flagged as verify-on-compile.
@@ -80,7 +85,7 @@ Order enforcement is a status check inside the codeunit, valid regardless of the
 
 ## Module 11 — API
 
-Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50193 `CHU Admissions API` exposes all business operations as `[ServiceEnabled]` OData actions delegating to the dedicated codeunits — no logic in the API layer, unrestricted writes excluded. Portal-account actions (`CreatePortalUser`, `UpdatePortalUser`, `SetPasswordCredential`, `BumpTokenVersion`, `GetPasswordHash`, `TouchLastLogin`) are on the same codeunit, so the integration registers it under both service names it uses (`admissionActions`, `portalUsers`).
+Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50153 `CHU Admissions Management` is also the published action surface: its `[ServiceEnabled]` OData actions either are the rule-owning procedures or delegate to 50145 — no logic in the API layer, unrestricted writes excluded. Portal-account actions (`CreatePortalUser`, `UpdatePortalUser`, `SetPasswordCredential`, `BumpTokenVersion`, `GetPasswordHash`, `TouchLastLogin`) are on the same codeunit, so the integration registers it under both service names it uses (`admissionActions`, `portalUsers`).
 
 ## Tests
 

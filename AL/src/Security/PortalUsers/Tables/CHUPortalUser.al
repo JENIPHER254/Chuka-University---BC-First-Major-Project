@@ -14,7 +14,7 @@
 ///    (`scrypt$N$r$p$salt$key`). AL never hashes or verifies it — BC 26.18's
 ///    Cryptography Management offers only SHA-family hashes and keyed hashes, not
 ///    scrypt/PBKDF2 — so this field is opaque credential material. It is excluded
-///    from the API page and is only readable through codeunit 50193's
+///    from the API page and is only readable through codeunit 50153's
 ///    privileged procedure.
 ///  - "Token Version" is the revocation counter carried in every JWT. Logging out,
 ///    disabling the account, changing its role or its password raises it, which

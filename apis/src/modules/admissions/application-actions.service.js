@@ -3,7 +3,7 @@ import { toApplication } from './applications.mapper.js';
 
 /**
  * Application write operations — every one of them is an AL operation, called as
- * an ODataV4 action on codeunit 50193. Nothing here writes a table or a page.
+ * an ODataV4 action on codeunit 50153. Nothing here writes a table or a page.
  *
  * Two rules shape this service:
  *

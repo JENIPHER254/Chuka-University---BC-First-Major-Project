@@ -4,7 +4,7 @@
 ///
 /// This set lets the API create public applications and their pending Customers,
 /// bootstrap the required University Setup number series, manage portal accounts,
-/// and execute the credential procedures on codeunit 50193. It is not included
+/// and execute the credential procedures on codeunit 50153. It is not included
 /// by any human portal role permission set; a BC administrator assigns it only
 /// to the non-interactive API service account.
 ///
@@ -34,7 +34,6 @@ permissionset 50162 "CHU Portal API"
         codeunit "CHU Admissions Management" = X,
         codeunit "CHU Setup Management" = X,
         codeunit "No. Series" = X,
-        codeunit "CHU Admissions API" = X,
         page "CHU Portal Users" = X,
         page "CHU Portal User Card" = X,
         page "CHU API Portal User" = X,

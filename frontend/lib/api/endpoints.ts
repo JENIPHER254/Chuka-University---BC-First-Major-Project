@@ -641,7 +641,7 @@ export const api = {
 
   /**
    * Applications. Reads come from AL API page 50187; every write is an operation on
-   * codeunit 50193 (never a PATCH), so the AL status gates stay the authority.
+   * codeunit 50153 (never a PATCH), so the AL status gates stay the authority.
    */
   applications: {
     async list(

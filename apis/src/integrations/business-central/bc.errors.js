@@ -82,7 +82,7 @@ export function mapBcError({ status, method, url, body, resourceType = 'api' }) 
     return new BadGatewayError(
       'The Business Central operation is unavailable. Please contact the system administrator.',
       'BC_OPERATION_NOT_FOUND',
-      { ...context, hint: 'Check that codeunit 50193 is published as a web service and BC_ACTION_SERVICE matches its Service Name' },
+      { ...context, hint: 'Check that codeunit 50153 is published as a web service and BC_ACTION_SERVICE matches its Service Name' },
     );
   }
 
