@@ -117,7 +117,7 @@ table 50165 "CHU Student"
     trigger OnInsert()
     var
         NoSeries: Codeunit "No. Series";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         // UI-created students (rare; the normal path is the Dean approval
         // transaction) still get a proper admission number.

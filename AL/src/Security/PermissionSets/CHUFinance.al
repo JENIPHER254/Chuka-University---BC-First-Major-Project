@@ -24,5 +24,5 @@ permissionset 50173 "CHU FINANCE"
         page "CHU Invoice Link List" = X,
         page "CHU API Cash Receipt Journal" = X,
         page "CHU Student List" = X,
-        codeunit "CHU Registration Management" = X;
+        codeunit "CHUKA Registration Management" = X;
 }

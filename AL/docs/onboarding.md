@@ -27,7 +27,7 @@ Draft ──fee paid──► Submitted ──HOD──► HOD Approved ──De
 | Object | Purpose |
 | --- | --- |
 | Page 50111 `CHU University Setup` / table 50110 | Singleton configuration: number series, posting groups, cash-receipt journal, fee accounts, default upfront % |
-| Codeunit 50112 `CHU Setup Management` | Creates the default series (CHUAPP / CHUADM / CHUREG) on first use and exposes the phase gates |
+| Codeunit 50112 `CHUKA Setup Management` | Creates the default series (CHUAPP / CHUADM / CHUREG) on first use and exposes the phase gates |
 
 Nothing else works until the application series exists; every flow calls a gate
 (`CheckApplicationSetup`, `CheckAdmissionSetup`, `CheckRegistrationSetup`,

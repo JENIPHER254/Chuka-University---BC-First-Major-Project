@@ -1,5 +1,5 @@
 
-codeunit 50145 "CHU Registration Management"
+codeunit 50145 "CHUKA Registration Management"
 {
     Access = Public;
 
@@ -79,7 +79,7 @@ codeunit 50145 "CHU Registration Management"
     procedure EffectiveThresholdPercent(ProgrammeCode: Code[10]): Decimal
     var
         Programme: Record "CHU Programme";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         Programme.Get(ProgrammeCode);
         if Programme."Upfront Payment %" > 0 then
@@ -275,7 +275,7 @@ codeunit 50145 "CHU Registration Management"
         SalesHeader: Record "Sales Header";
         SalesLine: Record "Sales Line";
         NoSeries: Codeunit "No. Series";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
         LineNo: Integer;
         InvoiceNo: Code[20];
     begin

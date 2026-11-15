@@ -93,7 +93,7 @@ table 50195 "CHU Student Registration"
     trigger OnInsert()
     var
         NoSeries: Codeunit "No. Series";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         if "Registration No." = '' then begin
             SetupMgt.CheckRegistrationSetup();

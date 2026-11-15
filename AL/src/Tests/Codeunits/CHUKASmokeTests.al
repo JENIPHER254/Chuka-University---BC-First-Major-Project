@@ -10,7 +10,7 @@
 /// Not covered here (manual, needs posting): positive threshold path with
 /// payments, permission enforcement per user, API error responses.
 /// </summary>
-codeunit 50108 "CHU Smoke Tests"
+codeunit 50108 "CHUKA Smoke Tests"
 {
     Access = Internal;
 
@@ -30,7 +30,7 @@ codeunit 50108 "CHU Smoke Tests"
     local procedure BootstrapSetup()
     var
         UnivSetup: Record "CHU University Setup";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         if UnivSetup.Get() then
             InitialSetupExisted := true
@@ -111,9 +111,9 @@ codeunit 50108 "CHU Smoke Tests"
     procedure TestApprovalOrderAndAdmission()
     var
         Application: Record "CHU Application";
-        AppMgt: Codeunit "CHU Admissions Management";
-        HodApproval: Codeunit "CHU Admissions Management";
-        DeanApproval: Codeunit "CHU Admissions Management";
+        AppMgt: Codeunit "CHUKA Admissions Management";
+        HodApproval: Codeunit "CHUKA Admissions Management";
+        DeanApproval: Codeunit "CHUKA Admissions Management";
         Student: Record Customer;
         TestNameTok: Label 'ApprovalOrderAndAdmission';
     begin
@@ -154,14 +154,14 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedDeanApprove(ApplicationNo: Code[20])
     var
-        DeanApproval: Codeunit "CHU Admissions Management";
+        DeanApproval: Codeunit "CHUKA Admissions Management";
     begin
         DeanApproval.ApproveAsDean(ApplicationNo, '');
     end;
 
     procedure TestDuplicateAdmissionBlocked()
     var
-        AdmissionMgt: Codeunit "CHU Admissions Management";
+        AdmissionMgt: Codeunit "CHUKA Admissions Management";
         TestNameTok: Label 'DuplicateAdmission';
     begin
         FailIf(TestNameTok, not TryFailedAdmission(ApplicationNo));
@@ -170,14 +170,14 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAdmission(ApplicationNo: Code[20])
     var
-        AdmissionMgt: Codeunit "CHU Admissions Management";
+        AdmissionMgt: Codeunit "CHUKA Admissions Management";
     begin
         AdmissionMgt.AdmitApplication(ApplicationNo);
     end;
 
     procedure TestDuplicateUnitRegistrationBlocked()
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
         TestNameTok: Label 'DuplicateUnitRegistration';
     begin
         RegistrationNo := RegMgt.CreateSemesterRegistration(StudentNo, 'TSTSEM1');
@@ -188,7 +188,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedRegisterUnit(RegNo: Code[20])
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         RegMgt.RegisterUnit(RegNo, 'TSTU1', 1);
     end;
@@ -197,7 +197,7 @@ codeunit 50108 "CHU Smoke Tests"
     var
         Charge: Record "CHU Charge";
         Links: Record "CHU Invoice Link";
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
         SecondRegNo: Code[20];
         TestNameTok: Label 'ThresholdBlocks';
     begin
@@ -354,7 +354,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAPISubmitUnknown()
     var
-        API: Codeunit "CHU Admissions Management";
+        API: Codeunit "CHUKA Admissions Management";
     begin
         API.SubmitApplication('TST-NO-APP');
     end;
@@ -362,7 +362,7 @@ codeunit 50108 "CHU Smoke Tests"
     [TryFunction]
     local procedure TryFailedAPIRegisterUnitUnknown()
     var
-        API: Codeunit "CHU Admissions Management";
+        API: Codeunit "CHUKA Admissions Management";
     begin
         API.RegisterUnit('TST-NO-REG', 'TSTU1', 1);
     end;

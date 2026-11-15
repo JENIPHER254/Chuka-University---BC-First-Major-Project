@@ -17,5 +17,5 @@ permissionset 50170 "CHU HOD"
         tabledata Customer = R,
         page "CHU Application" = X,
         page "CHU Application List" = X,
-        codeunit "CHU Admissions Management" = X;
+        codeunit "CHUKA Admissions Management" = X;
 }

@@ -226,7 +226,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Submit the application for HOD review.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     AdmissionMgt.SubmitApplication(Rec."Application No.");
                 end;
@@ -239,7 +239,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Record the Head of Department approval. Only possible while awaiting HOD review.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     AdmissionMgt.ApproveAsHOD(Rec."Application No.", '');
                 end;
@@ -252,7 +252,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Reject the application at HOD level.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     AdmissionMgt.RejectAsHOD(Rec."Application No.", '');
                 end;
@@ -265,7 +265,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Record the final Dean approval and admit the applicant. Only possible after HOD approval.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     AdmissionMgt.ApproveAsDean(Rec."Application No.", '');
                 end;
@@ -278,7 +278,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Reject the application at Dean level.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     AdmissionMgt.RejectAsDean(Rec."Application No.", '');
                 end;
@@ -292,7 +292,7 @@ page 50151 "CHU Application"
                 ToolTip = 'Confirm admission, generate the admission letter, and leave it awaiting VC signature.';
                 trigger OnAction()
                 var
-                    AdmissionMgt: Codeunit "CHU Admissions Management";
+                    AdmissionMgt: Codeunit "CHUKA Admissions Management";
                 begin
                     if not Confirm('Admit %1 and generate the admission letter for VC signature?', false, Rec."Application No.") then
                         exit;

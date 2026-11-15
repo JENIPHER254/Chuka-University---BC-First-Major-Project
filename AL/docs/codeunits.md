@@ -8,10 +8,10 @@ also the published OData action surface.
 
 | ID | Name | File | Access | Owns |
 | --- | --- | --- | --- | --- |
-| 50112 | `CHU Setup Management` | `AL/src/Setup/Codeunits/CHUSetupManagement.al` | Public | The University Setup record, number-series bootstrapping, phase setup gates |
-| 50153 | `CHU Admissions Management` | `AL/src/Admissions/Codeunits/CHUAdmissionsManagement.al` | Public | Application intake → submission → fee → HOD/Dean → admission → letters, the `[ServiceEnabled]` OData actions, and portal accounts |
-| 50145 | `CHU Registration Management` | `AL/src/Registration/Codeunits/CHURegistrationManagement.al` | Public | Academic unit check, payment policy, unit registration, billing, credit memos |
-| 50108 | `CHU Smoke Tests` | `AL/src/Tests/Codeunits/CHUSmokeTests.al` | Internal | Self-contained smoke tests (never deploy for production use) |
+| 50112 | `CHUKA Setup Management` | `AL/src/Setup/Codeunits/CHUKASetupManagement.al` | Public | The University Setup record, number-series bootstrapping, phase setup gates |
+| 50153 | `CHUKA Admissions Management` | `AL/src/Admissions/Codeunits/CHUKAAdmissionsManagement.al` | Public | Application intake → submission → fee → HOD/Dean → admission → letters, the `[ServiceEnabled]` OData actions, and portal accounts |
+| 50145 | `CHUKA Registration Management` | `AL/src/Registration/Codeunits/CHUKARegistrationManagement.al` | Public | Academic unit check, payment policy, unit registration, billing, credit memos |
+| 50108 | `CHUKA Smoke Tests` | `AL/src/Tests/Codeunits/CHUKASmokeTests.al` | Internal | Self-contained smoke tests (never deploy for production use) |
 
 Registration in permission sets: 50112, 50153 and 50145 are granted where the phase
 is used; 50108 is never granted. Only 50153 is published as a web service, and it is
@@ -20,7 +20,7 @@ registered under **two** service names because the Node layer uses two URL famil
 
 ---
 
-## 50112 `CHU Setup Management`
+## 50112 `CHUKA Setup Management`
 
 Owns the extension's single setup record (`CHU University Setup`) and every
 "is this company configured?" decision. Nothing else reads the setup table
@@ -39,7 +39,7 @@ because the Node API keys its `503 BC_SETUP_INCOMPLETE` response on that prefix.
 
 ---
 
-## 50153 `CHU Admissions Management`
+## 50153 `CHUKA Admissions Management`
 
 The complete application lifecycle **and** the integration surface. Previously six
 codeunits (50153, 50154, 50155, 50168, 50194, 50161).
@@ -137,7 +137,7 @@ string.
 
 ---
 
-## 50145 `CHU Registration Management`
+## 50145 `CHUKA Registration Management`
 
 Registration **and** the money that gates it, in one object — "what is owed" and
 "may this student register" can never drift apart. Previously three codeunits
@@ -197,7 +197,7 @@ Consumers: registration page, invoice-link list, the 50153 actions, smoke tests,
 
 ---
 
-## 50108 `CHU Smoke Tests`
+## 50108 `CHUKA Smoke Tests`
 
 `Access = Internal`, never registered in a permission set. Self-contained (compiles
 against the Base App alone — the Microsoft test framework symbols are not in
@@ -222,7 +222,7 @@ with payments, permission enforcement per user, and HTTP-level API responses.
 
 ## Security notes
 
-- **Setup data** is readable through `CHU Setup Management` only; the table is not
+- **Setup data** is readable through `CHUKA Setup Management` only; the table is not
   exposed writable through the API.
 - **Portal credential material** is reachable only through `GetPasswordHash` on
   50153, granted solely to permission set 50162 `CHU Portal API`, which is assigned

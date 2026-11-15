@@ -92,7 +92,7 @@ page 50197 "CHU Student Registration"
                 ToolTip = 'Complete the registration: rechecks the payment threshold and marks all units registered.';
                 trigger OnAction()
                 var
-                    RegMgt: Codeunit "CHU Registration Management";
+                    RegMgt: Codeunit "CHUKA Registration Management";
                 begin
                     RegMgt.CommitRegistration(Rec."Registration No.");
                 end;

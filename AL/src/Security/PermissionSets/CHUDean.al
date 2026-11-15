@@ -18,5 +18,5 @@ permissionset 50171 "CHU DEAN"
         page "CHU Application List" = X,
         page "CHU Student" = X,
         page "CHU Student List" = X,
-        codeunit "CHU Admissions Management" = X;
+        codeunit "CHUKA Admissions Management" = X;
 }

@@ -22,7 +22,7 @@ Base URL (verify against BC260): `http://localhost:7048/BC260/api/chukauniversit
 | `studentCharges` (Charge Code) | 50191 | CRUD-style master data access. |
 | `invoiceLinks` (Student, Charge, Semester, Invoice) | 50192 | Read-only billing references. |
 
-## Operations — codeunit `CHU Admissions Management` (50153, `[ServiceEnabled]` OData actions)
+## Operations — codeunit `CHUKA Admissions Management` (50153, `[ServiceEnabled]` OData actions)
 
 There is no separate API codeunit: 50153 owns the admissions rules **and** is the published action surface. Publish it on the **Web Services** page (Object Type: Code Unit, Object Id 50153, Service Name e.g. `admissionActions`) and re-check the exact action URL in `$metadata`; actions are invoked with `POST`. Portal-account actions are on the same object and are reached through a second web-service entry for it (Service Name e.g. `portalUsers`, the Node layer's `BC_PORTAL_SERVICE`), so both existing service names keep working. Registration and billing actions (`CreateSemesterRegistration`, `RegisterUnit`, `CommitRegistration`, `GenerateStudentInvoice`, `CreateCreditMemo`) are thin delegates to codeunit 50145.
 

@@ -6,7 +6,7 @@
 ///
 /// Business procedures carry the rules; the [ServiceEnabled] ones are the OData
 /// actions, and every action either is the rule-owning procedure itself or a
-/// thin delegate to "CHU Registration Management". There is no separate API
+/// thin delegate to "CHUKA Registration Management". There is no separate API
 /// codeunit: publishing this object as a Code Unit web service exposes the
 /// [ServiceEnabled] procedures as actions. Register it under both service names
 /// the Node layer uses (`admissionActions` and `portalUsers`).
@@ -16,7 +16,7 @@
 /// API does the scrypt KDF and this codeunit stores the opaque string.
 /// `GetPasswordHash` is the single read of that material.
 /// </summary>
-codeunit 50153 "CHU Admissions Management"
+codeunit 50153 "CHUKA Admissions Management"
 {
     Access = Public;
 
@@ -227,7 +227,7 @@ codeunit 50153 "CHU Admissions Management"
         Setup: Record "CHU University Setup";
         JournalLine: Record "Gen. Journal Line";
         LastJournalLine: Record "Gen. Journal Line";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
         NextLineNo: Integer;
     begin
         SetupMgt.CheckCashReceiptSetup();
@@ -268,7 +268,7 @@ codeunit 50153 "CHU Admissions Management"
     procedure ValidateSubmission(var Application: Record "CHU Application")
     var
         Programme: Record "CHU Programme";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         // Submission validates the application, not admission or billing:
         // only the application series is part of this phase's setup.
@@ -442,7 +442,7 @@ codeunit 50153 "CHU Admissions Management"
     var
         Application: Record "CHU Application";
         Customer: Record Customer;
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         Application.Get(ApplicationNo);
         if Application.Status <> Application.Status::Draft then
@@ -478,7 +478,7 @@ codeunit 50153 "CHU Admissions Management"
     local procedure CheckAdmissionEligibility(var Application: Record "CHU Application")
     var
         Customer: Record Customer;
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         // Admission creates the student's Customer, so the posting groups it
         // is created with are part of this phase's required setup.
@@ -536,7 +536,7 @@ codeunit 50153 "CHU Admissions Management"
     var
         Customer: Record Customer;
         NoSeries: Codeunit "No. Series";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
         UnivSetup: Record "CHU University Setup";
         FullName: Text[150];
     begin
@@ -694,7 +694,7 @@ codeunit 50153 "CHU Admissions Management"
     [ServiceEnabled]
     procedure CreateSemesterRegistration(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         exit(RegMgt.CreateSemesterRegistration(StudentNo, SemesterCode));
     end;
@@ -702,7 +702,7 @@ codeunit 50153 "CHU Admissions Management"
     [ServiceEnabled]
     procedure RegisterUnit(RegistrationNo: Code[20]; UnitCode: Code[10]; Stage: Integer)
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         RegMgt.RegisterUnit(RegistrationNo, UnitCode, Stage);
     end;
@@ -710,7 +710,7 @@ codeunit 50153 "CHU Admissions Management"
     [ServiceEnabled]
     procedure CommitRegistration(RegistrationNo: Code[20])
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         RegMgt.CommitRegistration(RegistrationNo);
     end;
@@ -718,7 +718,7 @@ codeunit 50153 "CHU Admissions Management"
     [ServiceEnabled]
     procedure GenerateStudentInvoice(StudentNo: Code[20]; SemesterCode: Code[10]): Code[20]
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         exit(RegMgt.GenerateStudentInvoice(StudentNo, SemesterCode));
     end;
@@ -726,7 +726,7 @@ codeunit 50153 "CHU Admissions Management"
     [ServiceEnabled]
     procedure CreateCreditMemo(StudentNo: Code[20]; SemesterCode: Code[10]; ChargeCode: Code[10]): Code[20]
     var
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         exit(RegMgt.CreateCreditMemo(StudentNo, SemesterCode, ChargeCode));
     end;

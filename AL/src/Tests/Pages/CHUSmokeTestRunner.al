@@ -44,7 +44,7 @@ page 50109 "CHU Smoke Test Runner"
 
                 trigger OnAction()
                 var
-                    Tests: Codeunit "CHU Smoke Tests";
+                    Tests: Codeunit "CHUKA Smoke Tests";
                 begin
                     Tests.RunAll();
                 end;

@@ -213,7 +213,7 @@ table 50150 "CHU Application"
     trigger OnInsert()
     var
         NoSeries: Codeunit "No. Series";
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         if "Application No." = '' then begin
             // Fail fast when setup is missing. Only the application series is

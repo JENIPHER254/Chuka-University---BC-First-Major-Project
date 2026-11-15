@@ -6,7 +6,7 @@ Ctrl+Shift+B with `.alpackages` symbols (Microsoft Base Application 26.18.55014.
 
 Symbol-dependent points the compiler may flag first (fix with IntelliSense, keep names as resolved):
 
-1. `NoSeries.GetNextNo(SeriesCode, WorkDate(), true)` — codeunit `No. Series`; used in tables 50150/50165/50195 and `CHU Registration Management` billing. It has been matched against the BC24+ refactor, but if the third parameter or name differs in your exact 26.18 symbol set, the compiler message tells the truth — adjust all call sites identically and update architecture.md.
+1. `NoSeries.GetNextNo(SeriesCode, WorkDate(), true)` — codeunit `No. Series`; used in tables 50150/50165/50195 and `CHUKA Registration Management` billing. It has been matched against the BC24+ refactor, but if the third parameter or name differs in your exact 26.18 symbol set, the compiler message tells the truth — adjust all call sites identically and update architecture.md.
 2. `CustLedgEntry."Remaining Amt. (LCY)"` and `"Amount (LCY)"` on `Cust. Ledger Entry`.
 3. Conditional `TableRelation = if (...) "G/L Account" else if (...) Item` syntax on `CHU Charge`.
 4. `[TryFunction]` procedures in the smoke tests.

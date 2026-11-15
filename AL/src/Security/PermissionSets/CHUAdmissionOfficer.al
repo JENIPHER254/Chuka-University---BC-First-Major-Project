@@ -17,5 +17,5 @@ permissionset 50169 "CHU ADM OFFICER"
         tabledata "CHU University Setup" = R,
         page "CHU Application" = X,
         page "CHU Application List" = X,
-        codeunit "CHU Admissions Management" = X;
+        codeunit "CHUKA Admissions Management" = X;
 }

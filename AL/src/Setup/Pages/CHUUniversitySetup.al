@@ -136,7 +136,7 @@ page 50111 "CHU University Setup"
 
                 trigger OnAction()
                 var
-                    SetupMgt: Codeunit "CHU Setup Management";
+                    SetupMgt: Codeunit "CHUKA Setup Management";
                 begin
                     SetupMgt.ApplyDefaultNumberSeries();
                     CurrPage.Update(false);
@@ -147,7 +147,7 @@ page 50111 "CHU University Setup"
 
     trigger OnOpenPage()
     var
-        SetupMgt: Codeunit "CHU Setup Management";
+        SetupMgt: Codeunit "CHUKA Setup Management";
     begin
         // Materials the singleton if it does not exist yet, then the page
         // reads it as its Rec. This is why the card can open with the 50%

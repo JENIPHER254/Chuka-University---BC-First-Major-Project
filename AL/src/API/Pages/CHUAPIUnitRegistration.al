@@ -1,7 +1,7 @@
 
 /// <summary>
 /// Module 11. unitRegistrations entity, read-only; unit registrations pass
-/// through CHU Registration Management so payment thresholds apply.
+/// through CHUKA Registration Management so payment thresholds apply.
 /// </summary>
 page 50190 "CHU API Unit Registration"
 {

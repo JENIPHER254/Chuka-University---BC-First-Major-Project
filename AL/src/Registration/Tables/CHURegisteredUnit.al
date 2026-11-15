@@ -67,7 +67,7 @@ table 50196 "CHU Registered Unit"
     trigger OnInsert()
     var
         Registration: Record "CHU Student Registration";
-        RegMgt: Codeunit "CHU Registration Management";
+        RegMgt: Codeunit "CHUKA Registration Management";
     begin
         // Route every insertion — UI, API or code — through the same
         // validation so the threshold can never be sidestepped.
