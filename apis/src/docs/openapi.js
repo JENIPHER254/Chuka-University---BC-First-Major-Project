@@ -898,7 +898,7 @@ export function buildOpenApiSpec({ config }) {
         'Unknown query parameters are rejected with 400 rather than silently ignored.',
         '',
         // 'Read endpoints delegate to the AL API pages (publisher `chukauniversity`, group `admissions`,',
-        // 'version `v1.0`); write endpoints delegate to the `[ServiceEnabled]` operations in codeunit 50153.',
+        // 'version `v1.0`); write endpoints delegate to the `[ServiceEnabled]` operations in codeunit 50122.',
         // 'Business Central remains the system of record and re-enforces every business rule.',
         // '',
         // 'Every operation takes its input as a JSON request body — there are no path or query parameters,',
@@ -1070,7 +1070,7 @@ export function buildOpenApiSpec({ config }) {
           tag: 'Registration',
           summary: 'Create a semester registration',
           alSource:
-            'Delegates to AL `CreateSemesterRegistration` (codeunit 50153 → 50145). The registration starts Open; units are added next and committing re-checks the payment threshold.',
+            'Delegates to AL `CreateSemesterRegistration` (codeunit 50122 → 50121). The registration starts Open; units are added next and committing re-checks the payment threshold.',
           roles: ['REGISTRAR', 'ADMIN'],
           requestSchemaRef: 'CreateRegistrationRequest',
           dataSchema: {
@@ -1429,7 +1429,7 @@ export function buildOpenApiSpec({ config }) {
           tag: ADMISSIONS_TAG,
           summary: 'Create an application (Draft)',
           alSource:
-            'Delegates to AL `CreateApplication` (codeunit 50153 `CreateFromJson`). AL generates the application number and leaves the record in Draft with the fee unpaid; submission rules stay in codeunit 50153.',
+            'Delegates to AL `CreateApplication` (codeunit 50122 `CreateFromJson`). AL generates the application number and leaves the record in Draft with the fee unpaid; submission rules stay in codeunit 50122.',
           roles: ['ADMISSIONS_OFFICER', 'ADMIN'],
           requestSchemaRef: 'ApplicationCreateRequest',
           dataSchema: {
@@ -1615,7 +1615,7 @@ export function buildOpenApiSpec({ config }) {
           tags: [ADMISSIONS_TAG],
           summary: 'Dashboard counts',
           description:
-            'Counts derived from AL API pages 50187 (`studentApplications`) and 50188 (`students`). Nothing is estimated: every number is the length of records Business Central returned. `truncated` means the `@odata.nextLink` safety cap was reached and the number is a LOWER BOUND. There is no "below fee threshold" figure because `CalcQualifyingPaymentPercent` is not exposed by codeunit 50153.',
+            'Counts derived from AL API pages 50187 (`studentApplications`) and 50188 (`students`). Nothing is estimated: every number is the length of records Business Central returned. `truncated` means the `@odata.nextLink` safety cap was reached and the number is a LOWER BOUND. There is no "below fee threshold" figure because `CalcQualifyingPaymentPercent` is not exposed by codeunit 50122.',
           parameters: [
             queryParameterOf({
               name: 'academicYearCode',
@@ -1860,7 +1860,7 @@ export function buildOpenApiSpec({ config }) {
         tags: ['Users'],
         summary: 'Create a portal account',
         description:
-          'Creates the account in Business Central through AL codeunit 50153 (`CreatePortalUser`) and sets its credential to a scrypt hash of the temporary initial password `12345678`. Nothing is emailed: the administrator passes the email address and temporary password to the user out of band. The password is never returned by this endpoint. Until the user replaces it, the API restricts their session to changing the password (`PASSWORD_CHANGE_REQUIRED`). A duplicate email or unknown role is refused by AL.',
+          'Creates the account in Business Central through AL codeunit 50122 (`CreatePortalUser`) and sets its credential to a scrypt hash of the temporary initial password `12345678`. Nothing is emailed: the administrator passes the email address and temporary password to the user out of band. The password is never returned by this endpoint. Until the user replaces it, the API restricts their session to changing the password (`PASSWORD_CHANGE_REQUIRED`). A duplicate email or unknown role is refused by AL.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/PortalUserCreate' } } },
@@ -1923,7 +1923,7 @@ export function buildOpenApiSpec({ config }) {
         tags: ['Users'],
         summary: 'Update a portal account',
         description:
-          'Applies a partial update through AL codeunit 50153 (`UpdatePortalUser`). A role or status change raises the account token version, so existing sessions end immediately. Sending `email` changes the login identifier and also ends existing sessions.',
+          'Applies a partial update through AL codeunit 50122 (`UpdatePortalUser`). A role or status change raises the account token version, so existing sessions end immediately. Sending `email` changes the login identifier and also ends existing sessions.',
         parameters: [emailPath],
         requestBody: {
           required: true,

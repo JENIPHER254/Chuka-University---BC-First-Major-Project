@@ -8,19 +8,19 @@ also the published OData action surface.
 
 | ID | Name | File | Access | Owns |
 | --- | --- | --- | --- | --- |
-| 50112 | `CHUKA Setup Management` | `AL/src/Setup/Codeunits/CHUKASetupManagement.al` | Public | The University Setup record, number-series bootstrapping, phase setup gates |
-| 50153 | `CHUKA Admissions Management` | `AL/src/Admissions/Codeunits/CHUKAAdmissionsManagement.al` | Public | Application intake → submission → fee → HOD/Dean → admission → letters, the `[ServiceEnabled]` OData actions, and portal accounts |
-| 50145 | `CHUKA Registration Management` | `AL/src/Registration/Codeunits/CHUKARegistrationManagement.al` | Public | Academic unit check, payment policy, unit registration, billing, credit memos |
-| 50108 | `CHUKA Smoke Tests` | `AL/src/Tests/Codeunits/CHUKASmokeTests.al` | Internal | Self-contained smoke tests (never deploy for production use) |
+| 50120 | `CHUKA Setup Management` | `AL/src/Setup/Codeunits/CHUKASetupManagement.al` | Public | The University Setup record, number-series bootstrapping, phase setup gates |
+| 50122 | `CHUKA Admissions Management` | `AL/src/Admissions/Codeunits/CHUKAAdmissionsManagement.al` | Public | Application intake → submission → fee → HOD/Dean → admission → letters, the `[ServiceEnabled]` OData actions, and portal accounts |
+| 50121 | `CHUKA Registration Management` | `AL/src/Registration/Codeunits/CHUKARegistrationManagement.al` | Public | Academic unit check, payment policy, unit registration, billing, credit memos |
+| 50123 | `CHUKA Smoke Tests` | `AL/src/Tests/Codeunits/CHUKASmokeTests.al` | Internal | Self-contained smoke tests (never deploy for production use) |
 
-Registration in permission sets: 50112, 50153 and 50145 are granted where the phase
-is used; 50108 is never granted. Only 50153 is published as a web service, and it is
+Registration in permission sets: 50120, 50122 and 50121 are granted where the phase
+is used; 50123 is never granted. Only 50122 is published as a web service, and it is
 registered under **two** service names because the Node layer uses two URL families:
 `admissionActions` (business actions) and `portalUsers` (portal account actions).
 
 ---
 
-## 50112 `CHUKA Setup Management`
+## 50120 `CHUKA Setup Management`
 
 Owns the extension's single setup record (`CHU University Setup`) and every
 "is this company configured?" decision. Nothing else reads the setup table
@@ -39,7 +39,7 @@ because the Node API keys its `503 BC_SETUP_INCOMPLETE` response on that prefix.
 
 ---
 
-## 50153 `CHUKA Admissions Management`
+## 50122 `CHUKA Admissions Management`
 
 The complete application lifecycle **and** the integration surface. Previously six
 codeunits (50153, 50154, 50155, 50168, 50194, 50161).
@@ -105,7 +105,7 @@ exists: both roles execute this one codeunit. See "Security notes" below.)
 
 ### Integration surface
 
-Every action below is `[ServiceEnabled]`, so publishing 50153 as a Code Unit web
+Every action below is `[ServiceEnabled]`, so publishing 50122 as a Code Unit web
 service exposes exactly these (the business procedures are not exposed separately).
 Actions either are the rule-owning procedure itself or a one-line delegate — no
 logic lives in the action layer.
@@ -116,8 +116,8 @@ logic lives in the action layer.
 | `CreatePublicApplication(PayloadJson): Text` | `CreateFromJson` + `CreateApplicantCustomer`; returns JSON `{ applicationNo, customerNo }` |
 | `SubmitApplication`, `ConfirmApplicationPayment`, `IssueAdmissionLetter`, `SignAdmissionLetter`, `ApproveAsHOD`, `RejectAsHOD`, `ApproveAsDean`, `RejectAsDean`, `CustomerNoForApplication` | the procedure itself |
 | `StudentNoForApplication(ApplicationNo): Code[20]` | read-style lookup after Dean approval; empty when not admitted |
-| `CreateSemesterRegistration`, `RegisterUnit`, `CommitRegistration` | 50145 |
-| `GenerateStudentInvoice`, `CreateCreditMemo` | 50145 |
+| `CreateSemesterRegistration`, `RegisterUnit`, `CommitRegistration` | 50121 |
+| `GenerateStudentInvoice`, `CreateCreditMemo` | 50121 |
 
 ### Portal accounts
 
@@ -137,7 +137,7 @@ string.
 
 ---
 
-## 50145 `CHUKA Registration Management`
+## 50121 `CHUKA Registration Management`
 
 Registration **and** the money that gates it, in one object — "what is owed" and
 "may this student register" can never drift apart. Previously three codeunits
@@ -192,12 +192,12 @@ Qualifying% = Round((Due - Unpaid)/Due * 100, 0.01), clamped to 0..100 (Due = 0 
 | `CreateCreditMemo(StudentNo, SemesterCode, ChargeCode): Code[20]` | Credits one billed charge: requires an uncredited link and a **posted** invoice, creates a standard Sales Credit Memo, then marks the link credited with the credit-memo number. |
 | `CreateCreditMemoLine` (local) | Single negative line mirroring the charge (`(Credit)` suffix). |
 
-Consumers: registration page, invoice-link list, the 50153 actions, smoke tests,
+Consumers: registration page, invoice-link list, the 50122 actions, smoke tests,
 `CHU Programme Unit` validation (`UnitInProgrammeExists`).
 
 ---
 
-## 50108 `CHUKA Smoke Tests`
+## 50123 `CHUKA Smoke Tests`
 
 `Access = Internal`, never registered in a permission set. Self-contained (compiles
 against the Base App alone — the Microsoft test framework symbols are not in
@@ -225,11 +225,11 @@ with payments, permission enforcement per user, and HTTP-level API responses.
 - **Setup data** is readable through `CHUKA Setup Management` only; the table is not
   exposed writable through the API.
 - **Portal credential material** is reachable only through `GetPasswordHash` on
-  50153, granted solely to permission set 50162 `CHU Portal API`, which is assigned
+  50122, granted solely to permission set 50162 `CHU Portal API`, which is assigned
   only to the non-interactive API service account.
-- **Published surface:** publishing 50153 exposes only `[ServiceEnabled]`
+- **Published surface:** publishing 50122 exposes only `[ServiceEnabled]`
   procedures; the business procedures they call stay internal to the action layer.
-- **Role separation:** HOD and Dean share codeunit 50153, so the order of approval is
+- **Role separation:** HOD and Dean share codeunit 50122, so the order of approval is
   enforced by workflow status, not by object-level permissions. If compliance
   requires object-level separation, reintroduce two thin role codeunits that
-  delegate to 50153.
+  delegate to 50122.

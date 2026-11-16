@@ -24,7 +24,7 @@ import {
  */
 
 /**
- * Prefix of the AL setup gate's abort message (codeunit 50112, label
+ * Prefix of the AL setup gate's abort message (codeunit 50120, label
  * `SetupIncompleteErr`). It means the extension is installed but University Setup
  * is not configured for the company — an administrator's job, not the caller's,
  * so it must not be reported back as a 400 validation error.
@@ -82,7 +82,7 @@ export function mapBcError({ status, method, url, body, resourceType = 'api' }) 
     return new BadGatewayError(
       'The Business Central operation is unavailable. Please contact the system administrator.',
       'BC_OPERATION_NOT_FOUND',
-      { ...context, hint: 'Check that codeunit 50153 is published as a web service and BC_ACTION_SERVICE matches its Service Name' },
+      { ...context, hint: 'Check that codeunit 50122 is published as a web service and BC_ACTION_SERVICE matches its Service Name' },
     );
   }
 

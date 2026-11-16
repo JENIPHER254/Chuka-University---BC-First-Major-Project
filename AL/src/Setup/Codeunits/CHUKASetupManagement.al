@@ -1,5 +1,5 @@
 
-codeunit 50112 "CHUKA Setup Management"
+codeunit 50120 "CHUKA Setup Management"
 {
     Access = Public;
 

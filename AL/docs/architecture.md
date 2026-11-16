@@ -28,13 +28,13 @@ Number generation goes through the standard `No. Series` codeunit (`GetNextNo(Se
 |---|---|---|
 | 50110 | table `CHU University Setup` | Singleton: app/admission/registration No. Series, default Customer posting groups, upfront payment % (default 50), fee + fee account, VC signatory block. |
 | 50111 | page `CHU University Setup` | Administration card, lazy bootstrap, insert/delete locked. |
-| 50112 | codeunit `CHUKA Setup Management` | `GetSetup`, `EnsureSetupRecord`, the per-phase gates `CheckApplicationSetup` / `CheckAdmissionSetup` / `CheckRegistrationSetup` (plus the full `CheckRequiredSetupFields`), series accessors incl. `GetRegistrationNoSeries`, and the `CHUAPP`/`CHUADM`/`CHUREG` seeding that makes a fresh company usable. |
+| 50120 | codeunit `CHUKA Setup Management` | `GetSetup`, `EnsureSetupRecord`, the per-phase gates `CheckApplicationSetup` / `CheckAdmissionSetup` / `CheckRegistrationSetup` (plus the full `CheckRequiredSetupFields`), series accessors incl. `GetRegistrationNoSeries`, and the `CHUAPP`/`CHUADM`/`CHUREG` seeding that makes a fresh company usable. |
 
 **Setup gates are per phase.** Application creation and submission need only the application series; admission needs the admission series plus the three customer posting groups; registration needs the registration series. A single all-or-nothing gate once made a blank posting group block public application intake — configuration the applicant cannot act on. Each gate aborts once, naming every field that is still blank (`University Setup is incomplete: …`); the Node API maps that prefix to 503 `BC_SETUP_INCOMPLETE`, so an unconfigured company is never reported as the caller's validation error. The upfront percentage is deliberately not required: 0 is a valid "no deposit" policy.
 
 ## Module 2 — Academic master data
 
-Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Year), 50136 (Semester, child→parent year link, YearKey), 50139 (Unit), 50142 (Programme Unit allocation: composite PK, stage validation, Mandatory, Unit Name FlowField). The cross-table allocation check `UnitInProgrammeExists` lives on codeunit 50145 `CHUKA Registration Management`, which is its only consumer. Cards/lists/part 50131–50144. Delete guards live in the referenced masters' OnDelete; the same pattern is what Modules 3/7 rely on.
+Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Year), 50136 (Semester, child→parent year link, YearKey), 50139 (Unit), 50142 (Programme Unit allocation: composite PK, stage validation, Mandatory, Unit Name FlowField). The cross-table allocation check `UnitInProgrammeExists` lives on codeunit 50121 `CHUKA Registration Management`, which is its only consumer. Cards/lists/part 50131–50144. Delete guards live in the referenced masters' OnDelete; the same pattern is what Modules 3/7 rely on.
 
 ## Shared enums
 
@@ -46,13 +46,13 @@ Tables 50130 (Programme, incl. `Upfront Payment %` override), 50133 (Academic Ye
 |---|---|---|
 | 50150 | table `CHU Application` | Full applicant record; OnInsert numbers from setup series; audit fields read-only on pages; OnDelete allows Draft/Rejected only. |
 | 50151/50152 | pages | Card (actions: Submit, HOD Approve/Reject, Dean Approve/Reject) + read-back list. |
-| 50153 | codeunit `CHUKA Admissions Management` | The whole application lifecycle: `CreateFromJson` intake, `SubmitApplication` + `ValidateSubmission` (identity fields, programme not blocked, fee paid/waived, duplicate application per ID/passport per year), `ConfirmApplicationPayment`, `ApproveAsHOD`/`RejectAsHOD` (status=Submitted), `ApproveAsDean`/`RejectAsDean` (status=HOD Approved; approval triggers admission in the same transaction), `AdmitApplication`/`CreateApplicantCustomer` and the admission-letter procedures. |
+| 50122 | codeunit `CHUKA Admissions Management` | The whole application lifecycle: `CreateFromJson` intake, `SubmitApplication` + `ValidateSubmission` (identity fields, programme not blocked, fee paid/waived, duplicate application per ID/passport per year), `ConfirmApplicationPayment`, `ApproveAsHOD`/`RejectAsHOD` (status=Submitted), `ApproveAsDean`/`RejectAsDean` (status=HOD Approved; approval triggers admission in the same transaction), `AdmitApplication`/`CreateApplicantCustomer` and the admission-letter procedures. |
 
 Order enforcement is a status check inside the codeunit, valid regardless of the caller (card, API, test).
 
 ## Module 5 — Admission and Customer creation
 
-`Customer` + `CHU Customer Extension` (50199: admission no. = Customer No.), pages 50166/50167 are Customer-backed student views; admission lives in codeunit 50153 `CHUKA Admissions Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates one standard Customer with university fields and posting groups from setup in one transaction. The former `CHU Student` table (50165) is retained as obsolete migration residue and is not populated.
+`Customer` + `CHU Customer Extension` (50199: admission no. = Customer No.), pages 50166/50167 are Customer-backed student views; admission lives in codeunit 50122 `CHUKA Admissions Management`: eligibility (Approved status, fee, duplicate-by-application and duplicate-by-national-ID), creates one standard Customer with university fields and posting groups from setup in one transaction. The former `CHU Student` table (50165) is retained as obsolete migration residue and is not populated.
 
 ## Module 6 — Charges
 
@@ -65,11 +65,11 @@ Order enforcement is a status check inside the codeunit, valid regardless of the
 | 50195 | table `CHU Student Registration` | Header; one per student+semester (creation-time check); FlowFields for student context. |
 | 50196 | table `CHU Registered Unit` | Line; **OnInsert routes through Registration Management** so manual/API lines cannot bypass validation. |
 | 50197–50199, 50146 | pages | Card + list + ListPart + cross-registration list. |
-| 50145 | codeunit `CHUKA Registration Management` | Registration and billing for a student: `UnitInProgrammeExists`, `CreateSemesterRegistration` (student/customer/programme/semester gates, duplicate check), `RegisterUnit`, `CommitRegistration` (lines+header → Registered with fresh threshold check), `CancelRegistration`, `ValidateUnitForRegistration` (shared validator: unit exists/blocked, allocation at stage, duplicate within and across same student+semester, threshold NOW), plus the billing procedures in Module 8. |
+| 50121 | codeunit `CHUKA Registration Management` | Registration and billing for a student: `UnitInProgrammeExists`, `CreateSemesterRegistration` (student/customer/programme/semester gates, duplicate check), `RegisterUnit`, `CommitRegistration` (lines+header → Registered with fresh threshold check), `CancelRegistration`, `ValidateUnitForRegistration` (shared validator: unit exists/blocked, allocation at stage, duplicate within and across same student+semester, threshold NOW), plus the billing procedures in Module 8. |
 
 ## Module 8 — Billing and finance
 
-`CHU Invoice Link` (50147) + list 50149. Billing lives on codeunit 50145 `CHUKA Registration Management` - the same object that enforces the payment gate, so "what is owed" and "may this student register" can never drift apart:
+`CHU Invoice Link` (50147) + list 50149. Billing lives on codeunit 50121 `CHUKA Registration Management` - the same object that enforces the payment gate, so "what is owed" and "may this student register" can never drift apart:
 - `GenerateStudentInvoice`: eligibility scan first (fails before creating a header), then ONE standard Sales Invoice with lines per unbilled mandatory charge (G/L or Item), then link rows.
 - `CreateCreditMemo`: only for POSTED invoices, then marks the link credited.
 - `CalcQualifyingPaymentPercent`: documented formula `Round((Sum(linked Amount) - Sum(Cust. Ledger Remaining Amt.)) / Sum(linked Amount) * 100, 0.01)` clamped 0..100; unposted invoices count as due, Remaining automatically accounts for payments AND applied credit memos.
@@ -85,8 +85,8 @@ Order enforcement is a status check inside the codeunit, valid regardless of the
 
 ## Module 11 — API
 
-Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50153 `CHUKA Admissions Management` is also the published action surface: its `[ServiceEnabled]` OData actions either are the rule-owning procedures or delegate to 50145 — no logic in the API layer, unrestricted writes excluded. Portal-account actions (`CreatePortalUser`, `UpdatePortalUser`, `SetPasswordCredential`, `BumpTokenVersion`, `GetPasswordHash`, `TouchLastLogin`) are on the same codeunit, so the integration registers it under both service names it uses (`admissionActions`, `portalUsers`).
+Ten API pages (50183–50192) under publisher `chukauniversity`, group `admissions`, version `v1.0` (catalog in `api-catalog.md`); codeunit 50122 `CHUKA Admissions Management` is also the published action surface: its `[ServiceEnabled]` OData actions either are the rule-owning procedures or delegate to 50121 — no logic in the API layer, unrestricted writes excluded. Portal-account actions (`CreatePortalUser`, `UpdatePortalUser`, `SetPasswordCredential`, `BumpTokenVersion`, `GetPasswordHash`, `TouchLastLogin`) are on the same codeunit, so the integration registers it under both service names it uses (`admissionActions`, `portalUsers`).
 
 ## Tests
 
-Self-contained smoke suite: codeunit 50108 `CHUKA Smoke Tests` (run from page 50109) covers submission validation, out-of-order Dean approval failure, duplicate admission, duplicate unit registration, and threshold blocking for an unpaid semester; `TryFunction`-based, cleans up all TST data. Microsoft Test Framework remains a prerequisite for the full test-codeunit layer (testing guide).
+Self-contained smoke suite: codeunit 50123 `CHUKA Smoke Tests` (run from page 50109) covers submission validation, out-of-order Dean approval failure, duplicate admission, duplicate unit registration, and threshold blocking for an unpaid semester; `TryFunction`-based, cleans up all TST data. Microsoft Test Framework remains a prerequisite for the full test-codeunit layer (testing guide).

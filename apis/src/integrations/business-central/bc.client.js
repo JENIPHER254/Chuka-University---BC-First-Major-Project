@@ -317,7 +317,7 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
    * Call an ODataV4 unbound action on a *named* published codeunit web service.
    *
    * Portal-account operations are published under a second service name
-   * (`BC_PORTAL_SERVICE`) of the same codeunit 50153, so the caller must name the
+   * (`BC_PORTAL_SERVICE`) of the same codeunit 50122, so the caller must name the
    * service explicitly instead of relying on config.
    */
   async function postActionFor(service, procedure, payload = {}, { requestId, timeoutMs } = {}) {

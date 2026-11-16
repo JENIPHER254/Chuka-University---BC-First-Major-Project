@@ -2,7 +2,7 @@ import { NotFoundError } from '../../../shared/errors/app-error.js';
 
 /**
  * Portal accounts — AL API page 50179 (`portalUsers`, key `Email`) plus the
- * privileged actions on codeunit 50153.
+ * privileged actions on codeunit 50122.
  *
  * Why two surfaces: the page is a normal read (and, being an API page, cannot
  * write); the codeunit is the only write path, and its `GetPasswordHash` is the
@@ -11,7 +11,7 @@ import { NotFoundError } from '../../../shared/errors/app-error.js';
  *
  * @param {object} options
  * @param {ReturnType<import('../bc.client.js').createBcClient>} options.bc
- * @param {string} options.portalService published web service for codeunit 50153
+ * @param {string} options.portalService published web service for codeunit 50122
  */
 export function createPortalUsersResource({ bc, portalService }) {
   const ENTITY_SET = 'portalUsers';

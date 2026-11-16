@@ -6,7 +6,7 @@
 /// codeunits (50154/50155) are the only writers of Status once submitted,
 /// so page controls show them read-only. Deletion is possible only while
 /// Draft or Rejected. Duplicate matching (National ID / Passport per
-/// academic year) is enforced at submission time in codeunit 50153.
+/// academic year) is enforced at submission time in codeunit 50122.
 /// </summary>
 table 50150 "CHU Application"
 {

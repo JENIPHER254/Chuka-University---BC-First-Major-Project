@@ -4,7 +4,7 @@
 ///
 /// This set lets the API create public applications and their pending Customers,
 /// bootstrap the required University Setup number series, manage portal accounts,
-/// and execute the credential procedures on codeunit 50153. It is not included
+/// and execute the credential procedures on codeunit 50122. It is not included
 /// by any human portal role permission set; a BC administrator assigns it only
 /// to the non-interactive API service account.
 ///

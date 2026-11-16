@@ -14,13 +14,13 @@ This is the single most important thing to know about this integration. The AL
 extension exposes two different kinds of surface, with **different base paths and
 different company identifiers**.
 
-| | Custom API pages (50183–50192) | Operations codeunit (50153) |
+| | Custom API pages (50183–50192) | Operations codeunit (50122) |
 | --- | --- | --- |
 | What | Read entities + 5 writable master-data sets | 12 `[ServiceEnabled]` procedures |
 | Route | `/api/{publisher}/{group}/{version}/companies({id})/{entitySet}` | `/ODataV4/{serviceName}_{procedure}?company={name}` |
 | Built from | `chukauniversity` / `admissions` / `v1.0` | `BC_ACTION_SERVICE` (e.g. `admissionActions`) |
 | Company scoped by | **GUID** (`BC_COMPANY_ID`) | **name** (`BC_COMPANY_NAME`) |
-| Registration needed | none — API pages ship with the extension | yes: Web Services page, Object Type `Code Unit`, ID `50153` |
+| Registration needed | none — API pages ship with the extension | yes: Web Services page, Object Type `Code Unit`, ID `50122` |
 | Written code | `bc.urls.js → apiPageUrl()` | `bc.urls.js → actionUrl()` |
 | HTTP method | `GET`; `POST` on 5 writable sets; `PATCH`/`DELETE` on the 4 academic master-data sets | `POST` (OData V4 unbound actions) |
 
@@ -131,7 +131,7 @@ an unauthenticated attempt can never execute an AL action twice.
 | `BC_ACCESS_KEY` | Web service access key — `basic` mode |
 | `BC_PASSWORD`, `BC_DOMAIN`, `BC_WORKSTATION` | Windows account — `ntlm` mode |
 | `BC_API_PUBLISHER`, `BC_API_GROUP`, `BC_API_VERSION` | `chukauniversity` / `admissions` / `v1.0` — from the AL API pages |
-| `BC_ACTION_SERVICE` | Service name of codeunit 50153 on the Web Services page |
+| `BC_ACTION_SERVICE` | Service name of codeunit 50122 on the Web Services page |
 | `BC_TIMEOUT_MS`, `BC_MAX_PAGES` | Per-request ceiling and `@odata.nextLink` page cap |
 
 Nothing else in the codebase reads `process.env`; `config/env.js` validates at
@@ -165,7 +165,7 @@ Two practical consequences:
    exposes `semesterCode`. The mapper reads either spelling, so the Node layer keeps
    working against an instance that still runs the older extension.
 
-Seventeen operations in codeunit 50153 (all delegating to the dedicated codeunits, so
+Seventeen operations in codeunit 50122 (all delegating to the dedicated codeunits, so
 validation lives in exactly one place):
 
 `CreateApplication`, `CreatePublicApplication`, `SubmitApplication`,
@@ -246,7 +246,7 @@ Error translation:
    prefix and `BC_DOMAIN` are set, they must match.
 2. **`BC_COMPANY_ID` / `BC_COMPANY_NAME`** — unknown until an authenticated
    `GET …/companies` succeeds; the probe prints the list and marks the configured id.
-3. **Publisher 50153 as a web service** (`admissionActions` or another name) — needed
+3. **Publisher 50122 as a web service** (`admissionActions` or another name) — needed
    before any write endpoint can be built.
 4. **Effective permissions of the service user.** Assign the `CHU Portal API`
    permission set (50162) to the non-interactive service account. Staff role
@@ -266,7 +266,7 @@ above read-only and prints exactly what the instance exposes.
 
 | Missing | Consequence |
 | --- | --- |
-| No update-application operation; `studentApplications` read-only | `PATCH /admissions/:applicationNo` cannot be built. `CreateApplication` (codeunit 50153 `CreateFromJson`) covers creation only, and no direct table write will be attempted. |
+| No update-application operation; `studentApplications` read-only | `PATCH /admissions/:applicationNo` cannot be built. `CreateApplication` (codeunit 50122 `CreateFromJson`) covers creation only, and no direct table write will be attempted. |
 | No setup entity | no `GET /setup` endpoint |
 | No `programmeUnits` entity | cannot list units offered by programme + stage |
 | `CalcQualifyingPaymentPercent` not `[ServiceEnabled]` | no registration-eligibility pre-check endpoint (enforcement still happens inside `RegisterUnit`/`CommitRegistration`) |

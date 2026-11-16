@@ -135,7 +135,7 @@ create, update and delete through its writable API pages. Updates keep the URL
 code immutable and send the OData `If-Match: *` header. Business Central remains
 the system of record and enforces references and validation; deletion failures are
 returned to the caller. Other state changes use one AL operation on codeunit
-50153, never a direct table write or PATCH on a read-only API page. Their order is
+50122, never a direct table write or PATCH on a read-only API page. Their order is
 enforced by AL, not by us:
 
 ```
@@ -230,7 +230,7 @@ node scripts/bc-probe.js
 
 Reports configuration, **which authentication scheme the server offers**, the custom
 API `$metadata` (are all 10 entity sets published?), company discovery (the real
-`BC_COMPANY_ID`), one programmes read, and whether codeunit 50153 is published as a
+`BC_COMPANY_ID`), one programmes read, and whether codeunit 50122 is published as a
 web service.
 
 ## Configuration
@@ -253,7 +253,7 @@ web service.
 | `BC_USERNAME`, `BC_ACCESS_KEY` | Web service access key mode |
 | `BC_PASSWORD`, `BC_DOMAIN`, `BC_WORKSTATION` | Windows account mode |
 | `BC_API_PUBLISHER` / `BC_API_GROUP` / `BC_API_VERSION` | `chukauniversity` / `admissions` / `v1.0` |
-| `BC_ACTION_SERVICE` | Service name codeunit 50153 is published under |
+| `BC_ACTION_SERVICE` | Service name codeunit 50122 is published under |
 | `BC_TIMEOUT_MS`, `BC_MAX_PAGES` | Request ceiling; `@odata.nextLink` page cap |
 
 Why two company values: the AL extension exposes two URL families.
@@ -261,10 +261,10 @@ Why two company values: the AL extension exposes two URL families.
 | Family | Example | Addressed by |
 | --- | --- | --- |
 | Custom API pages (50183–50192) | `{BC_BASE_URL}/api/chukauniversity/admissions/v1.0/companies({BC_COMPANY_ID})/programmes` | company GUID |
-| Operations codeunit (50153) | `{BC_BASE_URL}/ODataV4/{BC_ACTION_SERVICE}_{Procedure}?company={BC_COMPANY_NAME}` | company name |
+| Operations codeunit (50122) | `{BC_BASE_URL}/ODataV4/{BC_ACTION_SERVICE}_{Procedure}?company={BC_COMPANY_NAME}` | company name |
 
 Both the codeunit (Web Services page) and the AL change adding `CreateApplication`
-(codeunit 50153) must be deployed before writes will work.
+(codeunit 50122) must be deployed before writes will work.
 
 ## Layout
 
@@ -344,6 +344,6 @@ ephemeral port and drive it over HTTP.
 
 ## Next step
 
-Deploy the AL change (codeunit 50153 + `CreateApplication`), publish codeunit 50153
+Deploy the AL change (codeunit 50122 + `CreateApplication`), publish codeunit 50122
 as a web service, supply valid Windows credentials, then run the probe and exercise
 one read and one write against the real company.

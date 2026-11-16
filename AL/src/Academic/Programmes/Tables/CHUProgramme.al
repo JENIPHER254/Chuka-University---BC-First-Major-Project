@@ -66,6 +66,13 @@ table 50130 "CHU Programme"
             MaxValue = 100;
             Description = 'Programme-specific payment threshold for unit registration; 0 (default) inherits the University Setup default.';
         }
+        field(7; "Programme Amount"; Decimal)
+        {
+            Caption = 'Programme Amount';
+            DataClassification = CustomerContent;
+            MinValue = 0;
+            Description = 'Programme fee amount used for billing and reporting.';
+        }
     }
 
     keys

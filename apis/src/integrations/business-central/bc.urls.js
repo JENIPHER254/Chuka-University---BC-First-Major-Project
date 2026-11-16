@@ -8,7 +8,7 @@
  *     group `admissions`, version `v1.0`), addressed by COMPANY GUID:
  *       {base}/api/chukauniversity/admissions/v1.0/companies({companyId})/students
  *
- *  2. The operations codeunit (50153) published as a web service, exposed as
+ *  2. The operations codeunit (50122) published as a web service, exposed as
  *     ODataV4 **unbound actions**, addressed by COMPANY NAME:
  *       {base}/ODataV4/{serviceName}_{procedure}?company={companyName}
  *
@@ -106,7 +106,7 @@ export function createUrlBuilder(bcConfig) {
    * An ODataV4 unbound action on a published operations codeunit.
    *
    * Each codeunit is published as its own web service, so the service name is an
-   * input: 50153 (`admissionActions`) carries business operations, 50153
+   * input: 50122 (`admissionActions`) carries business operations, 50122
    * (`portalUsers`, BC_PORTAL_SERVICE) carries portal-account operations.
    *
    * @param {string} service published service name

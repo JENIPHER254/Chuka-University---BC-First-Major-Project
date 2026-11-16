@@ -708,7 +708,7 @@ const emptyApplicationForm: NewApplicationForm = {
 const GENDERS = ['Male', 'Female', 'Other', 'Not Specified'] as const
 
 /**
- * New application — the intake form for AL `CreateApplication` (codeunit 50153).
+ * New application — the intake form for AL `CreateApplication` (codeunit 50122).
  *
  * The API does the writing; this form only collects what AL accepts and reports
  * what AL answers. The number is AL's (from the number series), never generated
@@ -812,7 +812,7 @@ export function NewApplicationPage({ setPage }: PageProps) {
         <div>
           <p className="eyebrow">Admissions / Applications</p>
           <h2>New application</h2>
-          <p className="muted">Creates a Draft application in Business Central through codeunit 50153.</p>
+          <p className="muted">Creates a Draft application in Business Central through codeunit 50122.</p>
         </div>
         <button className="button outline" onClick={() => setPage('Applications')}>Cancel</button>
       </div>

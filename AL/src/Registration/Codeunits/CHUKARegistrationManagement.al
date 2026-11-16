@@ -1,5 +1,5 @@
 
-codeunit 50145 "CHUKA Registration Management"
+codeunit 50121 "CHUKA Registration Management"
 {
     Access = Public;
 

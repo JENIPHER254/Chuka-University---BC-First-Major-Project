@@ -12,7 +12,7 @@ import { toApplicationList } from '../admissions/applications.mapper.js';
  *    is a LOWER BOUND. A UI that ignores it is lying; the contract makes ignoring
  *    it a visible choice rather than an invisible mistake.
  *  - There is no "below fee threshold" count. The qualifying percentage lives in
- *    AL codeunit 50145 and is not exposed as an operation, so the only way to
+ *    AL codeunit 50121 and is not exposed as an operation, so the only way to
  *    produce that number today would be to invent it.
  *  - No aggregate endpoint exists in AL/BC, so this reads the pages once and
  *    buckets them. That is one request per entity set, not one per status.

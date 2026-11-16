@@ -1,6 +1,6 @@
 # Data Model — Chuka University Admissions & Registration (AL extension)
 
-All sections below are **implemented**. ID band plan — everything sits inside **50100–50199**, the only range this on-prem environment permits: 50100–50109 common enums + smoke tests (50101–50107 enums, 50108 smoke-test codeunit, 50109 smoke-test runner page), 50110–50119 setup (50110–50112), 50120–50129 free (its validator moved to 50145), 50130–50144 academic (50130–50144), 50145–50149 registration and finance (50145 registration/billing codeunit, 50146 registration page, 50147 invoice-link table, 50149 invoice-link page), 50150–50164 applications/approvals and reports (50150–50153, reports 50156–50160), 50165–50179 admissions/students and security (50165, permission sets 50169–50175), 50180–50192 charges and API pages (50180–50182, API pages 50183–50192).
+All sections below are **implemented**. The extension's on-prem object range is **50100–50199**: 50101–50107 are enums; 50109 is the smoke-test runner page; 50110–50111 are setup objects; 50120–50123 are the setup, registration, admissions, and smoke-test codeunits; 50130–50144 are academic objects; 50146–50149 are registration/finance objects; 50150–50152 are admissions objects; 50156–50160 are reports; 50163–50164 are finance objects; 50165–50179 are student/security objects; and 50180–50192 are charge/API objects.
 
 ## Common enums
 
@@ -8,7 +8,7 @@ All sections below are **implemented**. ID band plan — everything sits inside 
 
 ## CHU University Setup (50110)
 
-Singleton (`Primary Key` empty Code[10], lazy-inserted by 50112, which also creates the `CHUAPP`/`CHUADM`/`CHUREG` series and writes them into any blank series field — existing values are never overwritten). Fields → standard tables: `Application/Admission/Registration No. Series` → `No. Series`; posting-group defaults → `Customer Posting Group`, `Gen. Business Posting Group`, `VAT Business Posting Group`; `Default Upfront Payment %` (0–100, InitValue 50), `Application Fee`, `Application Fee Account` → `G/L Account`, `VC Signatory Name/Title`.
+Singleton (`Primary Key` empty Code[10], lazy-inserted by codeunit 50120, which also creates the `CHUAPP`/`CHUADM`/`CHUREG` series and writes them into any blank series field — existing values are never overwritten). Fields → standard tables: `Application/Admission/Registration No. Series` → `No. Series`; posting-group defaults → `Customer Posting Group`, `Gen. Business Posting Group`, `VAT Business Posting Group`; `Default Upfront Payment %` (0–100, InitValue 50), `Application Fee`, `Application Fee Account` → `G/L Account`, `VC Signatory Name/Title`.
 
 ## CHU Programme (50130)
 
@@ -36,13 +36,13 @@ PK `Charge Code`. Description, `Account Type` (50104), `Account No.` (conditiona
 
 ## CHU Student Registration (50195) / CHU Registered Unit (50196)
 
-Header: PK `Registration No.` (setup series), `Student No.` → Student, `Semester Code` → Semester, Registration Date, Status (50103), Registered By/At; FlowFields Student Name/Programme/Customer No.; keys StudentSemester (Student, Semester — duplicate enforced in code), StatusKey. Line: PK (Registration No., Line No.), Unit → Unit, Stage, Mandatory snapshot, Status; Unit Name FlowField; line OnInsert delegates validation to codeunit 50145; OnDelete blocked on committed registrations.
+Header: PK `Registration No.` (setup series), `Student No.` → Student, `Semester Code` → Semester, Registration Date, Status (50103), Registered By/At; FlowFields Student Name/Programme/Customer No.; keys StudentSemester (Student, Semester — duplicate enforced in code), StatusKey. Line: PK (Registration No., Line No.), Unit → Unit, Stage, Mandatory snapshot, Status; Unit Name FlowField; line OnInsert delegates validation to codeunit 50121; OnDelete blocked on committed registrations.
 
 ## CHU Invoice Link (50147)
 
-PK (Student, Charge, Semester, Invoice No.) — the uniqueness that stops duplicate billing. Amount, Invoice Date, Credited, Credit Memo No. Written only by codeunit 50145 (billing).
+PK (Student, Charge, Semester, Invoice No.) — the uniqueness that stops duplicate billing. Amount, Invoice Date, Credited, Credit Memo No. Written only by codeunit 50121 (billing).
 
-## Finance formula (codeunit 50145)
+## Finance formula (codeunit 50121)
 
 ```
 Due         = SUM(CHU Invoice Link.Amount) for student+semester

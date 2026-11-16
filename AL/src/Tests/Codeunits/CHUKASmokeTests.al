@@ -10,7 +10,7 @@
 /// Not covered here (manual, needs posting): positive threshold path with
 /// payments, permission enforcement per user, API error responses.
 /// </summary>
-codeunit 50108 "CHUKA Smoke Tests"
+codeunit 50123 "CHUKA Smoke Tests"
 {
     Access = Internal;
 

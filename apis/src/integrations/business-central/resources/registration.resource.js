@@ -4,7 +4,7 @@ import { equals } from '../../../shared/utils/odata.js';
  * Registration resource — AL API pages 50189 (`semesterRegistrations`) and
  * 50190 (`unitRegistrations`), both read-only.
  *
- * Registration itself is created and committed by codeunit 50145 through the
+ * Registration itself is created and committed by codeunit 50121 through the
  * operations codeunit, which re-checks the payment threshold at every step.
  * These reads exist so the API can report what AL actually stored after an
  * operation, instead of echoing the request back.

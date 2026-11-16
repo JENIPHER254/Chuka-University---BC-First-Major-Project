@@ -5,7 +5,7 @@
 /// G/L Account). Every field here is consumed by later modules: number series
 /// by application/admission creation, posting groups by Customer creation,
 /// the payment % by registration eligibility, signatory details by reports.
-/// The gates in codeunit 50112 (CheckApplicationSetup / CheckAdmissionSetup /
+/// The gates in codeunit 50120 (CheckApplicationSetup / CheckAdmissionSetup /
 /// CheckRegistrationSetup) are what later modules call before dependent
 /// operations, each asking only for the fields its own phase consumes.
 /// </summary>
@@ -16,7 +16,7 @@ table 50110 "CHU University Setup"
 
     fields
     {
-        // Constant singleton key; lazy-inserted on first Get (see codeunit 50112).
+        // Constant singleton key; lazy-inserted on first Get (see codeunit 50120).
         field(1; "Primary Key"; Code[10])
         {
             Caption = 'Primary Key';

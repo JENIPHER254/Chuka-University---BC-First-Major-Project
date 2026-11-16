@@ -65,7 +65,7 @@ test('treats a missing API record as 404 but a missing action as a 502 misconfig
   const missingOperation = mapBcError({ ...base, status: 404, resourceType: 'action', body: {} });
   assert.equal(missingOperation.status, 502);
   assert.equal(missingOperation.code, 'BC_OPERATION_NOT_FOUND');
-  assert.match(missingOperation.details.hint, /codeunit 50153/);
+  assert.match(missingOperation.details.hint, /codeunit 50122/);
 });
 
 test('keeps the AL message when an action 404 means the record does not exist', () => {

@@ -129,7 +129,7 @@ function AccessDenied({ message }: { message: string }) {
  * Business Central returned. When a read hits BC's page cap the card says "at least",
  * because presenting a lower bound as a total is exactly how a dashboard starts
  * lying. The "Below Fee Threshold" card this screen used to show is gone: the
- * qualifying percentage is computed inside AL codeunit 50145 and is not exposed, so
+ * qualifying percentage is computed inside AL codeunit 50121 and is not exposed, so
  * there was no way to produce that number honestly.
  */
 function AdmissionsOverview({ setPage, role }: { setPage: (value: string) => void; role: Role }) {

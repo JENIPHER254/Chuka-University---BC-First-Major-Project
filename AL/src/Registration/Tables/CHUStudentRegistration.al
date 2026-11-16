@@ -3,7 +3,7 @@
 /// Module 7. Semester registration header. One active registration per
 /// student per semester (StudentSemester key + creation-time check in the
 /// registration codeunit). The header moves Open -> Registered through
-/// Registration Management (50145) which re-runs the payment-threshold and
+/// Registration Management (50121) which re-runs the payment-threshold and
 /// eligibility checks at commit time — never trusting a value captured when
 /// the page was opened. FlowFields pull the student context that billing and
 /// reports need without duplicating it.

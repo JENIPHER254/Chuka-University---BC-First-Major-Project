@@ -7,7 +7,7 @@
  *   VC signs the admission letter (AL reports 50156–50160 are not web services, so
  *   that last stage is still UI-only).
  *
- * HOD and Dean read AL API page 50187 and write through codeunit 50153. Neither
+ * HOD and Dean read AL API page 50187 and write through codeunit 50122. Neither
  * stage keeps a decision locally: after the action the list is re-read, so the
  * screen shows what Business Central stored. AL has no "return for correction"
  * operation, so that action is not offered.
@@ -274,7 +274,7 @@ export function Toolbar({ placeholder, query, setQuery, statusFilter, setStatusF
 /* ------------------------------------------------------------------ */
 
 export function HodWorkspace({ userName }: { setPage: PageSetter; userName: string }) {
-  // AL API page 50187 for the queue; codeunit 50153 (`ApproveAsHOD`/`RejectAsHOD`)
+  // AL API page 50187 for the queue; codeunit 50122 (`ApproveAsHOD`/`RejectAsHOD`)
   // for the decision. The list is re-read after every action, so what is shown is
   // what Business Central stored — including a refusal, which is surfaced as-is.
   const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])
@@ -359,7 +359,7 @@ export function HodWorkspace({ userName }: { setPage: PageSetter; userName: stri
 /* ------------------------------------------------------------------ */
 
 export function DeanWorkspace({ userName }: { setPage: PageSetter; userName: string }) {
-  // Same contract as the HOD queue: read page 50187, decide through 50153
+  // Same contract as the HOD queue: read page 50187, decide through 50122
   // (`ApproveAsDean`/`RejectAsDean`). Dean approval is the call that CREATES the
   // student record, so the admission number AL returns is shown when available.
   const { status, data, error, reload } = useApi(() => api.applications.list({ top: 100 }), [])

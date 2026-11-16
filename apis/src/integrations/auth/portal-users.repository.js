@@ -3,7 +3,7 @@ import { NotFoundError } from '../../shared/errors/app-error.js';
 /**
  * The API's account repository: portal accounts live in Business Central
  * (table 50176 "CHU Portal User"), reached through AL API page 50179 and codeunit
- * 50153.
+ * 50122.
  *
  * There is no file, no in-memory cache and no seed fallback. That is the point:
  * if Business Central is unavailable, authentication fails with the BC error
