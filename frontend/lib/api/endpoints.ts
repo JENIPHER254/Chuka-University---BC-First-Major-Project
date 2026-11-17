@@ -191,6 +191,97 @@ export type Student = {
   } | null
 }
 
+/**
+ * A student's own application, as projected for the portal (`GET /api/v1/portal/me`).
+ *
+ * The staff view carries the HOD/Dean comments and approver names; those are
+ * deliberately absent here. `rejectionReason` is present because an applicant is
+ * entitled to know why their application was refused.
+ */
+export type PortalApplication = {
+  applicationNo: string
+  firstName: string
+  middleName: string
+  lastName: string
+  dateOfBirth: string | null
+  gender: string | null
+  nationalIdNo: string | null
+  email: string | null
+  phoneNo: string | null
+  parentGuardianName: string | null
+  parentGuardianPhone: string | null
+  programmeCode: string | null
+  /** Resolved from the programme catalogue; null when it could not be read. */
+  programmeName: string | null
+  academicYearCode: string | null
+  applicationDate: string | null
+  applicationFeeStatus: string | null
+  paymentCode: string | null
+  paymentDate: string | null
+  paymentAmount: number | null
+  /** Draft | Submitted | HOD Approved | Rejected | Approved */
+  status: string | null
+  rejectionDate: string | null
+  rejectionReason: string | null
+  admissionLetterIssued: boolean
+  admissionLetterIssuedDate: string | null
+  admissionLetterSigned: boolean
+  admissionLetterSignedDate: string | null
+}
+
+/** One invoice raised against the student, grouped from AL invoice links. */
+export type PortalInvoice = {
+  invoiceNo: string
+  invoiceDate: string | null
+  total: number
+  items: {
+    chargeCode: string
+    semesterCode: string
+    amount: number
+    credited: boolean
+    creditMemoNo: string | null
+  }[]
+}
+
+/** A semester registration and its unit lines, read-only. */
+export type PortalRegistration = {
+  registrationNo: string
+  semesterCode: string | null
+  registrationDate: string | null
+  /** Open | Registered | Cancelled */
+  status: string | null
+  units: UnitRegistrationLine[]
+}
+
+/**
+ * `GET /api/v1/portal/me` — everything the signed-in student can see, scoped by
+ * the token's email. There is no identifier in the URL to tamper with.
+ */
+export type PortalOverview = {
+  account: {
+    email: string
+    name: string
+    customerNo: string | null
+  }
+  applications: PortalApplication[]
+  admission: {
+    studentNo: string
+    programmeCode: string | null
+    programmeName: string | null
+    academicYearCode: string | null
+    admissionDate: string | null
+    admissionStatus: string | null
+    blocked: boolean
+  } | null
+  fees: {
+    applicationFeeStatus: string | null
+    /** Billing lines raised against the student account; not a payment statement. */
+    invoices: PortalInvoice[]
+  }
+  registrations: PortalRegistration[]
+  warnings?: Warning[]
+}
+
 /** AL API page 50183 (`programmes`, key `code`). */
 export type Programme = {
   code: string
@@ -467,6 +558,17 @@ export const api = {
     /** The signed-in student's own record (404 when the account has no customer link). */
     async me(): Promise<Student> {
       return (await request<Student>('/api/v1/students/me')).data
+    },
+  },
+
+  /**
+   * Student self-service. STUDENT-only server-side, and scoped to the signed-in
+   * account's email, so the browser cannot ask for another applicant's file.
+   */
+  portal: {
+    async overview(): Promise<PortalOverview> {
+      const result = await request<PortalOverview>('/api/v1/portal/me')
+      return { ...result.data, warnings: result.meta?.warnings }
     },
   },
 

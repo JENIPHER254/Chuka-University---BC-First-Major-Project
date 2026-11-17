@@ -31,7 +31,7 @@ If the portal reports a Business Central setup error, complete these steps befor
 11. Review the details.
 12. Select **Submit** once the information is correct.
 
-The API creates a **Draft** application and an inactive student portal account. The password is stored as a hash and is never returned in the response.
+The API creates a **Draft** application and a student portal account. The applicant follows the emailed setup link to choose a password and can then sign in, even while the application is still being reviewed. Passwords are stored as hashes and are never returned in the response.
 
 ## 3. Admissions processing
 
@@ -50,10 +50,10 @@ When the Dean approves an application:
 
 1. Business Central creates the student admission record and linked Customer.
 2. The application receives an admission/student number.
-3. Admissions or the Registrar verifies the student's portal account and activates it when appropriate.
-4. The student signs in using the email and password created during application.
+3. Admissions or the Registrar verifies the student's portal account; it is activated when the admission letter is signed.
+4. The student signs in using the email and password chosen during application.
 
-The student cannot access academic records before the account is approved and active.
+The student can sign in while the application is pending, but cannot access academic records until the account is active.
 
 ## 5. Semester and unit registration
 

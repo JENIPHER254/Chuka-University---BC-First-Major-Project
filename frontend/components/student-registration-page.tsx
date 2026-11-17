@@ -8,7 +8,7 @@ import { CheckCircle2, Clock3, FileText } from 'lucide-react'
 import { AuthBrand, AuthShell } from '@/components/auth-shell'
 import { getSession, onSessionChange, validateEmail } from '@/lib/auth'
 import { api, type PublicApplicationResult } from '@/lib/api/endpoints'
-import { apiErrorMessage } from '@/lib/api/client'
+import { apiErrorMessage, ApiError } from '@/lib/api/client'
 import { useApi } from '@/lib/api/hooks'
 
 /**
@@ -60,6 +60,9 @@ export default function RegisterPage() {
   const [values, setValues] = useState<FormValues>(initial)
   const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({})
   const [stepError, setStepError] = useState<string | null>(null)
+  // A duplicate submission is not a transient failure: the application exists and
+  // the applicant needs to sign in, not press Retry again.
+  const [duplicate, setDuplicate] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState<PublicApplicationResult | null>(null)
   const [namePrefilled, setNamePrefilled] = useState(false)
@@ -189,6 +192,7 @@ export default function RegisterPage() {
 
     setErrors({})
     setStepError(null)
+    setDuplicate(false)
     inFlight.current = true
     setSubmitting(true)
 
@@ -210,6 +214,7 @@ export default function RegisterPage() {
 
       setSubmitted(result)
     } catch (err) {
+      setDuplicate(err instanceof ApiError && err.code === 'APPLICATION_EXISTS')
       setStepError(apiErrorMessage(err))
     } finally {
       inFlight.current = false
@@ -243,7 +248,7 @@ export default function RegisterPage() {
                 {submitted.account?.setupEmailSent
                   ? ` A one-time password setup link was sent to ${values.email}.`
                   : ' Check the notice below for the status of your portal account setup.'}
-                Your account becomes available for sign-in after the application is approved.
+                You can sign in as soon as you have chosen a password to track this application.
               </p>
             </div>
           </div>
@@ -260,16 +265,16 @@ export default function RegisterPage() {
     <AuthShell wide>
       <AuthBrand />
       <h1 className="auth-title">Student Application</h1>
-      <p className="auth-subtitle">Apply for admission to Chuka University — one guided form, no duplicate entry after sign-in.</p>
-
-      {stepError && (
+      <p className="auth-subtitle">Apply for admission to Chuka University — one guided form, no duplicate entry after sign-in.</p>          {stepError && (
         <div className="form-error-banner" role="alert">
           <span>{stepError}</span>
-          {step === STEPS.length - 1 && !submitting && (
-            <button type="button" className="link-button retry-submit" onClick={handleSubmit}>
-              Retry submission
-            </button>
-          )}
+          {duplicate
+            ? <Link className="link-button retry-submit" href="/login">Sign in to track it</Link>
+            : step === STEPS.length - 1 && !submitting && (
+              <button type="button" className="link-button retry-submit" onClick={handleSubmit}>
+                Retry submission
+              </button>
+            )}
         </div>
       )}
 
@@ -277,7 +282,7 @@ export default function RegisterPage() {
       {step === 0 && (
         <section className="wizard-panel">
           <h3>Create your account</h3>
-          <p className="muted">We will email you a one-time link to choose your password. Sign-in is enabled after your application is approved.</p>
+          <p className="muted">We will email you a one-time link to choose your password. You can sign in and track your application as soon as you have chosen it.</p>
           <div className="form-grid two">
             <label className="form-field">Full Name *
               <input value={values.name} onChange={(e) => setName(e.target.value)} className={errors.name ? 'invalid' : ''} placeholder="e.g. Amina Wanjiku Mumo" autoComplete="name" />

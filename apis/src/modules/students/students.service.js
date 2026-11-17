@@ -48,38 +48,82 @@ export function createStudentsService({ resource, customers, logger }) {
     }
   }
 
-  return {
-    async list(query) {
-      const { items, truncated, pages } = await resource.list({
-        filter: buildStudentFilter(query),
+  async function list(query) {
+    const { items, truncated, pages } = await resource.list({
+      filter: buildStudentFilter(query),
+      top: query.top,
+      skip: query.skip,
+    });
+
+    const customerNos = items.map((record) => record?.customerNo).filter(Boolean);
+    const { byNo, warnings } = await loadCustomers(customerNos);
+
+    const students = toStudentList(items, byNo);
+
+    return {
+      items: students,
+      warnings,
+      page: buildPage({
         top: query.top,
         skip: query.skip,
-      });
+        returned: students.length,
+        truncated,
+        bcPages: pages,
+      }),
+    };
+  }
 
-      const customerNos = items.map((record) => record?.customerNo).filter(Boolean);
-      const { byNo, warnings } = await loadCustomers(customerNos);
+  async function getByNo(no) {
+    const record = await resource.getByNo(no);
+    const { byNo, warnings } = await loadCustomers(record?.customerNo ? [record.customerNo] : []);
 
-      const students = toStudentList(items, byNo);
+    return { student: toStudent(record, byNo.get(record?.customerNo ?? '')), warnings };
+  }
 
-      return {
-        items: students,
-        warnings,
-        page: buildPage({
-          top: query.top,
-          skip: query.skip,
-          returned: students.length,
-          truncated,
-          bcPages: pages,
-        }),
-      };
-    },
+  /**
+   * Every admitted student in one response, with the same optional filters as the
+   * paged list.
+   *
+   * It walks the ordinary list contract a page at a time instead of sending an
+   * unbounded `$top`: each page keeps the Customer enrichment query small (one
+   * `no eq …` per student, never thousands), and Business Central still enforces
+   * its own page size. The walk stops on a short page — `hasMore` is exact for
+   * `top`-sized requests — and the 100,000 record ceiling is the same bound the
+   * normal list uses for `skip`, so a runaway dataset is reported as `truncated`
+   * rather than returned as an unbounded response.
+   */
+  async function listAll(query) {
+    const pageSize = 100;
+    const items = [];
+    const warnings = [];
+    let skip = 0;
+    let truncated = false;
 
-    async getByNo(no) {
-      const record = await resource.getByNo(no);
-      const { byNo, warnings } = await loadCustomers(record?.customerNo ? [record.customerNo] : []);
+    for (;;) {
+      const page = await list({ ...query, top: pageSize, skip });
+      items.push(...page.items);
 
-      return { student: toStudent(record, byNo.get(record?.customerNo ?? '')), warnings };
-    },
+      for (const warning of page.warnings) {
+        if (!warnings.some((seen) => seen.code === warning.code)) warnings.push(warning);
+      }
+
+      if (page.page.truncated) truncated = true;
+      if (!page.page.hasMore || page.items.length === 0) break;
+
+      skip += page.items.length;
+      if (skip >= 100_000) {
+        truncated = true;
+        break;
+      }
+    }
+
+    return { items, count: items.length, warnings, truncated };
+  }
+
+  return {
+    list,
+    getByNo,
+    listAll,
 
     /**
      * A student's own record. The account's Customer No. is the link; an account
@@ -91,7 +135,7 @@ export function createStudentsService({ resource, customers, logger }) {
           'This portal account is not linked to a student record. Ask the registrar to link it to your customer number.',
         );
       }
-      return this.getByNo(customerNo);
+      return getByNo(customerNo);
     },
   };
 }

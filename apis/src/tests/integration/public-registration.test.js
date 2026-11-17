@@ -141,7 +141,7 @@ test('the registration page can read open programmes and academic years without 
   });
 });
 
-test('a public submission creates a Customer and an inactive student account with emailed password setup', async () => {
+test('a public submission creates a Customer and a student account with emailed password setup', async () => {
   await withPublicApi(async ({ post, calls, userRepository, sentSetupEmails }) => {
     const response = await post('/api/v1/public/applications', PAYLOAD);
     const body = await response.json();
@@ -183,7 +183,8 @@ test('a public submission creates a Customer and an inactive student account wit
       email: 'achieng@example.com',
       password: 'a secure applicant password',
     });
-    assert.equal(login.status, 401, 'setting a password does not activate the pending account');
+    assert.equal(login.status, 200, 'an applicant can sign in while the application is pending');
+    assert.equal((await login.json()).data.user.role, ROLES.STUDENT);
   });
 });
 
@@ -194,7 +195,9 @@ test('a duplicate application for the same year is refused before anything is wr
       const body = await response.json();
 
       assert.equal(response.status, 409);
+      assert.equal(body.error.code, 'APPLICATION_EXISTS');
       assert.match(body.error.message, /already exists/);
+      assert.match(body.error.message, /Sign in with this email/, 'the applicant is told how to track it');
       assert.equal(calls.some((call) => call.url.includes('_CreatePublicApplication')), false);
     },
     { duplicate: true },

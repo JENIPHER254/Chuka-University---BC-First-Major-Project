@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 
 import { AuthBrand, AuthShell } from '../../../frontend/components/auth-shell'
@@ -15,11 +15,18 @@ export default function ResetPasswordPage() {
   const [complete, setComplete] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [checked, setChecked] = useState(false)
+  // React StrictMode runs effects twice in development. Stripping the fragment on
+  // the first run left the second run with an empty hash, so a perfectly valid
+  // emailed link rendered "missing or invalid". Read it once, remember it, then
+  // clear the address bar.
+  const readToken = useRef<string | null>(null)
 
   useEffect(() => {
-    const resetToken = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? ''
-    window.history.replaceState(null, '', window.location.pathname)
-    setToken(resetToken)
+    if (readToken.current === null) {
+      readToken.current = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? ''
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+    setToken(readToken.current)
     setChecked(true)
   }, [])
 

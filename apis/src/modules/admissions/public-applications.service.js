@@ -1,4 +1,4 @@
-import { ConflictError } from '../../shared/errors/app-error.js';
+import { DuplicateApplicationError } from '../../shared/errors/app-error.js';
 import { allOf, equals, odataString } from '../../shared/utils/odata.js';
 import { createApplicationActionsService } from './application-actions.service.js';
 import { createAcademicYearsService } from '../academic/academic-years/academic-years.service.js';
@@ -8,8 +8,10 @@ import { createProgrammesService } from '../academic/programmes/programmes.servi
  * Public student registration.
  *
  * The application and its pending Customer are created in one AL transaction.
- * The linked STUDENT account is inactive until approval; a one-time email link lets
- * the applicant choose a password without sending credentials in plain text.
+ * The linked STUDENT account is provisioned inactive (it is activated after the VC
+ * signs the admission letter), but a pending applicant may sign in as soon as a
+ * one-time email link has let them choose a password: access to the portal is how
+ * they track the application.
  *
  * The AL application is left in **Draft** on purpose. Submission requires a paid or
  * waived application fee, and AL is the authority on both — the public form cannot
@@ -76,8 +78,8 @@ export function createPublicApplicationsService({
 
       const { items } = await applications.list({ filter, top: 1 });
       if (items.length > 0) {
-        throw new ConflictError(
-          `An application for this applicant already exists for academic year ${payload.academicYearCode}. Contact the admissions office if you need to change it.`,
+        throw new DuplicateApplicationError(
+          `An application for this email already exists for academic year ${payload.academicYearCode}. Sign in with this email to track it, or use Forgot password to choose a password.`,
         );
       }
     }
@@ -89,7 +91,7 @@ export function createPublicApplicationsService({
 
     /**
      * Creates the Draft application and Customer atomically in Business Central,
-     * then creates the inactive student account and emails a password setup link.
+     * then creates the student account and emails a password setup link.
      */
     async apply(payload) {
       const application = payload;

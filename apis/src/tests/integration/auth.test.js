@@ -156,9 +156,36 @@ test('a disabled account cannot sign in', async () => {
   await withAuthApi(async ({ baseUrl }) => {
     const response = await login(baseUrl, 'off@chuka.ac.ke', PASSWORD);
 
-    assert.equal(response.status, 401);
-    assert.equal((await response.json()).error.message, 'Invalid email or password');
+    // The password matched, so the account state may be stated honestly instead
+    // of pretending the credentials were wrong.
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.equal(body.error.code, 'ACCOUNT_INACTIVE');
+    assert.match(body.error.message, /not active yet/);
   });
+});
+
+test('a pending student can sign in and keep a working session', async () => {
+  await withAuthApi(
+    async ({ baseUrl }) => {
+      const response = await login(baseUrl, 'applicant@chuka.ac.ke', PASSWORD);
+      assert.equal(response.status, 200);
+
+      const body = await response.json();
+      assert.equal(body.data.user.role, ROLES.STUDENT);
+
+      // The portal calls /auth/me immediately; an inactive student must not be
+      // signed out by that call, or login would bounce straight back to /login.
+      const me = await whoami(baseUrl, body.data.accessToken);
+      assert.equal(me.status, 200);
+      assert.equal((await me.json()).data.role, ROLES.STUDENT);
+    },
+    {
+      users: [
+        { email: 'applicant@chuka.ac.ke', name: 'Pending Applicant', role: ROLES.STUDENT, password: PASSWORD, active: false },
+      ],
+    },
+  );
 });
 
 test('an account whose credential was never set cannot sign in', async () => {

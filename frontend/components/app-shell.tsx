@@ -6,7 +6,13 @@ import { changePassword, getSession, onSessionChange, signOut } from '@/lib/auth
 import { AuthBrand, AuthShell } from '@/components/auth-shell'
 import { Badge, DataTable, StatCard } from '@/components/shared'
 import { ApiStatus } from '@/components/api-status'
-import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard, StudentDashboard } from '@/components/dashboards'
+import { AdminDashboard, FinanceDashboard, LecturerDashboard, RegistrarDashboard } from '@/components/dashboards'
+import {
+  StudentPortalApplications,
+  StudentPortalDashboard,
+  StudentPortalFees,
+  StudentPortalRegistration,
+} from '@/components/student-portal'
 import { DeanWorkspace, HodWorkspace, VcLiveWorkspace, VcWorkspace } from '@/components/approval-workspace'
 import { DepartmentWorkspace } from '@/components/department-workspace'
 import { UserManagement } from '@/components/user-management'
@@ -84,9 +90,13 @@ const initials = (name: string) => name.split(' ').map((part) => part[0]).join('
 function Sidebar({ page, setPage, open, setOpen, onLogout, role, userName }: { page: string; setPage: (value: string) => void; open: boolean; setOpen: (value: boolean) => void; onLogout: () => void; role: Role; userName: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const allowed = roleNav[role]
-  const groups = navGroups
-    .map((group) => ({ label: group.label, items: group.items.filter(([label]) => !allowed || (allowed as readonly string[]).includes(label as string)) }))
-    .filter((group) => group.items.length > 0)
+  // A student gets the portal's own four screens. The staff navigation below
+  // links to staff-only endpoints, which a student session cannot use.
+  const groups = role === 'Student'
+    ? [{ label: 'Student Portal', items: [['Dashboard', LayoutDashboard], ['My Application', FileText], ['Registration', ClipboardCheck], ['Fees', CircleDollarSign]] as const }]
+    : navGroups
+      .map((group) => ({ label: group.label, items: group.items.filter(([label]) => !allowed || (allowed as readonly string[]).includes(label as string)) }))
+      .filter((group) => group.items.length > 0)
   return <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
     <div className="brand"><div className="brand-mark"><GraduationCap /></div><div><strong>Chuka University</strong><span>Student Admissions & Registration</span></div><button className="mobile-close" onClick={() => setOpen(false)} aria-label="Close menu"><X /></button></div>
     <div className="sidebar-scroll">
@@ -293,7 +303,7 @@ function renderRoleDashboard(role: Role, setPage: (v: string) => void, userName:
     // The Dean dashboard is the live approval workspace: full application
     // details are readable, but the only write action is Dean-stage approval.
     case 'Dean': return <DeanWorkspace setPage={setPage} userName={userName} />
-    default: return <StudentDashboard name={userName} setPage={setPage} />
+    default: return <StudentPortalDashboard name={userName} setPage={setPage} />
   }
 }
 
@@ -366,7 +376,7 @@ function FirstLoginChange({ name, onDone }: { name: string; onDone: () => void }
   )
 }
 
-export default function AppShell() {
+export default function AppShell({ allowStudent = false }: { allowStudent?: boolean }) {
   const router = useRouter()
   const [page, setPage] = useState('Dashboard')
   const [open, setOpen] = useState(false)
@@ -391,7 +401,10 @@ export default function AppShell() {
         const here = `${window.location.pathname}${window.location.search}`
         setAuthState('checking')
         router.replace(here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`)
-      } else if (session.role === 'Student') {
+      } else if (session.role === 'Student' && !allowStudent) {
+        // Staff frontend: a Student session belongs on the separate student
+        // portal. The portal itself passes `allowStudent`, otherwise reusing this
+        // shell would sign its own users out and bounce them back to /login.
         if (redirectingStudent.current) return
         redirectingStudent.current = true
         setAuthState('checking')
@@ -410,7 +423,7 @@ export default function AppShell() {
     }
     check()
     return onSessionChange(check)
-  }, [router])
+  }, [allowStudent, router])
 
   const handleLogout = async () => {
     await signOut()
@@ -426,6 +439,9 @@ export default function AppShell() {
     : page === 'User Management' ? <UserManagement />
     : page === 'Profile' ? <Profile name={userName} email={userEmail} role={role} />
     : page === 'Applications' ? <ApplicationsPage setPage={setPage} role={role} />
+    : page === 'My Application' ? <StudentPortalApplications setPage={setPage} />
+    : page === 'Registration' ? <StudentPortalRegistration setPage={setPage} />
+    : page === 'Fees' ? <StudentPortalFees setPage={setPage} />
     : page === 'Application Approvals' ? <ApprovalStatusPage role={role} setPage={setPage} />
     : page === 'New Application' ? (role === 'Admissions Officer' || role === 'System Administrator' ? <NewApplicationPage setPage={setPage} role={role} /> : <AccessDenied message="Only Admissions Officers and Administrators may create applications." />)
     : page === 'HOD Review' ? <HodWorkspace setPage={setPage} userName={userName} />

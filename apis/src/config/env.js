@@ -229,7 +229,10 @@ export function parseEnv(source = process.env) {
     secure: env.SMTP_SECURE === 'true',
     user: env.SMTP_USER,
     appPassword: env.SMTP_APP_PASSWORD,
-    from: env.SMTP_FROM ?? env.SMTP_USER,
+    // An empty SMTP_FROM means "send as the authenticated account". Using `??`
+    // here kept the empty string and disabled every email, because the mailers
+    // treat a missing `from` as "SMTP not configured".
+    from: env.SMTP_FROM || env.SMTP_USER,
   };
 
   return deepFreeze({

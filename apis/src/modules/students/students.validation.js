@@ -16,6 +16,18 @@ export const studentNoBodySchema = z.strictObject({
   no: z.string().trim().min(1).max(20),
 });
 
+/**
+ * Filters for the unpaged "all students" read. It deliberately has no `top` or
+ * `skip`: paging is the list endpoint's contract, and accepting them here would
+ * make "all" mean something different from what it says.
+ */
+export const listAllStudentsQuerySchema = z.strictObject({
+  programmeCode: textParam(20).optional(),
+  academicYearCode: textParam(20).optional(),
+  blocked: booleanParam.optional(),
+  search: textParam(100).optional(),
+});
+
 /** GET twin of `listStudentsBodySchema` (see shared/utils/query-params.js). */
 export const listStudentsQuerySchema = z.strictObject({
   programmeCode: textParam(20).optional(),

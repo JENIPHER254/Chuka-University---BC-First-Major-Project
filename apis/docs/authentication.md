@@ -144,8 +144,10 @@ indistinguishable from accepted requests. Recovery attempts are rate limited usi
 limits because API counters are in memory.
 
 Public registration creates the draft application and pending Business Central
-Customer, then creates an inactive Student portal account and emails a one-time
-password setup link. Passwords are never sent by email.
+Customer, then creates a Student portal account and emails a one-time password
+setup link. The account is provisioned inactive but a Student may sign in once the
+password is set, even while the application is pending. Passwords are never sent
+by email.
 
 The authenticated password-change endpoint continues to require the current
 password. For support cases where the account email is inaccessible, an

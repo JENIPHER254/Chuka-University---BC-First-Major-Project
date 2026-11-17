@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { UnauthorizedError } from '../../shared/errors/app-error.js';
+import { AccountInactiveError, UnauthorizedError } from '../../shared/errors/app-error.js';
 import { verifyAgainstDecoy, verifyPassword } from '../../shared/auth/password.js';
 import { TEMPORARY_PASSWORD } from '../../shared/auth/temporary-password.js';
 
@@ -71,11 +71,20 @@ export function createAuthService({ authConfig, userRepository, logger }) {
         ? await verifyPassword(password, passwordHash)
         : await verifyAgainstDecoy(password);
 
-    // One message for every failure: wrong email, wrong password, no credential,
-    // disabled account.
-    if (!user || !passwordMatches || user.active === false) {
+    // One message for every credential failure: wrong email, wrong password, no
+    // credential. An inactive account is only reported after its password matched,
+    // so this cannot be used to discover which emails exist.
+    if (!user || !passwordMatches) {
       logger.warn('login rejected', { email: String(email ?? '').slice(0, 120) });
       throw new UnauthorizedError('Invalid email or password');
+    }
+
+    // Student accounts are created inactive because admission is not approved yet,
+    // but applicants must be able to sign in to follow their application. Staff
+    // accounts keep the stricter rule: an inactive one cannot sign in at all.
+    if (user.active === false && user.role !== 'STUDENT') {
+      logger.warn('login rejected: account is inactive', { userId: user.id, role: user.role });
+      throw new AccountInactiveError();
     }
 
     // Best-effort audit: a failed last-login stamp must not fail a valid sign-in.
@@ -122,7 +131,9 @@ export function createAuthService({ authConfig, userRepository, logger }) {
     // revocation counter ends the session now, not at expiry.
     const user = await userRepository.findByEmail(payload.email);
 
-    if (!user || user.active === false || user.tokenVersion !== Number(payload.ver)) {
+    const disabled = user?.active === false && user.role !== 'STUDENT';
+
+    if (!user || disabled || user.tokenVersion !== Number(payload.ver)) {
       throw new UnauthorizedError('Your session has ended. Sign in again.');
     }
 

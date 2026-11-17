@@ -76,7 +76,8 @@ export const roleNav: Record<Role, readonly string[] | null> = {
   ],
   'Finance Officer': ['Student Charges', 'Fee Payments', 'Fee Balances', 'Fee Reports'],
   Lecturer: ['Dashboard', 'Programs', 'Program Units', 'Academic Years', 'Semesters', 'Unit Registration', 'Registration Report'],
-  Student: ['Applications', 'Semester Registration', 'Unit Registration', 'Fee Payments'],
+  /** The student portal's own screens; it never links to staff registries. */
+  Student: ['Dashboard', 'My Application', 'Registration', 'Fees'],
   'Vice-Chancellor': [
     'Dashboard',
     'Applications',

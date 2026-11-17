@@ -36,6 +36,8 @@ import { createBillingRouter } from './modules/finance/billing.routes.js';
 import { createInvoiceLinksRouter } from './modules/finance/invoice-links/invoice-links.routes.js';
 import { createCashReceiptJournalsRouter } from './modules/finance/cash-receipt-journals/cash-receipt-journals.routes.js';
 import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import { createRegistrationResource } from './integrations/business-central/resources/registration.resource.js';
+import { createPortalRouter } from './modules/portal/portal.routes.js';
 import { createDocsRouter } from './docs/openapi.js';
 import { createAdmissionMailer } from './modules/admissions/admission-mailer.js';
 import { createPasswordResetMailer } from './modules/auth/password-reset-mailer.js';
@@ -122,6 +124,7 @@ export function createApp({
     applications: createApplicationsResource({ bc }),
     students: createStudentsResource({ bc }),
     finance: createFinanceResource({ bc }),
+    registration: createRegistrationResource({ bc }),
   };
 
   app.disable('x-powered-by');
@@ -170,6 +173,19 @@ export function createApp({
   api.use('/academic-years', createAcademicYearsRouter({ academic: resources.academic }));
   api.use('/semesters', createSemestersRouter({ academic: resources.academic }));
   api.use('/units', createUnitsRouter({ academic: resources.academic }));
+  // Student self-service: the applicant's own application, admission, fees and
+  // registrations, scoped by the signed-in account's email.
+  api.use(
+    '/portal',
+    createPortalRouter({
+      applications: resources.applications,
+      students: resources.students,
+      programmes: resources.programmes,
+      finance: resources.finance,
+      registration: resources.registration,
+      logger,
+    }),
+  );
   api.use('/applications', createApplicationsRouter({ applications: resources.applications }));
   api.use('/applications', createApplicationActionsRouter({
     bc,

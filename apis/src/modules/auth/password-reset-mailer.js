@@ -42,7 +42,7 @@ export function createPasswordResetMailer({
         instructions: [
           'Your Student Portal account has been created with your application.',
           'Use the secure link below within 20 minutes to choose your password.',
-          'Your account will become available for sign-in after your application is approved.',
+          'You can sign in as soon as you have chosen a password, even while your application is still being reviewed.',
         ],
         closing: 'If you did not submit this application, contact the university admissions office.',
       });

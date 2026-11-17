@@ -46,6 +46,7 @@ record code in the URL.
 | `/api/v1/units` | `blocked`, `search`, `top`, `skip` | `/{code}` |
 | `/api/v1/applications` | `status`, `programmeCode`, `academicYearCode`, `search`, `top`, `skip` | `/{applicationNo}` |
 | `/api/v1/students` | `programmeCode`, `academicYearCode`, `blocked`, `search`, `top`, `skip` | `/{no}` |
+| `/api/v1/students/all` | `programmeCode`, `academicYearCode`, `blocked`, `search` (every page; no `top`/`skip`) | — (count + `truncated` in `meta.page`) |
 | `/api/v1/charges` | `programmeCode`, `semesterCode`, `stage`, `mandatory`, `top`, `skip` | `/{chargeCode}` |
 | `/api/v1/invoice-links` | `studentNo`, `semesterCode`, `invoiceNo`, `chargeCode`, `credited`, `top`, `skip` | — (composite key) |
 | `/api/v1/registrations` | `studentNo` | — |
@@ -173,9 +174,9 @@ POST /api/v1/auth/login   { "email": "...", "password": "..." }
 - `POST /api/v1/auth/password/reset` emails a generic, 20-minute reset link;
   `POST /api/v1/auth/password/reset/complete` accepts that link's token and a new
   password. Each link can be used once and password changes revoke existing sessions.
-- A public application creates a pending Business Central Customer and an inactive
-  linked student account together; the applicant receives a one-time email link to
-  set a password. Account sign-in remains disabled until application approval.
+- A public application creates a pending Business Central Customer and a linked
+  student account together; the applicant receives a one-time email link to set a
+  password and can then sign in while the application is still being reviewed.
 - Roles: `ADMISSIONS_OFFICER`, `HOD`, `DEAN`, `REGISTRAR`, `FINANCE`, `ADMIN`,
   `STUDENT`. A role in a request body is ignored — the token is the only authority.
 - `AUTH_JWT_SECRET` is required in production; in development an absent value
@@ -304,6 +305,8 @@ values AL guarantees. Only `bc.client.js` and `resources/*` know BC exists.
 - `docs/business-central-connection.md` — both URL families, verified auth findings,
   config, error table, retries, missing AL capabilities
 - `docs/authentication.md` — portal identity model, role matrix, operating rules
+- `docs/business-central-soap-urls.md` — how the `/WS/` service URLs map onto the
+  ODataV4 actions the API calls, with live evidence and a ready SOAP envelope
 
 ## Error contract
 

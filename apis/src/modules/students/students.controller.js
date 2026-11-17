@@ -14,6 +14,18 @@ export function createStudentsController({ service }) {
       });
     },
 
+    /** Every student, without paging. The page meta says whether the cap was hit. */
+    async listAll(req, res) {
+      const { items, count, warnings, truncated } = await service.listAll(validatedInput(req));
+
+      return sendCollection(res, {
+        items,
+        page: { count, truncated },
+        warnings,
+        message: 'All students retrieved successfully',
+      });
+    },
+
     async getByNo(req, res) {
       const { student, warnings } = await service.getByNo(validatedInput(req).no);
 

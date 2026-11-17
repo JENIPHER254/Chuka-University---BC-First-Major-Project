@@ -5,6 +5,7 @@ import { ROLES } from '../../shared/constants/roles.js';
 import { createStudentsController } from './students.controller.js';
 import { createStudentsService } from './students.service.js';
 import {
+  listAllStudentsQuerySchema,
   listStudentsBodySchema,
   listStudentsQuerySchema,
   studentNoBodySchema,
@@ -39,6 +40,16 @@ export function createStudentsRouter({ students, customers, userRepository, logg
     validateRequest({ query: listStudentsQuerySchema }),
     controller.list,
   );
+
+  // Registered before `/:no` so "all" is not read as an admission number. Same
+  // readers as the paged list; only the paging contract differs.
+  router.get(
+    '/all',
+    authorize(...readers),
+    validateRequest({ query: listAllStudentsQuerySchema }),
+    controller.listAll,
+  );
+
   router.get(
     '/:no',
     authorize(...readers),

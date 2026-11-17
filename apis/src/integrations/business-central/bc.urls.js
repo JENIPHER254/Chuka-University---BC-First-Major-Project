@@ -1,20 +1,4 @@
-/**
- * URL construction for Business Central.
- *
- * There are TWO different URL families, which is the single most common source
- * of confusion when integrating with BC:
- *
- *  1. Custom API pages (verified in the AL project: publisher `chukauniversity`,
- *     group `admissions`, version `v1.0`), addressed by COMPANY GUID:
- *       {base}/api/chukauniversity/admissions/v1.0/companies({companyId})/students
- *
- *  2. The operations codeunit (50122) published as a web service, exposed as
- *     ODataV4 **unbound actions**, addressed by COMPANY NAME:
- *       {base}/ODataV4/{serviceName}_{procedure}?company={companyName}
- *
- * Keeping both builders here means services never concatenate URLs, and a change
- * to the BC route shape happens in one file.
- */
+
 
 const trimTrailingSlashes = (value) => value.replace(/\/+$/, '');
 

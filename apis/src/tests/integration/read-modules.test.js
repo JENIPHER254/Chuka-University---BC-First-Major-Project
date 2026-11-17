@@ -232,6 +232,21 @@ test('students: exposes the customer link and blocks unknown filters', async () 
   });
 });
 
+test('students: all returns every record and refuses paging parameters', async () => {
+  await withApi(handlerFor, async ({ baseUrl }) => {
+    const response = await apiFetch(`${baseUrl}/api/v1/students/all`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.data.length, 1);
+    assert.equal(body.data[0].customerNo, 'ADM0001');
+    assert.deepEqual(body.meta.page, { count: 1, truncated: false });
+
+    const rejected = await apiFetch(`${baseUrl}/api/v1/students/all?top=5`);
+    assert.equal(rejected.status, 400, 'paging does not belong to the all endpoint');
+  });
+});
+
 test('charges: keeps amounts as numbers and passes stage 0 through', async () => {
   await withApi(handlerFor, async ({ baseUrl, calls }) => {
     const body = await (

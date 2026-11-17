@@ -951,6 +951,9 @@ textarea:focus {
     display: flex;
     flex-direction: column;
     gap: 7px;
+    /* Grid items default to min-width:auto, so a control's intrinsic width kept
+       the third column from shrinking and pushed it past the panel edge. */
+    min-width: 0;
 }
 .form-grid .wide {
     grid-column: 1/-1;
@@ -958,6 +961,9 @@ textarea:focus {
 .form-grid input,
 .form-grid select,
 .form-grid textarea {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     border: 1px solid #d6dee7;
     border-radius: 4px;
     padding: 10px;
@@ -2091,10 +2097,13 @@ td.actions-col {
 .wizard-panel h3 { margin:6px 0 0; font-size:15px; }
 .wizard-panel > .muted { margin:0; font-size:11.5px; }
 .wizard-panel .form-grid { gap:12px; }
-.wizard-panel .form-grid label { display:flex; flex-direction:column; gap:6px; color:#43556d; font-size:11px; font-weight:700; }
+.wizard-panel .form-grid label { display:flex; flex-direction:column; gap:6px; color:#43556d; font-size:11px; font-weight:700; min-width:0; }
 .wizard-panel .form-grid input,
 .wizard-panel .form-grid select,
 .wizard-panel .form-grid textarea { height:38px; border:1px solid #d6dee7; border-radius:8px; padding:0 12px; font-weight:400; font-size:12.5px; color:var(--ink); background:#fff; outline:none; resize:vertical; font-family:inherit; }
+.wizard-panel .form-grid input,
+.wizard-panel .form-grid select,
+.wizard-panel .form-grid textarea { width:100%; min-width:0; box-sizing:border-box; }
 .wizard-panel .form-grid textarea { padding:10px 12px; }
 .wizard-panel .form-grid input:focus,
 .wizard-panel .form-grid select:focus,
@@ -2109,8 +2118,10 @@ td.actions-col {
 .review-group { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
 .review-group-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
 .review-group-head strong { font-size:12.5px; }
-.review-group .link-button:after { content:'Edit'; }
+
 .review-list { grid-template-columns:repeat(3,1fr); gap:12px 14px; }
+.review-list > div { min-width:0; }
+.review-list strong { overflow-wrap:anywhere; }
 .review-list span { font-size:9.5px; }
 .review-list strong { font-size:11px; font-weight:600; }
 .review-empty { color:#a63b32; font-style:normal; font-weight:700; }

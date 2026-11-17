@@ -18,7 +18,7 @@ different company identifiers**.
 | --- | --- | --- |
 | What | Read entities + 5 writable master-data sets | 12 `[ServiceEnabled]` procedures |
 | Route | `/api/{publisher}/{group}/{version}/companies({id})/{entitySet}` | `/ODataV4/{serviceName}_{procedure}?company={name}` |
-| Built from | `chukauniversity` / `admissions` / `v1.0` | `BC_ACTION_SERVICE` (e.g. `admissionActions`) |
+| Built from | `chukauniversity` / `admissions` / `v1.0` | `BC_ACTION_SERVICE` / `BC_PORTAL_SERVICE` (published here as `ChukaAdmissionsManagement`) |
 | Company scoped by | **GUID** (`BC_COMPANY_ID`) | **name** (`BC_COMPANY_NAME`) |
 | Registration needed | none — API pages ship with the extension | yes: Web Services page, Object Type `Code Unit`, ID `50122` |
 | Written code | `bc.urls.js → apiPageUrl()` | `bc.urls.js → actionUrl()` |
@@ -32,6 +32,9 @@ GET  {BC_BASE_URL}/api/chukauniversity/admissions/v1.0/companies(1111…)/studen
 POST {BC_BASE_URL}/ODataV4/admissionActions_ApproveAsDean?company=Chuka%20University
      { "applicationNo": "APP-0001", "comments": "Approved" }
 ```
+
+For how the supplied SOAP `/WS/` URLs map onto these routes — and why SOAP itself
+is not used here — see [`business-central-soap-urls.md`](./business-central-soap-urls.md).
 
 Microsoft's documentation for OData V4 unbound actions confirms the
 `{serviceName}_{procedure}?company={company}` form and that a procedure with a
@@ -177,8 +180,8 @@ validation lives in exactly one place):
 
 Public registration calls `CreatePublicApplication`, which creates the Draft
 application and pending Customer in the same AL transaction. The Node API then
-creates an inactive Student portal account and emails a one-time password setup
-link; the student cannot sign in until approval. Assign the non-interactive BC
+creates a Student portal account and emails a one-time password setup link; once
+the password is set the student can sign in while the application is reviewed. Assign the non-interactive BC
 service account the `CHU Portal API` permission set (50162). It includes the
 minimum custom-table and setup permissions required by this operation and is not
 included in staff or Student role permission sets.

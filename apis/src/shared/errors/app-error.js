@@ -68,6 +68,26 @@ export class ConflictError extends AppError {
   }
 }
 
+/**
+ * A public applicant already has an application for the same academic year.
+ *
+ * A distinct code, not a bare CONFLICT: the registration page can then offer the
+ * sign-in route instead of the generic "record changed" message, which described a
+ * stale ETag and not what actually happened.
+ */
+export class DuplicateApplicationError extends AppError {
+  constructor(message) {
+    super({
+      message:
+        message ??
+        'You already have an application for this academic year. Sign in with this email to track it, or use Forgot password to choose a password.',
+      code: 'APPLICATION_EXISTS',
+      status: 409,
+    });
+    this.name = 'DuplicateApplicationError';
+  }
+}
+
 export class UnauthorizedError extends AppError {
   constructor(message = 'Authentication is required') {
     super({ message, code: 'UNAUTHENTICATED', status: 401 });
@@ -104,6 +124,18 @@ export class EmailDeliveryError extends AppError {
       expose: true,
     });
     this.name = 'EmailDeliveryError';
+  }
+}
+
+export class AccountInactiveError extends AppError {
+  constructor() {
+    super({
+      message:
+        'Your portal account is not active yet. Contact an administrator if you think this is a mistake.',
+      code: 'ACCOUNT_INACTIVE',
+      status: 403,
+    });
+    this.name = 'AccountInactiveError';
   }
 }
 

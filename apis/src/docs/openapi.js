@@ -1582,6 +1582,73 @@ export function buildOpenApiSpec({ config }) {
         },
       },
 
+      '/api/v1/students/all': {
+        get: {
+          tags: [STUDENTS_TAG],
+          summary: 'List every admitted student',
+          description:
+            'Returns every record from AL API page 50188 (`students`, key `No.`) in one response, walking page by page instead of exposing `top`/`skip`. Filters are the same as the paged list. `meta.page.count` is the number returned and `meta.page.truncated` is true when the safety cap (1,000 pages / 100,000 records) was reached, so a capped result is never presented as complete. Identity and contact details come from the standard Business Central Customer linked by `customerNo`; if that enrichment read fails, the records are returned with a `CUSTOMER_READ_FAILED` warning and `customer: null` rather than guessed values.',
+          parameters: [
+            queryParameterOf({
+              name: 'programmeCode',
+              description: 'Restrict to one programme',
+              schema: { type: 'string', maxLength: 20, example: '101' },
+            }),
+            queryParameterOf({
+              name: 'academicYearCode',
+              description: 'Restrict to one academic year',
+              schema: { type: 'string', maxLength: 20, example: '2026' },
+            }),
+            queryParameterOf({
+              name: 'blocked',
+              description: 'Filter by the blocked flag',
+              schema: { type: 'boolean' },
+            }),
+            queryParameterOf({
+              name: 'search',
+              description: 'Substring match on the surname',
+              schema: { type: 'string', maxLength: 100 },
+            }),
+          ],
+          responses: {
+            200: {
+              description: 'All students retrieved',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      success: { type: 'boolean', enum: [true] },
+                      data: { type: 'array', items: { $ref: '#/components/schemas/Student' } },
+                      message: { type: 'string' },
+                      meta: {
+                        type: 'object',
+                        properties: {
+                          page: {
+                            type: 'object',
+                            properties: {
+                              count: { type: 'integer', example: 1240 },
+                              truncated: { type: 'boolean', example: false },
+                            },
+                          },
+                          warnings: { type: 'array', items: { type: 'object' } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            400: errorResponses[400],
+            401: errorResponses[401],
+            403: errorResponses[403],
+            502: errorResponses[502],
+            503: errorResponses[503],
+            504: errorResponses[504],
+          },
+        },
+      },
+
       '/api/v1/students/list': {
         post: listOperation({
           tag: STUDENTS_TAG,
@@ -2024,7 +2091,7 @@ export function buildOpenApiSpec({ config }) {
         security: [],
         summary: 'Submit a public registration application',
         description:
-          'Creates a Draft application and a pending Business Central Customer atomically. Creates a linked inactive STUDENT portal account and sends a one-time password setup link by email. The applicant chooses their own password; sign-in remains disabled until application approval. The application stays Draft because AL only accepts submission when the fee is paid or waived. Rate limited per caller.',
+          'Creates a Draft application and a pending Business Central Customer atomically. Creates a linked STUDENT portal account and sends a one-time password setup link by email. The applicant chooses their own password and can then sign in while the application is still being reviewed. The application stays Draft because AL only accepts submission when the fee is paid or waived. Rate limited per caller.',
         requestBody: {
           required: true,
           content: {

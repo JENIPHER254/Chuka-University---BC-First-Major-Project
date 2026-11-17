@@ -37,7 +37,7 @@ test('password recovery email points to the Student Portal with the token in the
   assert.equal(new URLSearchParams(url.hash.slice(1)).get('token'), 'signed.reset.token');
 });
 
-test('student account setup email explains approval gating and uses the secure setup link', async () => {
+test('student account setup email explains sign-in and uses the secure setup link', async () => {
   const messages = [];
   const mailer = createPasswordResetMailer({
     mail: {
@@ -64,7 +64,7 @@ test('student account setup email explains approval gating and uses the secure s
   assert.equal(messages.length, 1);
   assert.equal(messages[0].to, 'student@example.test');
   assert.match(messages[0].subject, /Set up your Chuka University Student Portal account/);
-  assert.match(messages[0].text, /available for sign-in after your application is approved/);
+  assert.match(messages[0].text, /sign in as soon as you have chosen a password/);
   const link = messages[0].text.split('\n').find((line) => line.startsWith('http'));
   assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('token'), 'signed.setup.token');
 });

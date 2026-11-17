@@ -209,7 +209,17 @@ export function apiErrorMessage(error: unknown): string {
     case 'TIMEOUT':
       return error.message
     case 'UNAUTHENTICATED':
-      return 'Your session has expired or you are not signed in. Sign in again to continue.'
+      // The API already authors distinct, safe messages for this code: a wrong
+      // password on /auth/login ("Invalid email or password"), an expired token,
+      // and an invalid reset link. Replacing them with one generic sentence made a
+      // failed sign-in look like an expired session.
+      return error.message
+    case 'ACCOUNT_INACTIVE':
+      return error.message
+    case 'APPLICATION_EXISTS':
+      // Authored by the API: it names the duplicate and points the applicant at
+      // sign-in. The generic CONFLICT sentence below is about a stale ETag.
+      return error.message
     case 'FORBIDDEN':
       return 'Your role does not allow this action.'
     case 'VALIDATION_ERROR':
@@ -242,7 +252,10 @@ export function apiErrorMessage(error: unknown): string {
     case 'NOT_FOUND':
       return 'That record does not exist in Business Central.'
     case 'CONFLICT':
-      return 'The record changed since you loaded it. Reload and try again.'
+      // The API authors its 4xx messages. A duplicate programme code or a stale
+      // ETag therefore reaches the user as what actually happened, instead of
+      // being replaced by one sentence that describes neither.
+      return error.message
     case 'INTERNAL_ERROR':
       return withRequestId('The API hit an unexpected error. Use this request ID when checking the API log.', error)
     default:

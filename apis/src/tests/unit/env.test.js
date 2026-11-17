@@ -42,6 +42,16 @@ test('bc is configured only when URL, company id, company name and credentials e
   }
 });
 
+test('an empty SMTP_FROM falls back to the authenticated SMTP user', () => {
+  const config = parseEnv({
+    SMTP_USER: 'portal@chuka.ac.ke',
+    SMTP_APP_PASSWORD: 'app-password',
+    SMTP_FROM: '',
+  });
+
+  assert.equal(config.mail.from, 'portal@chuka.ac.ke');
+});
+
 test('rejects an invalid port with a readable message', () => {
   assert.throws(() => parseEnv({ PORT: '70000' }), /PORT/);
   assert.throws(() => parseEnv({ PORT: 'abc' }), /PORT/);

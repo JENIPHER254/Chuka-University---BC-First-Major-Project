@@ -145,7 +145,8 @@ What happens:
 
 | Symptom | Meaning |
 | --- | --- |
-| *"Invalid email or password"* | Wrong password, unknown email, or a disabled account — the API returns the **same** message for all three on purpose, so the form never reveals which accounts exist. |
+| *"Invalid email or password"* | Wrong password or unknown email — the API returns the **same** message for both on purpose, so the form never reveals which accounts exist. |
+| *"Your portal account is not active yet…"* | The password was correct, but the account is a disabled **staff** account. Students may sign in while their application is pending. Exact credentials are required before this is shown, so it reveals nothing about unknown emails. |
 | *"Cannot reach the API at …"* | The API is not running, or `NEXT_PUBLIC_API_BASE_URL` / `CORS_ORIGIN` do not match. |
 | *"Enter a valid email address"* / *"Password is required"* | Client-side check; nothing was sent. |
 
@@ -277,7 +278,7 @@ Legend: **Automated** = executed; **Manual** = requires a browser and your eyes;
 | 1 | Valid credentials log in | **Automated — pass** | Every one of the 7 accounts returned `200` with its correct role. |
 | 2 | Incorrect password rejected | **Automated — pass** | `401`, `"Invalid email or password"`. |
 | 3 | Unknown user rejected | **Automated — pass** | `401`, byte-identical message and timing path to #2. |
-| 4 | Inactive user cannot log in | **Automated — pass** | A user with `active: false` returned the same `401`. |
+| 4 | Inactive user cannot log in | **Automated — pass** | A user with `active: false` and the correct password returns `403 ACCOUNT_INACTIVE`; a wrong password still returns the generic `401`. |
 | 5 | Missing / invalid input rejected | **Automated — pass** | `{}` → `400 VALIDATION_ERROR`; bad email → `400`; malformed JSON → `400 "The request body is not valid JSON"`. |
 | 6 | Logged-out user cannot reach protected APIs | **Automated — pass** | No token → `401 UNAUTHENTICATED` on every `/api/v1` route except login. |
 | 6b | Logged-out user cannot reach protected pages | **Automated — pass** | Headless Chrome with empty storage, opening `http://localhost:3000/` lands on `/login`. (Client-side redirect; the pages are static, so the API remains the real gate.) |
@@ -372,8 +373,9 @@ Working as designed:
 
 - Passwords are scrypt-hashed (`N=16384, r=8, p=1`, per-password salt); the hash format
   carries its parameters, so they can be raised later without invalidating users.
-- Wrong password, unknown email and disabled account are indistinguishable (`401`, same
-  message, same verification cost) — no account enumeration.
+- Wrong password and unknown email are indistinguishable (`401`, same message, same
+  verification cost) — no account enumeration. An inactive account is only named after
+  its password has been verified, so the disabled state is not an enumeration oracle.
 - The role comes from the signed token only. A role in a request body is ignored, and the
   browser cannot promote itself by editing state.
 - Business Central credentials live only in `apis/.env` and are never sent to the browser.
@@ -396,8 +398,9 @@ temporary password `12345678` and is restricted to the change-password screen un
 replaced; the API enforces this, not only the frontend.
 5. **Public registration creates a Draft application.** AL only accepts submission once the
 application fee is paid or waived, so the public form cannot mark its own application
-submitted. The applicant's portal account is created inactive and is activated by an
-administrator.
+submitted. The applicant's portal account is provisioned inactive and is activated after
+the admission letter is signed, but the applicant can sign in and track the application
+once they have set a password.
 6. **`STUDENT` can sign in but do nothing** — no AL permission set and no student read
    surface exist yet.
 7. **The API binds to `127.0.0.1` by default** and allows only `CORS_ORIGIN`. Do not expose

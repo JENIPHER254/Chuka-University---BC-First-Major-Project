@@ -4,7 +4,7 @@ import StudentPortalGate from '../components/student-portal-gate'
 export default function HomePage() {
   return (
     <StudentPortalGate>
-      <AppShell />
+      <AppShell allowStudent />
     </StudentPortalGate>
   )
 }
