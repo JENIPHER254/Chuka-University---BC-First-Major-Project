@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · Chuka University</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="@ViewData["BodyClass"]">
+    <div class="auth-page">
+        <main class="auth-form-panel">
+            <div class="brand auth-brand">
+                <div class="brand-mark"><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg></div>
+                <div><strong>Chuka University</strong><span>Student Admissions &amp; Registration</span></div>
+            </div>
+            @RenderBody()
+        </main>
+        <aside class="auth-visual" aria-hidden="true">
+            <div class="auth-visual-body">
+                <h2>Chuka Registration Hub</h2>
+                <p>Manage student applications, approvals, semester registration and fee balances in one secure workspace.</p>
+                <ul class="auth-highlights">
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Real-time application approvals</li>
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Semester registration &amp; fee tracking</li>
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Role-based access control</li>
+                </ul>
+                <div class="auth-divider"></div>
+                <div class="auth-stats">
+                    <div><strong>2026/27</strong><span>Academic Year</span></div>
+                    <div><strong>5</strong><span>Approval Stages</span></div>
+                    <div><strong>100%</strong><span>Audit Ready</span></div>
+                </div>
+            </div>
+            <p class="auth-visual-footer">Trusted across Chuka University's registry, faculty, finance and administration teams</p>
+        </aside>
+    </div>
+</body>
+</html>

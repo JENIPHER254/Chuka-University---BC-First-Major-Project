@@ -1,0 +1,40 @@
+@model StudentInfo
+@{
+    ViewData["Title"] = "Student Record";
+    var programmeName = ViewBag.ProgrammeName as string ?? "";
+}
+<a class="back-button" href="@Url.Action("Index")">← Back to students</a>
+<div class="page-heading">
+    <div class="applicant-header">
+        <div class="avatar large">@Model.Initials</div>
+        <div>
+            <h3>@Model.FullName</h3>
+            <p class="muted">@Model.No · @Model.ProgrammeCode</p>
+            <div class="header-badges">
+                <span class="badge badge-@(Model.Blocked ? "red" : "green")">@Model.AdmissionStatus</span>
+                <span class="badge badge-neutral">@Model.AcademicYearCode</span>
+            </div>
+        </div>
+    </div>
+    <div class="heading-actions">
+        <a class="button outline" href="@Url.Action("Details", "Applications", new { id = Model.ApplicationNo })">Open application</a>
+        <a class="button primary" href="@Url.Action("Index", "Registration", new { studentNo = Model.No })"><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg> Registration</a>
+    </div>
+</div>
+
+<section class="panel">
+    <div class="panel-heading"><div><h3>Student information</h3><p class="muted">Customer record extended with university fields</p></div><svg class="icon" style="color:var(--green)"><use href="/icons.svg#user-circle"></use></svg></div>
+    <div class="detail-list">
+        <div><span>Admission number</span><strong>@Model.No</strong></div>
+        <div><span>Application number</span><strong>@Model.ApplicationNo</strong></div>
+        <div><span>Programme</span><strong>@(string.IsNullOrWhiteSpace(programmeName) ? Model.ProgrammeCode : $"{programmeName} ({Model.ProgrammeCode})")</strong></div>
+        <div><span>Academic year</span><strong>@Model.AcademicYearCode</strong></div>
+        <div><span>Admission date</span><strong>@Display.Date(Model.AdmissionDate)</strong></div>
+        <div><span>Admission status</span><strong>@Model.AdmissionStatus</strong></div>
+        <div><span>Email</span><strong>@(string.IsNullOrWhiteSpace(Model.Email) ? "—" : Model.Email)</strong></div>
+        <div><span>Phone</span><strong>@(string.IsNullOrWhiteSpace(Model.PhoneNo) ? "—" : Model.PhoneNo)</strong></div>
+        <div><span>Gender</span><strong>@(string.IsNullOrWhiteSpace(Model.Gender) ? "—" : Model.Gender)</strong></div>
+        <div><span>National ID</span><strong>@(string.IsNullOrWhiteSpace(Model.NationalIdNo) ? "—" : Model.NationalIdNo)</strong></div>
+        <div><span>Account status</span><strong>@(Model.Blocked ? "Blocked" : "Active")</strong></div>
+    </div>
+</section>

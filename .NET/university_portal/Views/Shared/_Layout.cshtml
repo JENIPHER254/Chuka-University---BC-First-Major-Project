@@ -1,0 +1,118 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var name = User.Identity?.Name ?? "Portal User";
+    var role = User.FindFirst("DisplayRole")?.Value ?? "";
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
+    string Active(string c, string a = "Index") => controller == c && (a == "" || action == a) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · Chuka University</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="app-shell">
+        <aside class="sidebar" id="sidebar">
+            <div class="brand">
+                <div class="brand-mark"><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg></div>
+                <div><strong>Chuka University</strong><span>Student Admissions &amp; Registration</span></div>
+                <button class="mobile-close" id="mobile-close" aria-label="Close menu"><svg class="icon"><use href="/icons.svg#x"></use></svg></button>
+            </div>
+            <div class="sidebar-scroll">
+                <div class="nav-group">
+                    <div class="nav-label">Admissions</div>
+                    <a class="nav-item @Active("Home")" href="@Url.Action("Index", "Home")"><svg class="icon"><use href="/icons.svg#layout-dashboard"></use></svg><span>Dashboard</span></a>
+                    <a class="nav-item @Active("Applications")" href="@Url.Action("Index", "Applications")"><svg class="icon"><use href="/icons.svg#file-text"></use></svg><span>Applications</span></a>
+                    @if (User.IsInRole("ADMIN") || User.IsInRole("ADMISSIONS_OFFICER"))
+                    {
+                        <a class="nav-item @Active("Applications", "Create")" href="@Url.Action("Create", "Applications")"><svg class="icon"><use href="/icons.svg#plus"></use></svg><span>New Application</span></a>
+                    }
+                    <a class="nav-item @Active("Students")" href="@Url.Action("Index", "Students")"><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg><span>Admitted Students</span></a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-label">Academic Setup</div>
+                    <a class="nav-item @Active("Setup")" href="@Url.Action("Index", "Setup")"><svg class="icon"><use href="/icons.svg#book-open"></use></svg><span>Programmes &amp; Units</span></a>
+                    <a class="nav-item" href="@Url.Action("Index", "Setup")#years"><svg class="icon"><use href="/icons.svg#calendar-days"></use></svg><span>Academic Years</span></a>
+                    <a class="nav-item" href="@Url.Action("Index", "Setup")#semesters"><svg class="icon"><use href="/icons.svg#calendar"></use></svg><span>Semesters</span></a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-label">Registration</div>
+                    <a class="nav-item @Active("Registration")" href="@Url.Action("Index", "Registration")"><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg><span>Semester Registration</span></a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-label">Finance</div>
+                    <a class="nav-item" href="@Url.Action("Index", "Setup")#charges"><svg class="icon"><use href="/icons.svg#circle-dollar-sign"></use></svg><span>Student Charges</span></a>
+                </div>
+                <div class="nav-group">
+                    <div class="nav-label">Administration</div>
+                    <a class="nav-item @Active("Setup", "Index")" href="@Url.Action("Index", "Setup")"><svg class="icon"><use href="/icons.svg#settings"></use></svg><span>Setup &amp; Management</span></a>
+                    <a class="nav-item @Active("Profile")" href="@Url.Action("Index", "Profile")"><svg class="icon"><use href="/icons.svg#user-circle"></use></svg><span>My Profile</span></a>
+                </div>
+            </div>
+            <div class="sidebar-footer-wrap">
+                <button class="sidebar-footer" id="user-menu-button" aria-expanded="false" aria-label="Open user menu">
+                    <div class="avatar">@initials</div>
+                    <div><strong>@name</strong><span>@role</span></div>
+                    <svg class="more icon"><use href="/icons.svg#chevron-down"></use></svg>
+                </button>
+                <div id="user-menu-backdrop" class="user-menu-backdrop" hidden></div>
+                <div class="user-menu" id="user-menu" role="menu" hidden>
+                    <div class="user-menu-head">
+                        <div class="avatar">@initials</div>
+                        <div><strong>@name</strong><span>Signed-in session</span></div>
+                    </div>
+                    <div class="user-menu-divider"></div>
+                    <a class="user-menu-link" href="@Url.Action("Index", "Profile")"><svg class="icon"><use href="/icons.svg#user-circle"></use></svg> My profile</a>
+                    <form method="post" asp-controller="Account" asp-action="Logout">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="user-menu-logout"><svg class="icon"><use href="/icons.svg#log-out"></use></svg> Sign out</button>
+                    </form>
+                </div>
+            </div>
+        </aside>
+
+        <div class="main-shell">
+            <header class="topbar">
+                <button class="menu-button" id="menu-button" aria-label="Open navigation"><svg class="icon"><use href="/icons.svg#menu"></use></svg></button>
+                <div>
+                    <div class="breadcrumb">Chuka University <span>/</span> @ViewData["Title"]</div>
+                    <h1>@ViewData["Title"]</h1>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-button" aria-label="Notifications"><svg class="icon"><use href="/icons.svg#bell"></use></svg><i></i></button>
+                    <form method="post" asp-controller="Account" asp-action="Logout" style="display:contents">
+                        @Html.AntiForgeryToken()
+                        <button class="icon-button logout-button" type="submit" title="Sign out" aria-label="Sign out"><svg class="icon"><use href="/icons.svg#log-out"></use></svg></button>
+                    </form>
+                    <div class="header-user">
+                        <div class="avatar small">@initials</div>
+                        <div><strong>@name</strong><span>@role</span></div>
+                        <svg class="icon"><use href="/icons.svg#chevron-down"></use></svg>
+                    </div>
+                </div>
+            </header>
+            <main class="main-content">
+                @if (TempData["Success"] is string success)
+                {
+                    <div class="success-banner"><svg class="icon"><use href="/icons.svg#check-circle-2"></use></svg><span>@success</span></div>
+                }
+                @if (TempData["Error"] is string error)
+                {
+                    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@error</div>
+                }
+                @RenderBody()
+            </main>
+            <footer class="footer">Chuka University <span>•</span> Student Admissions &amp; Registration System <span>•</span> Business Central</footer>
+        </div>
+    </div>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

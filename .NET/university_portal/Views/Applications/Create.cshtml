@@ -1,0 +1,105 @@
+@model NewApplicationForm
+@{
+    ViewData["Title"] = "New Application";
+    var programmes = ViewBag.Programmes as List<ProgrammeInfo> ?? new List<ProgrammeInfo>();
+    var years = ViewBag.AcademicYears as List<AcademicYearInfo> ?? new List<AcademicYearInfo>();
+}
+<a class="back-button" href="@Url.Action("Index")">← Back to applications</a>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Admissions</p>
+        <h2>New application</h2>
+        <p class="muted">Create a Draft application in Business Central through codeunit 50122.</p>
+    </div>
+</div>
+
+@if (ViewBag.LookupError is string lookupError)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@lookupError</div>
+}
+@if (ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@ViewData.ModelState[string.Empty]!.Errors.First().ErrorMessage</div>
+}
+
+<form method="post" asp-action="Create">
+    @Html.AntiForgeryToken()
+    <div class="form-layout">
+        <div class="panel form-panel">
+            <div class="form-section">
+                <h3>Applicant information</h3>
+                <p class="muted">Legal details as they appear on official documents.</p>
+                <div class="form-grid three">
+                    <label>First name *<input asp-for="FirstName" placeholder="Enter first name" /><span asp-validation-for="FirstName" class="field-error"></span></label>
+                    <label>Middle name<input asp-for="MiddleName" placeholder="Enter middle name" /></label>
+                    <label>Last name *<input asp-for="LastName" placeholder="Enter last name" /><span asp-validation-for="LastName" class="field-error"></span></label>
+                    <label>Date of birth<input type="date" asp-for="DateOfBirth" /></label>
+                    <label>Gender
+                        <select asp-for="Gender">
+                            <option value="Not Specified">Not specified</option>
+                            <option>Male</option>
+                            <option>Female</option>
+                            <option>Other</option>
+                        </select>
+                    </label>
+                    <label>National ID No.<input asp-for="NationalIdNo" placeholder="ID number" /></label>
+                    <label>Passport No.<input asp-for="PassportNo" placeholder="Passport number" /></label>
+                    <label>Email address<input type="email" asp-for="Email" placeholder="applicant@example.com" /></label>
+                    <label>Phone number<input asp-for="PhoneNo" placeholder="+254 700 000 000" /></label>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3>Contact &amp; programme</h3>
+                <p class="muted">Programmes and academic years come from Business Central.</p>
+                <div class="form-grid three">
+                    <label>Next of kin<input asp-for="ParentGuardianName" placeholder="Full name" /></label>
+                    <label>Next of kin phone<input asp-for="ParentGuardianPhone" placeholder="+254 700 000 000" /></label>
+                    <label>Programme *
+                        <select asp-for="ProgrammeCode">
+                            <option value="">@(programmes.Count == 0 ? "No programmes available" : "Select a programme")</option>
+                            @foreach (var programme in programmes)
+                            {
+                                <option value="@programme.Code">@programme.Name (@programme.Code)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="ProgrammeCode" class="field-error"></span>
+                    </label>
+                    <label>Academic year *
+                        <select asp-for="AcademicYearCode">
+                            <option value="">@(years.Count == 0 ? "No academic years available" : "Select year")</option>
+                            @foreach (var year in years)
+                            {
+                                <option value="@year.Code">@(string.IsNullOrWhiteSpace(year.Description) ? year.Code : year.Description)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="AcademicYearCode" class="field-error"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <a class="button outline" href="@Url.Action("Index")">Cancel</a>
+                <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#save"></use></svg> Create draft</button>
+            </div>
+        </div>
+
+        <aside class="form-aside">
+            <section class="panel progress-panel">
+                <h3>Application flow</h3>
+                <div class="progress-item current"><span>1</span><div><strong>Draft created</strong><small class="muted">Applicant details recorded</small></div></div>
+                <div class="progress-item"><span>2</span><div><strong>Fee confirmed</strong><small class="muted">Finance records the payment</small></div></div>
+                <div class="progress-item"><span>3</span><div><strong>Submitted</strong><small class="muted">Sent to the Head of Department</small></div></div>
+                <div class="progress-item"><span>4</span><div><strong>HOD &amp; Dean</strong><small class="muted">Two-stage approval</small></div></div>
+                <div class="progress-item"><span>5</span><div><strong>Admission</strong><small class="muted">Student record and letter</small></div></div>
+            </section>
+            <section class="panel info-panel">
+                <svg class="icon"><use href="/icons.svg#info"></use></svg>
+                <div>
+                    <strong>Business Central is the source of truth</strong>
+                    <p>The application is saved as a Draft. Nothing is submitted for review until the application fee is recorded and an admissions officer submits it.</p>
+                </div>
+            </section>
+        </aside>
+    </div>
+</form>

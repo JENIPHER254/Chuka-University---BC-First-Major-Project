@@ -1,0 +1,162 @@
+@model ApplicationDetailsViewModel
+@{
+    ViewData["Title"] = "Application Details";
+    var application = Model.Application;
+    var canHod = User.IsInRole("ADMIN") || User.IsInRole("HOD");
+    var canDean = User.IsInRole("ADMIN") || User.IsInRole("DEAN");
+    var canRegistrar = User.IsInRole("ADMIN") || User.IsInRole("ADMISSIONS_OFFICER") || User.IsInRole("REGISTRAR");
+    var canSign = User.IsInRole("ADMIN") || User.IsInRole("VICE_CHANCELLOR");
+    var canIntake = User.IsInRole("ADMIN") || User.IsInRole("ADMISSIONS_OFFICER");
+    var feeNote = application.FeeCleared ? application.FeeStatus + " · " + Display.Date(application.PaymentDate) : "Not recorded yet";
+    var hodNote = string.IsNullOrWhiteSpace(application.HodApprovedBy) ? "Pending" : application.HodApprovedBy + " · " + Display.Date(application.HodApprovalDate);
+    var deanNote = string.IsNullOrWhiteSpace(application.DeanApprovedBy) ? "Pending" : application.DeanApprovedBy + " · " + Display.Date(application.DeanApprovalDate);
+}
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert">@Model.Error</div>
+}
+else
+{
+    <a class="back-button" href="@Url.Action("Index")">← Back to applications</a>
+    <div class="page-heading">
+        <div class="applicant-header">
+            <div class="avatar large">@application.Initials</div>
+            <div>
+                <h3>@application.FullName</h3>
+                <p class="muted">@application.ProgrammeCode · @application.AcademicYearCode</p>
+                <div class="header-badges">
+                    <span class="badge badge-@Display.StatusTone(application.Status)">@application.Status</span>
+                    <span class="badge badge-@(application.FeeCleared ? "green" : "amber")">Fee @application.FeeStatus</span>
+                    @if (application.LetterSigned)
+                    {
+                        <span class="badge badge-green">Letter signed</span>
+                    }
+                    else if (application.LetterIssued)
+                    {
+                        <span class="badge badge-amber">Letter issued</span>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="heading-actions">
+            @if (application.Status == "Draft" && application.FeeCleared && canIntake)
+            {
+                <form method="post" asp-action="Submit" asp-route-id="@application.No">
+                    @Html.AntiForgeryToken()
+                    <button class="button primary" type="submit">Submit application</button>
+                </form>
+            }
+            @if (application.Status == "Submitted" && canHod)
+            {
+                <form method="post" asp-action="ApproveHod" asp-route-id="@application.No">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Comments" value="Approved at HOD review." />
+                    <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#check"></use></svg> HOD approve</button>
+                </form>
+            }
+            @if (application.Status == "HOD Approved" && canDean)
+            {
+                <form method="post" asp-action="ApproveDean" asp-route-id="@application.No">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Comments" value="Approved at Dean review." />
+                    <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#check"></use></svg> Dean approve</button>
+                </form>
+            }
+            @if (application.Status == "Approved" && !application.LetterIssued && canRegistrar)
+            {
+                <form method="post" asp-action="IssueLetter" asp-route-id="@application.No">
+                    @Html.AntiForgeryToken()
+                    <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#file-check-2"></use></svg> Issue letter</button>
+                </form>
+            }
+            @if (application.LetterIssued && !application.LetterSigned && canSign)
+            {
+                <form method="post" asp-action="SignLetter" asp-route-id="@application.No">
+                    @Html.AntiForgeryToken()
+                    <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#file-signature"></use></svg> Sign letter</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="detail-grid">
+        <section class="panel">
+            <div class="panel-heading"><div><h3>Applicant details</h3><p class="muted">As stored in Business Central</p></div></div>
+            <div class="detail-list">
+                <div><span>Application No.</span><strong>@application.No</strong></div>
+                <div><span>Student No.</span><strong>@(string.IsNullOrWhiteSpace(Model.StudentNo) ? "Not admitted yet" : Model.StudentNo)</strong></div>
+                <div><span>First name</span><strong>@application.FirstName</strong></div>
+                <div><span>Middle name</span><strong>@(string.IsNullOrWhiteSpace(application.MiddleName) ? "—" : application.MiddleName)</strong></div>
+                <div><span>Last name</span><strong>@application.LastName</strong></div>
+                <div><span>Date of birth</span><strong>@Display.Date(application.DateOfBirth)</strong></div>
+                <div><span>Gender</span><strong>@application.Gender</strong></div>
+                <div><span>National ID</span><strong>@(string.IsNullOrWhiteSpace(application.NationalIdNo) ? "—" : application.NationalIdNo)</strong></div>
+                <div><span>Passport No.</span><strong>@(string.IsNullOrWhiteSpace(application.PassportNo) ? "—" : application.PassportNo)</strong></div>
+                <div><span>Email</span><strong>@(string.IsNullOrWhiteSpace(application.Email) ? "—" : application.Email)</strong></div>
+                <div><span>Phone</span><strong>@(string.IsNullOrWhiteSpace(application.PhoneNo) ? "—" : application.PhoneNo)</strong></div>
+                <div><span>Programme</span><strong>@(string.IsNullOrWhiteSpace(Model.ProgrammeName) ? application.ProgrammeCode : $"{Model.ProgrammeName} ({application.ProgrammeCode})")</strong></div>
+                <div><span>Academic year</span><strong>@application.AcademicYearCode</strong></div>
+                <div><span>Application date</span><strong>@Display.Date(application.ApplicationDate)</strong></div>
+                <div><span>Next of kin</span><strong>@(string.IsNullOrWhiteSpace(application.ParentGuardianName) ? "—" : application.ParentGuardianName)</strong></div>
+                <div><span>Next of kin phone</span><strong>@(string.IsNullOrWhiteSpace(application.ParentGuardianPhone) ? "—" : application.ParentGuardianPhone)</strong></div>
+            </div>
+
+            <div class="panel-footer-link" style="margin-top:20px">
+                <div class="panel-heading" style="margin-bottom:8px"><div><h3>Application fee</h3><p class="muted">Recorded through codeunit 50122</p></div></div>
+                <div class="detail-list">
+                    <div><span>Status</span><strong>@application.FeeStatus</strong></div>
+                    <div><span>Payment code</span><strong>@(string.IsNullOrWhiteSpace(application.PaymentCode) ? "—" : application.PaymentCode)</strong></div>
+                    <div><span>Payment date</span><strong>@Display.Date(application.PaymentDate)</strong></div>
+                    <div><span>Amount</span><strong>@Display.Money(application.PaymentAmount)</strong></div>
+                </div>
+                @if (application.Status == "Draft" && !application.FeeCleared && canRegistrar)
+                {
+                    <div class="status-actions">
+                        <button class="button outline" type="button" data-toggle="payment-form">Record application fee</button>
+                    </div>
+                    <form id="payment-form" method="post" asp-action="ConfirmPayment" asp-route-id="@application.No" hidden style="margin-top:14px">
+                        @Html.AntiForgeryToken()
+                        <div class="form-grid three">
+                            <label>Payment code<input name="PaymentCode" required placeholder="e.g. MPESA-1234" /></label>
+                            <label>Payment date<input type="date" name="PaymentDate" value="@DateTime.Today.ToString("yyyy-MM-dd")" required /></label>
+                            <label>Amount<input type="number" step="0.01" min="0.01" name="PaymentAmount" required /></label>
+                        </div>
+                        <div class="status-actions"><button class="button primary" type="submit">Confirm payment</button></div>
+                    </form>
+                }
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-heading"><div><h3>Approval progress</h3><p class="muted">HOD, Dean and admission letter stages</p></div></div>
+            <div class="timeline">
+                <div class="timeline-item done"><span><svg class="icon"><use href="/icons.svg#check"></use></svg></span><div><strong>Application created</strong><small>@Display.Date(application.ApplicationDate)</small></div></div>
+                <div class="timeline-item @(application.FeeCleared ? "done" : "")"><span>@(application.FeeCleared ? "✓" : "2")</span><div><strong>Application fee</strong><small>@feeNote</small></div></div>
+                <div class="timeline-item @(application.Status != "Draft" ? "done" : "")"><span>@(application.Status != "Draft" ? "✓" : "3")</span><div><strong>Submitted for review</strong><small>@(application.Status == "Draft" ? "Waiting for submission" : "Received by admissions")</small></div></div>
+                <div class="timeline-item @(application.Status is "HOD Approved" or "Approved" ? "done" : "")"><span>@(application.Status is "HOD Approved" or "Approved" ? "✓" : "4")</span><div><strong>Head of Department review</strong><small>@hodNote</small>@if (!string.IsNullOrWhiteSpace(application.HodComments)) { <p>@application.HodComments</p> }</div></div>
+                <div class="timeline-item @(application.Status == "Approved" ? "done" : "")"><span>@(application.Status == "Approved" ? "✓" : "5")</span><div><strong>Dean approval</strong><small>@deanNote</small>@if (!string.IsNullOrWhiteSpace(application.DeanComments)) { <p>@application.DeanComments</p> }</div></div>
+                <div class="timeline-item @(application.LetterIssued ? "done" : "")"><span>@(application.LetterIssued ? "✓" : "6")</span><div><strong>Admission letter issued</strong><small>@(application.LetterIssued ? Display.Date(application.LetterIssuedDate) : "Pending")</small></div></div>
+                <div class="timeline-item @(application.LetterSigned ? "done" : "")"><span>@(application.LetterSigned ? "✓" : "7")</span><div><strong>Admission letter signed</strong><small>@(application.LetterSigned ? Display.Date(application.LetterSignedDate) : "Pending")</small></div></div>
+            </div>
+
+            @if (application.Status == "Rejected")
+            {
+                <div class="status-banner rejected standalone">
+                    <svg class="icon"><use href="/icons.svg#alert-circle"></use></svg>
+                    <div><strong>Application rejected</strong><p>@(string.IsNullOrWhiteSpace(application.RejectionReason) ? "No reason was recorded." : application.RejectionReason)</p></div>
+                </div>
+            }
+
+            @if ((application.Status == "Submitted" && canHod) || (application.Status == "HOD Approved" && canDean))
+            {
+                <div class="workflow-actions">
+                    <form method="post" asp-action="@(application.Status == "Submitted" ? "RejectHod" : "RejectDean")" asp-route-id="@application.No" style="margin-left:auto">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="Comments" value="Rejected at review." />
+                        <button class="button danger" type="submit">Reject</button>
+                    </form>
+                </div>
+            }
+        </section>
+    </div>
+}

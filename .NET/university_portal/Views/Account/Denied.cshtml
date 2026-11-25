@@ -1,0 +1,12 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Access Denied";
+}
+<section class="panel">
+    <div class="form-error-banner" role="alert">
+        Your account does not have permission to open this page. Contact the system administrator if you believe this is a mistake.
+    </div>
+    <div class="status-actions">
+        <a class="button outline" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+    </div>
+</section>

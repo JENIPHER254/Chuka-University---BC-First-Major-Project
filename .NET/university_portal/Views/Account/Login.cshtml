@@ -1,0 +1,47 @@
+@model LoginForm
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Sign In";
+}
+<h1 class="auth-title">University Portal</h1>
+<p class="auth-subtitle">Sign in to manage applications, approvals, student registration and fee records for Chuka University.</p>
+
+<form class="auth-form" asp-action="Login" method="post" novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="ReturnUrl" />
+    @if (ViewData.ModelState[string.Empty]?.Errors.Count > 0)
+    {
+        <div class="form-error-banner" role="alert">
+            @foreach (var error in ViewData.ModelState[string.Empty]!.Errors)
+            {
+                <div>@error.ErrorMessage</div>
+            }
+        </div>
+    }
+
+    <label class="field">
+        <span class="field-label">Email Address</span>
+        <input type="email" asp-for="Email" placeholder="you@university.edu" autocomplete="email" class="@(ViewData.ModelState["Email"]?.Errors.Count > 0 ? "invalid" : "")" />
+        <span asp-validation-for="Email" class="field-error"></span>
+    </label>
+
+    <label class="field">
+        <span class="field-label">Password</span>
+        <input type="password" asp-for="Password" placeholder="••••••••" autocomplete="current-password" class="@(ViewData.ModelState["Password"]?.Errors.Count > 0 ? "invalid" : "")" />
+        <span asp-validation-for="Password" class="field-error"></span>
+    </label>
+
+    <div class="auth-row">
+        <label class="checkbox">
+            <input type="checkbox" asp-for="RememberMe" />
+            Remember me
+        </label>
+        <a class="muted" href="mailto:registry@chuka.ac.ke">Forgot your password?</a>
+    </div>
+
+    <button type="submit" class="button primary auth-submit">Sign In</button>
+</form>
+
+<p class="auth-alt">
+    New to the portal? <a href="http://localhost:5032/Account/Register">Student Application</a>
+</p>

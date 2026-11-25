@@ -1,0 +1,50 @@
+@model PortalAccount
+@{
+    ViewData["Title"] = "My Profile";
+    var initials = string.Concat(Model.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
+}
+@if (ViewBag.Error is string error)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@error</div>
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Administration</p>
+        <h2>My profile</h2>
+        <p class="muted">Manage your account and access details.</p>
+    </div>
+</div>
+
+<div class="profile-grid">
+    <section class="panel profile-card">
+        <div class="profile-identity">
+            <div class="avatar profile-avatar">@initials</div>
+            <div>
+                <h3>@Model.Name</h3>
+                <p class="muted">@Model.Role</p>
+                <span class="badge badge-green">Portal account</span>
+            </div>
+        </div>
+        <div class="profile-fields">
+            <label>Full name<input value="@Model.Name" disabled /></label>
+            <label>Email address<input type="email" value="@Model.Email" disabled /></label>
+            <label>Role<input value="@Model.Role" disabled /></label>
+            <label>Account source<input value="Business Central · CHU Portal User" disabled /></label>
+            <label>Department<input value="@(string.IsNullOrWhiteSpace(Model.Department) ? "—" : Model.Department)" disabled /></label>
+            <label>Faculty<input value="@(string.IsNullOrWhiteSpace(Model.Faculty) ? "—" : Model.Faculty)" disabled /></label>
+        </div>
+    </section>
+
+    <section class="panel profile-card">
+        <div class="panel-heading">
+            <div><h3>Access &amp; security</h3><p class="muted">Your account is managed in Business Central.</p></div>
+            <svg class="icon"><use href="/icons.svg#shield-check"></use></svg>
+        </div>
+        <div class="security-list">
+            <div><span>Role</span><strong>@Model.Role</strong></div>
+            <div><span>Password</span><strong>Stored as a scrypt hash in Business Central</strong></div>
+            <div><span>Account status</span><strong>@(Model.Active ? "Active" : "Inactive")</strong></div>
+        </div>
+        <a class="button outline" href="mailto:registry@chuka.ac.ke">Request a password change</a>
+    </section>
+</div>

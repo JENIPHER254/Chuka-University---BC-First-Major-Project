@@ -1,0 +1,127 @@
+@model SetupViewModel
+@{
+    ViewData["Title"] = "Setup & Management";
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Administration</p>
+        <h2>Setup &amp; management</h2>
+        <p class="muted">Academic master data and finance configuration read from Business Central.</p>
+    </div>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+
+<div class="tab-row" style="margin-bottom:18px">
+    <a class="tab-chip active" href="#programmes">Programmes <span class="badge badge-neutral">@Model.Programmes.Count</span></a>
+    <a class="tab-chip" href="#years">Academic years <span class="badge badge-neutral">@Model.AcademicYears.Count</span></a>
+    <a class="tab-chip" href="#semesters">Semesters <span class="badge badge-neutral">@Model.Semesters.Count</span></a>
+    <a class="tab-chip" href="#units">Program units <span class="badge badge-neutral">@Model.Units.Count</span></a>
+    <a class="tab-chip" href="#charges">Student charges <span class="badge badge-neutral">@Model.Charges.Count</span></a>
+    @if (User.IsInRole("ADMIN"))
+    {
+        <a class="tab-chip" href="#users">Portal accounts <span class="badge badge-neutral">@Model.Users.Count</span></a>
+    }
+</div>
+
+<section class="panel table-panel" id="programmes" style="margin-bottom:20px">
+    <div class="panel-heading"><div><h3>Programmes</h3><p class="muted">Table 50130 · programme master data</p></div></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Code</th><th>Name</th><th>Qualification</th><th>Status</th></tr></thead>
+            <tbody>
+                @if (Model.Programmes.Count == 0) { <tr><td colspan="5" class="table-empty">No programmes found.</td></tr> }
+                @foreach (var (programme, index) in Model.Programmes.Select((p, i) => (p, i)))
+                {
+                    <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@programme.Code</strong></td><td>@programme.Name</td><td>@(string.IsNullOrWhiteSpace(programme.QualificationLevel) ? "—" : programme.QualificationLevel)</td><td><span class="badge badge-@(programme.Blocked ? "red" : "green")">@(programme.Blocked ? "Blocked" : "Open")</span></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel table-panel" id="years" style="margin-bottom:20px">
+    <div class="panel-heading"><div><h3>Academic years</h3><p class="muted">Used on applications and student records</p></div></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Code</th><th>Description</th><th>Start date</th><th>End date</th></tr></thead>
+            <tbody>
+                @if (Model.AcademicYears.Count == 0) { <tr><td colspan="5" class="table-empty">No academic years found.</td></tr> }
+                @foreach (var (year, index) in Model.AcademicYears.Select((y, i) => (y, i)))
+                {
+                    <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@year.Code</strong></td><td>@year.Description</td><td>@Display.Date(year.StartDate)</td><td>@Display.Date(year.EndDate)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel table-panel" id="semesters" style="margin-bottom:20px">
+    <div class="panel-heading"><div><h3>Semesters</h3><p class="muted">Used when opening a semester registration</p></div></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Code</th><th>Description</th><th>Academic year</th><th>Start date</th><th>End date</th></tr></thead>
+            <tbody>
+                @if (Model.Semesters.Count == 0) { <tr><td colspan="6" class="table-empty">No semesters found.</td></tr> }
+                @foreach (var (semester, index) in Model.Semesters.Select((s, i) => (s, i)))
+                {
+                    <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@semester.Code</strong></td><td>@semester.Description</td><td>@semester.AcademicYearCode</td><td>@Display.Date(semester.StartDate)</td><td>@Display.Date(semester.EndDate)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel table-panel" id="units" style="margin-bottom:20px">
+    <div class="panel-heading"><div><h3>Program units</h3><p class="muted">Unit master data allocated to programmes</p></div></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Code</th><th>Unit name</th><th>Credit hours</th><th>Status</th></tr></thead>
+            <tbody>
+                @if (Model.Units.Count == 0) { <tr><td colspan="5" class="table-empty">No units found.</td></tr> }
+                @foreach (var (unit, index) in Model.Units.Select((u, i) => (u, i)))
+                {
+                    <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@unit.Code</strong></td><td>@unit.Name</td><td>@(unit.CreditHours?.ToString("0.##") ?? "—")</td><td><span class="badge badge-@(unit.Blocked ? "red" : "green")">@(unit.Blocked ? "Blocked" : "Active")</span></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="panel table-panel" id="charges" style="margin-bottom:20px">
+    <div class="panel-heading"><div><h3>Student charges</h3><p class="muted">Fee items billed per programme and semester</p></div></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Charge</th><th>Description</th><th>Programme</th><th>Semester</th><th>Amount</th><th>Type</th></tr></thead>
+            <tbody>
+                @if (Model.Charges.Count == 0) { <tr><td colspan="7" class="table-empty">No charges found.</td></tr> }
+                @foreach (var (charge, index) in Model.Charges.Select((c, i) => (c, i)))
+                {
+                    <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@charge.Code</strong></td><td>@charge.Description</td><td>@(string.IsNullOrWhiteSpace(charge.ProgrammeCode) ? "All" : charge.ProgrammeCode)</td><td>@(string.IsNullOrWhiteSpace(charge.SemesterCode) ? "All" : charge.SemesterCode)</td><td>@Display.Money(charge.Amount)</td><td>@(charge.Mandatory ? "Mandatory" : "Optional")</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (User.IsInRole("ADMIN"))
+{
+    <section class="panel table-panel" id="users">
+        <div class="panel-heading"><div><h3>Portal accounts</h3><p class="muted">Table 50176 · managed through codeunit 50122</p></div></div>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th class="num-col">#</th><th>Name</th><th>Email</th><th>Role</th><th>Department</th><th>Status</th></tr></thead>
+                <tbody>
+                    @if (Model.Users.Count == 0) { <tr><td colspan="6" class="table-empty">No portal accounts found or the account list is not permitted for this connection.</td></tr> }
+                    @foreach (var (user, index) in Model.Users.Select((u, i) => (u, i)))
+                    {
+                        <tr><td class="num-col"><span class="row-number">@(index + 1)</span></td><td><strong>@user.Name</strong></td><td>@user.Email</td><td>@user.Role</td><td>@(string.IsNullOrWhiteSpace(user.Department) ? "—" : user.Department)</td><td><span class="badge badge-@(user.Active ? "green" : "red")">@(user.Active ? "Active" : "Inactive")</span></td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

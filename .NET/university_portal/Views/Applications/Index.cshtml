@@ -1,0 +1,86 @@
+@model ApplicationsViewModel
+@{
+    ViewData["Title"] = "Applications";
+    var pageNumber = (int)(ViewBag.Page ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 10);
+    var total = (int)(ViewBag.Total ?? 0);
+    var pageCount = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+    string Badge(string status) => status == "Approved" ? "green" : status == "Rejected" ? "red" : status == "Draft" ? "neutral" : "amber";
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Admissions</p>
+        <h2>Applications</h2>
+        <p class="muted">Every application stored in Business Central, newest first.</p>
+    </div>
+    @if (User.IsInRole("ADMIN") || User.IsInRole("ADMISSIONS_OFFICER"))
+    {
+        <a class="button primary" href="@Url.Action("Create")"><svg class="icon"><use href="/icons.svg#plus"></use></svg> New application</a>
+    }
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+
+<section class="panel table-panel full-panel">
+    <form class="toolbar" method="get" asp-action="Index">
+        <div class="search">
+            <svg class="icon"><use href="/icons.svg#search"></use></svg>
+            <input name="search" value="@Model.Search" placeholder="Search application, applicant, email or ID" />
+        </div>
+        <select name="status" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            @foreach (var status in new[] { "Draft", "Submitted", "HOD Approved", "Approved", "Rejected" })
+            {
+                <option value="@status" selected="@(Model.Status == status ? "selected" : null)">@status</option>
+            }
+        </select>
+        <button class="button outline" type="submit">Filter</button>
+    </form>
+    <div class="table-summary">
+        <span><strong>@total</strong> application@(total == 1 ? "" : "s")</span>
+        <span>Page @pageNumber of @pageCount</span>
+    </div>
+    <div class="table-scroll">
+        <table>
+            <thead>
+                <tr><th class="num-col">#</th><th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee status</th><th>Approval</th><th class="actions-col">Actions</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Applications.Count == 0)
+                {
+                    <tr><td colspan="8" class="table-empty">No applications found. Adjust your filters to see more results.</td></tr>
+                }
+                @foreach (var (application, index) in Model.Applications.Select((a, i) => (a, i)))
+                {
+                    <tr>
+                        <td class="num-col"><span class="row-number">@(((pageNumber - 1) * pageSize) + index + 1)</span></td>
+                        <td><strong>@application.No</strong><span class="cell-sub">@Display.Date(application.ApplicationDate)</span></td>
+                        <td><div class="person-cell"><div class="avatar applicant">@application.Initials</div><div><strong>@application.FullName</strong><span>@application.Gender</span></div></div></td>
+                        <td>@application.ProgrammeCode</td>
+                        <td>@application.AcademicYearCode<span class="cell-sub">@application.AcademicYearCode</span></td>
+                        <td><span class="badge badge-@(application.FeeCleared ? "green" : "amber")">@application.FeeStatus</span></td>
+                        <td><span class="badge badge-@Badge(application.Status)">@application.Status</span></td>
+                        <td class="actions-col">
+                            <div class="action-buttons">
+                                <a class="row-action" title="View details" href="@Url.Action("Details", new { id = application.No })"><svg class="icon"><use href="/icons.svg#eye"></use></svg></a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="pagination">
+        <span>Showing @(total == 0 ? 0 : ((pageNumber - 1) * pageSize) + 1)–@Math.Min(pageNumber * pageSize, total) of @total applications</span>
+        <div class="pagination-controls">
+            <div class="pagination-pager">
+                <a class="pagination-button @(pageNumber == 1 ? "disabled" : "")" style="@(pageNumber == 1 ? "pointer-events:none;opacity:.4" : "")" href="@Url.Action("Index", new { search = Model.Search, status = Model.Status, page = pageNumber - 1 })"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
+                <span class="pagination-label">Page @pageNumber of @pageCount</span>
+                <a class="pagination-button @(pageNumber == pageCount ? "disabled" : "")" style="@(pageNumber == pageCount ? "pointer-events:none;opacity:.4" : "")" href="@Url.Action("Index", new { search = Model.Search, status = Model.Status, page = pageNumber + 1 })"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+            </div>
+        </div>
+    </div>
+</section>

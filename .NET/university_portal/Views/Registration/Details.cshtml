@@ -1,0 +1,97 @@
+@model RegistrationInfo
+@{
+    ViewData["Title"] = "Registration Details";
+    var canRegister = User.IsInRole("ADMIN") || User.IsInRole("REGISTRAR") || User.IsInRole("ADMISSIONS_OFFICER");
+    var units = ViewBag.Units as List<UnitInfo> ?? new List<UnitInfo>();
+    var student = ViewBag.Student as StudentInfo;
+    var programmeName = ViewBag.ProgrammeName as string ?? "";
+}
+<a class="back-button" href="@Url.Action("Index")">← Back to registrations</a>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Registration</p>
+        <h2>@Model.No</h2>
+        <p class="muted">@Model.StudentNo · @Model.SemesterCode · @Display.Date(Model.RegistrationDate)</p>
+    </div>
+    <div class="heading-actions">
+        @if (Model.Status == "Open" && canRegister)
+        {
+            <form method="post" asp-action="Commit" asp-route-id="@Model.No">
+                @Html.AntiForgeryToken()
+                <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#check"></use></svg> Commit registration</button>
+            </form>
+        }
+        <a class="button outline" href="@Url.Action("Details", "Students", new { id = Model.StudentNo })">Open student</a>
+    </div>
+</div>
+
+<div class="content-grid">
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h3>Registration details</h3><p class="muted">Header and academic information</p></div>
+            <span class="badge badge-@Display.StatusTone(Model.Status)">@Model.Status</span>
+        </div>
+        <div class="detail-list">
+            <div><span>Registration No.</span><strong>@Model.No</strong></div>
+            <div><span>Student No.</span><strong>@Model.StudentNo</strong></div>
+            <div><span>Student name</span><strong>@(student?.FullName ?? "—")</strong></div>
+            <div><span>Programme</span><strong>@(string.IsNullOrWhiteSpace(programmeName) ? Model.ProgrammeCode : $"{programmeName} ({Model.ProgrammeCode})")</strong></div>
+            <div><span>Semester</span><strong>@Model.SemesterCode</strong></div>
+            <div><span>Registration date</span><strong>@Display.Date(Model.RegistrationDate)</strong></div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading"><div><h3>Add a unit</h3><p class="muted">Validated by codeunit 50121</p></div></div>
+        @if (Model.Status != "Open")
+        {
+            <div class="table-empty">Units can only be added while the registration is Open.</div>
+        }
+        else if (canRegister)
+        {
+            <form method="post" asp-action="RegisterUnit">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="RegistrationNo" value="@Model.No" />
+                <div class="form-grid two">
+                    <label>Unit
+                        <select name="UnitCode" required>
+                            <option value="">Select a unit</option>
+                            @foreach (var unit in units)
+                            {
+                                <option value="@unit.Code">@unit.Code · @unit.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Stage<input type="number" name="Stage" value="1" min="1" max="3" required /></label>
+                </div>
+                <div class="status-actions"><button class="button primary" type="submit">Register unit</button></div>
+            </form>
+        }
+    </section>
+</div>
+
+<section class="panel table-panel" style="margin-top:20px">
+    <div class="panel-heading"><div><h3>Registered units</h3><p class="muted">Lines held against this registration</p></div><span class="badge badge-neutral">@Model.Units.Count units</span></div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Unit</th><th>Line no.</th><th>Stage</th><th>Type</th><th>Status</th></tr></thead>
+            <tbody>
+                @if (Model.Units.Count == 0)
+                {
+                    <tr><td colspan="6" class="table-empty">No units registered yet.</td></tr>
+                }
+                @foreach (var (unit, index) in Model.Units.OrderBy(u => u.LineNo).Select((u, i) => (u, i)))
+                {
+                    <tr>
+                        <td class="num-col"><span class="row-number">@(index + 1)</span></td>
+                        <td><strong>@unit.UnitCode</strong></td>
+                        <td>@unit.LineNo</td>
+                        <td>@unit.Stage</td>
+                        <td>@(unit.Mandatory ? "Mandatory" : "Elective")</td>
+                        <td><span class="badge badge-@Display.StatusTone(unit.Status)">@unit.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

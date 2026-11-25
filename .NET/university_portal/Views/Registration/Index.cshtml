@@ -1,0 +1,99 @@
+@model RegistrationViewModel
+@{
+    ViewData["Title"] = "Semester Registration";
+    var canRegister = User.IsInRole("ADMIN") || User.IsInRole("REGISTRAR") || User.IsInRole("ADMISSIONS_OFFICER");
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Registration</p>
+        <h2>Semester registration</h2>
+        <p class="muted">Registration headers opened in Business Central through codeunit 50121.</p>
+    </div>
+    @if (canRegister)
+    {
+        <button class="button primary" type="button" data-toggle="new-registration"><svg class="icon"><use href="/icons.svg#plus"></use></svg> New semester registration</button>
+    }
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+
+@if (canRegister)
+{
+    <section class="panel" id="new-registration" hidden style="margin-bottom:20px">
+        <div class="panel-heading"><div><h3>Open a registration</h3><p class="muted">One active registration per student and semester.</p></div></div>
+        <form method="post" asp-action="Create">
+            @Html.AntiForgeryToken()
+            <div class="form-grid three">
+                <label>Student
+                    <select name="StudentNo" required>
+                        <option value="">Select a student</option>
+                        @foreach (var student in Model.Students)
+                        {
+                            <option value="@student.No">@student.No · @student.FullName</option>
+                        }
+                    </select>
+                </label>
+                <label>Semester
+                    <select name="SemesterCode" required>
+                        <option value="">Select a semester</option>
+                        @foreach (var semester in Model.Semesters)
+                        {
+                            <option value="@semester.Code">@semester.Code · @semester.Description</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="status-actions"><button class="button primary" type="submit">Open registration</button></div>
+        </form>
+    </section>
+}
+
+<section class="panel table-panel">
+    <form class="toolbar" method="get">
+        <select name="studentNo" aria-label="Filter by student">
+            <option value="">All students</option>
+            @foreach (var student in Model.Students)
+            {
+                <option value="@student.No" selected="@(Model.StudentNo == student.No ? "selected" : null)">@student.No · @student.FullName</option>
+            }
+        </select>
+        <select name="semesterCode" aria-label="Filter by semester">
+            <option value="">All semesters</option>
+            @foreach (var semester in Model.Semesters)
+            {
+                <option value="@semester.Code" selected="@(Model.SemesterCode == semester.Code ? "selected" : null)">@semester.Code</option>
+            }
+        </select>
+        <button class="button outline" type="submit">Filter</button>
+    </form>
+    <div class="table-summary">
+        <span><strong>@Model.Registrations.Count</strong> registration@(Model.Registrations.Count == 1 ? "" : "s")</span>
+        <span>Business Central registration register</span>
+    </div>
+    <div class="table-scroll">
+        <table>
+            <thead><tr><th class="num-col">#</th><th>Registration</th><th>Student</th><th>Semester</th><th>Date</th><th>Status</th><th class="actions-col">Actions</th></tr></thead>
+            <tbody>
+                @if (Model.Registrations.Count == 0)
+                {
+                    <tr><td colspan="7" class="table-empty">No semester registrations found.</td></tr>
+                }
+                @foreach (var (registration, index) in Model.Registrations.Select((r, i) => (r, i)))
+                {
+                    <tr>
+                        <td class="num-col"><span class="row-number">@(index + 1)</span></td>
+                        <td><strong>@registration.No</strong><span class="cell-sub">@registration.ProgrammeCode</span></td>
+                        <td>@registration.StudentNo</td>
+                        <td>@registration.SemesterCode</td>
+                        <td>@Display.Date(registration.RegistrationDate)</td>
+                        <td><span class="badge badge-@Display.StatusTone(registration.Status)">@registration.Status</span></td>
+                        <td class="actions-col"><a class="row-action" title="Open registration" href="@Url.Action("Details", new { id = registration.No })"><svg class="icon"><use href="/icons.svg#eye"></use></svg></a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

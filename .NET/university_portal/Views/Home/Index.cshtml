@@ -1,0 +1,133 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var total = Model.Applications.Count;
+    var awaiting = Model.Applications.Count(a => a.Status is "Submitted" or "HOD Approved");
+    var approved = Model.Applications.Count(a => a.Status == "Approved");
+    var rejected = Model.Applications.Count(a => a.Status == "Rejected");
+    string Percent(int value) => total > 0 ? Math.Round(value * 100d / total) + "%" : "—";
+    string ApplicationBadge(string status) => status == "Approved" ? "green" : status == "Rejected" ? "red" : status == "Draft" ? "neutral" : "amber";
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Admissions</p>
+        <h2>Admissions overview</h2>
+        <p class="muted">Here's what's happening across admissions today.</p>
+    </div>
+    @if (User.IsInRole("ADMIN") || User.IsInRole("ADMISSIONS_OFFICER"))
+    {
+        <a class="button primary" href="@Url.Action("Create", "Applications")"><svg class="icon"><use href="/icons.svg#plus"></use></svg> New application</a>
+    }
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+
+<div class="stat-grid">
+    <div class="stat-card green">
+        <div class="stat-top"><span>Total Applications</span><svg class="icon"><use href="/icons.svg#file-text"></use></svg></div>
+        <strong>@total.ToString("N0")</strong>
+        <div class="stat-note">in Business Central</div>
+    </div>
+    <div class="stat-card amber">
+        <div class="stat-top"><span>Awaiting Review</span><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg></div>
+        <strong>@awaiting.ToString("N0")</strong>
+        <div class="stat-note">submitted or with the Dean</div>
+    </div>
+    <div class="stat-card green">
+        <div class="stat-top"><span>Approved Applications</span><svg class="icon"><use href="/icons.svg#check"></use></svg></div>
+        <strong>@approved.ToString("N0")</strong>
+        <div class="stat-note">final approval recorded</div>
+    </div>
+    <div class="stat-card purple">
+        <div class="stat-top"><span>Admitted Students</span><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg></div>
+        <strong>@Model.Students.Count.ToString("N0")</strong>
+        <div class="stat-note">student records created</div>
+    </div>
+</div>
+
+<div class="content-grid">
+    <section class="panel chart-panel">
+        <div class="panel-heading">
+            <div><h3>Applications overview</h3><p class="muted">Application volume by month</p></div>
+            <span class="select-button">This year <svg class="icon"><use href="/icons.svg#chevron-down"></use></svg></span>
+        </div>
+        <div class="table-empty">A monthly application trend is not available: Business Central reports current counts, not a time series.</div>
+        <div class="legend"><span><i class="dot green"></i>Applications</span><span><i class="dot gold"></i>Approved</span></div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading">
+            <div><h3>Application status</h3><p class="muted">Current academic year</p></div>
+            <button class="more-button" type="button"><svg class="icon"><use href="/icons.svg#more-horizontal"></use></svg></button>
+        </div>
+        <div class="donut-wrap">
+            <div class="donut"><div><strong>@total.ToString("N0")</strong><span>Total</span></div></div>
+            <div class="donut-legend">
+                <span><i class="dot green"></i>Approved <b>@Percent(approved)</b></span>
+                <span><i class="dot gold"></i>Pending <b>@Percent(Model.Applications.Count(a => a.Status == "Submitted"))</b></span>
+                <span><i class="dot green"></i>Under review <b>@Percent(Model.Applications.Count(a => a.Status == "HOD Approved"))</b></span>
+                <span><i class="dot gray"></i>Rejected <b>@Percent(rejected)</b></span>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div class="content-grid bottom-grid">
+    <section class="panel table-panel">
+        <div class="panel-heading">
+            <div><h3>Recent applications</h3><p class="muted">Latest submissions requiring attention</p></div>
+            <a class="link-button" href="@Url.Action("Index", "Applications")">View all <svg class="icon"><use href="/icons.svg#arrow-up"></use></svg></a>
+        </div>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr><th class="num-col">#</th><th>Application</th><th>Applicant</th><th>Program</th><th>Intake</th><th>Fee status</th><th>Approval</th><th class="actions-col">Actions</th></tr>
+                </thead>
+                <tbody>
+                    @if (Model.Applications.Count == 0)
+                    {
+                        <tr><td colspan="8" class="table-empty">No applications have been created in Business Central yet.</td></tr>
+                    }
+                    @foreach (var (application, index) in Model.Applications.Take(4).Select((a, i) => (a, i)))
+                    {
+                        <tr>
+                            <td class="num-col"><span class="row-number">@(index + 1)</span></td>
+                            <td><strong>@application.No</strong><span class="cell-sub">@Display.Date(application.ApplicationDate)</span></td>
+                            <td><div class="person-cell"><div class="avatar applicant">@application.Initials</div><div><strong>@application.FullName</strong><span>@application.Gender</span></div></div></td>
+                            <td>@application.ProgrammeCode</td>
+                            <td>@application.AcademicYearCode<span class="cell-sub">@Display.Date(application.ApplicationDate)</span></td>
+                            <td><span class="badge badge-@(application.FeeCleared ? "green" : "amber")">@application.FeeStatus</span></td>
+                            <td><span class="badge badge-@ApplicationBadge(application.Status)">@application.Status</span></td>
+                            <td class="actions-col"><a class="row-action" title="View details" href="@Url.Action("Details", "Applications", new { id = application.No })"><svg class="icon"><use href="/icons.svg#eye"></use></svg></a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel approvals">
+        <div class="panel-heading">
+            <div><h3>Pending approvals</h3><p class="muted">Your action is required</p></div>
+            <span class="badge badge-amber">@awaiting pending</span>
+        </div>
+        @if (Model.Applications.Count == 0)
+        {
+            <div class="table-empty">No applications are waiting for review.</div>
+        }
+        else
+        {
+            @foreach (var application in Model.Applications.Where(a => a.Status is "Submitted" or "HOD Approved").Take(3))
+            {
+                <div class="approval-row">
+                    <div class="avatar applicant">@application.Initials</div>
+                    <div><strong>@application.FullName</strong><span>@application.ProgrammeCode</span></div>
+                    <a class="view-button" href="@Url.Action("Details", "Applications", new { id = application.No })">Review</a>
+                </div>
+            }
+        }
+    </section>
+</div>

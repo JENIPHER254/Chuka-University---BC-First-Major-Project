@@ -1,0 +1,11 @@
+@{
+    ViewData["Title"] = "Error";
+}
+<section class="panel">
+    <div class="empty-state">
+        <div class="empty-icon"><svg class="icon"><use href="/icons.svg#alert-circle"></use></svg></div>
+        <h3>Something went wrong</h3>
+        <p class="muted">The request could not be completed. If Business Central is unavailable, try again once it is running.</p>
+        <a class="button primary" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+    </div>
+</section>
