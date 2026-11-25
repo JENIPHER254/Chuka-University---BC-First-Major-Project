@@ -1,0 +1,58 @@
+@model StudentHomeViewModel
+@{
+    ViewData["Title"] = "My Details";
+    var overview = Model.Overview;
+    var account = overview.Account;
+    var admission = overview.Admission;
+    var application = overview.Application;
+    var name = account?.Name ?? User.Identity?.Name ?? "Student";
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => p[0])).ToUpperInvariant();
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h2>My details</h2>
+        <p class="muted">Your portal account and student record from Business Central.</p>
+    </div>
+    <a class="button outline" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+
+<div class="profile-grid">
+    <section class="panel profile-card">
+        <div class="profile-identity">
+            <div class="avatar profile-avatar">@initials</div>
+            <div>
+                <h3>@name</h3>
+                <p class="muted">@(account?.Email ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value)</p>
+                <span class="badge badge-green">Student account</span>
+            </div>
+        </div>
+        <div class="profile-fields">
+            <label>Full name<input value="@name" disabled /></label>
+            <label>Email address<input value="@(account?.Email ?? "")" disabled /></label>
+            <label>Admission number<input value="@(admission?.No ?? "Not admitted yet")" disabled /></label>
+            <label>Programme<input value="@(admission?.ProgrammeCode ?? application?.ProgrammeCode ?? "—")" disabled /></label>
+            <label>Academic year<input value="@(admission?.AcademicYearCode ?? application?.AcademicYearCode ?? "—")" disabled /></label>
+            <label>Phone number<input value="@(application?.PhoneNo ?? admission?.PhoneNo ?? "—")" disabled /></label>
+        </div>
+    </section>
+
+    <section class="panel profile-card">
+        <div class="panel-heading">
+            <div><h3>Account &amp; admission</h3><p class="muted">Managed in Business Central.</p></div>
+            <svg class="icon"><use href="/icons.svg#shield-check"></use></svg>
+        </div>
+        <div class="security-list">
+            <div><span>Application status</span><strong>@(application?.Status ?? "No application")</strong></div>
+            <div><span>Admission status</span><strong>@(admission?.AdmissionStatus ?? "Not admitted yet")</strong></div>
+            <div><span>Account</span><strong>@(account is null ? "No portal account" : account.Active ? "Active" : "Inactive")</strong></div>
+            <div><span>Password</span><strong>Stored as a scrypt hash in Business Central</strong></div>
+        </div>
+        <a class="button outline" href="mailto:registry@chuka.ac.ke">Contact the registry</a>
+    </section>
+</div>

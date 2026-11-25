@@ -1,0 +1,107 @@
+@model StudentHomeViewModel
+@{
+    ViewData["Title"] = "My Application";
+    var overview = Model.Overview;
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h2>My application</h2>
+        <p class="muted">The details Business Central holds for your application.</p>
+    </div>
+    <a class="button outline" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+@foreach (var warning in overview.Warnings)
+{
+    <div class="panel info-panel" style="margin-bottom:12px" role="status"><svg class="icon"><use href="/icons.svg#alert-circle"></use></svg><div><strong>Some information could not be loaded</strong><p>@warning</p></div></div>
+}
+
+@if (overview.Applications.Count == 0)
+{
+    <section class="panel">
+        <div class="empty-state">
+            <div class="empty-icon"><svg class="icon"><use href="/icons.svg#file-text"></use></svg></div>
+            <h3>No application for this email</h3>
+            <p class="muted">We could not find an application linked to your account. If you applied with a different email, contact the admissions office.</p>
+        </div>
+    </section>
+}
+else
+{
+    @foreach (var application in overview.Applications)
+    {
+        var steps = new List<(string Title, string Note, bool Done)>
+        {
+            ("Application created", Display.Date(application.ApplicationDate), true),
+            (application.FeeCleared ? "Application fee recorded" : "Application fee outstanding", application.FeeCleared ? application.FeeStatus : "Not recorded yet", application.FeeCleared),
+            ("Submitted for review", application.Status == "Draft" ? "Waiting for submission" : "Received by the admissions office", application.Status != "Draft"),
+            ("Head of Department review", application.Status is "HOD Approved" or "Approved" ? "Approved by the HOD" : "Pending", application.Status is "HOD Approved" or "Approved"),
+            ("Dean approval", application.Status == "Approved" ? "Final approval recorded" : "Pending", application.Status == "Approved"),
+            ("Admission letter issued", application.LetterIssued ? Display.Date(application.LetterIssuedDate) : "Pending", application.LetterIssued),
+            ("Admission letter signed", application.LetterSigned ? Display.Date(application.LetterSignedDate) : "Pending", application.LetterSigned)
+        };
+        <section class="panel" style="margin-bottom:18px">
+            <div class="panel-heading">
+                <div>
+                    <h3>@application.No</h3>
+                    <p class="muted">@application.ProgrammeCode · @application.AcademicYearCode</p>
+                </div>
+                <span class="badge badge-@Display.StatusTone(application.Status)">@application.Status</span>
+            </div>
+
+            <div class="detail-grid">
+                <div>
+                    <h4 style="margin:0 0 12px;font-size:13px">Applicant details</h4>
+                    <div class="detail-list">
+                        <div><span>Full name</span><strong>@application.FullName</strong></div>
+                        <div><span>Date of birth</span><strong>@Display.Date(application.DateOfBirth)</strong></div>
+                        <div><span>Gender</span><strong>@(string.IsNullOrWhiteSpace(application.Gender) ? "—" : application.Gender)</strong></div>
+                        <div><span>National ID / Passport</span><strong>@(string.IsNullOrWhiteSpace(application.NationalIdNo) ? application.PassportNo : application.NationalIdNo)</strong></div>
+                        <div><span>Email</span><strong>@(string.IsNullOrWhiteSpace(application.Email) ? "—" : application.Email)</strong></div>
+                        <div><span>Phone</span><strong>@(string.IsNullOrWhiteSpace(application.PhoneNo) ? "—" : application.PhoneNo)</strong></div>
+                        <div><span>Next of kin</span><strong>@(string.IsNullOrWhiteSpace(application.ParentGuardianName) ? "—" : application.ParentGuardianName)</strong></div>
+                        <div><span>Next of kin phone</span><strong>@(string.IsNullOrWhiteSpace(application.ParentGuardianPhone) ? "—" : application.ParentGuardianPhone)</strong></div>
+                    </div>
+
+                    <h4 style="margin:20px 0 12px;font-size:13px">Application</h4>
+                    <div class="detail-list">
+                        <div><span>Programme</span><strong>@application.ProgrammeCode</strong></div>
+                        <div><span>Academic year</span><strong>@application.AcademicYearCode</strong></div>
+                        <div><span>Application date</span><strong>@Display.Date(application.ApplicationDate)</strong></div>
+                        <div><span>Fee status</span><strong>@application.FeeStatus</strong></div>
+                        <div><span>Payment reference</span><strong>@(string.IsNullOrWhiteSpace(application.PaymentCode) ? "—" : application.PaymentCode)</strong></div>
+                        <div><span>Amount recorded</span><strong>@Display.Money(application.PaymentAmount)</strong></div>
+                        <div><span>Letter issued</span><strong>@(application.LetterIssued ? Display.Date(application.LetterIssuedDate) : "Not yet")</strong></div>
+                        <div><span>Letter signed</span><strong>@(application.LetterSigned ? Display.Date(application.LetterSignedDate) : "Not yet")</strong></div>
+                    </div>
+
+                    @if (application.Status == "Rejected")
+                    {
+                        <div class="status-banner rejected standalone">
+                            <svg class="icon"><use href="/icons.svg#alert-circle"></use></svg>
+                            <div><strong>Not successful</strong><p>@(string.IsNullOrWhiteSpace(application.RejectionReason) ? "No reason was recorded. Contact the admissions office." : application.RejectionReason)</p></div>
+                        </div>
+                    }
+                </div>
+
+                <div>
+                    <h4 style="margin:0 0 12px;font-size:13px">Progress</h4>
+                    <div class="timeline">
+                        @foreach (var step in steps)
+                        {
+                            <div class="timeline-item @(step.Done ? "done" : "")">
+                                <span>@(step.Done ? "✓" : "•")</span>
+                                <div><strong>@step.Title</strong><small>@step.Note</small></div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
+}

@@ -1,0 +1,67 @@
+@model StudentHomeViewModel
+@{
+    ViewData["Title"] = "Fees";
+    var overview = Model.Overview;
+    var application = overview.Application;
+    var billed = overview.Invoices.Sum(i => i.Amount ?? 0);
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h2>Fees</h2>
+        <p class="muted">Your application fee and the charges raised against your student account.</p>
+    </div>
+    <a class="button outline" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+@foreach (var warning in overview.Warnings)
+{
+    <div class="panel info-panel" style="margin-bottom:12px" role="status"><svg class="icon"><use href="/icons.svg#alert-circle"></use></svg><div><strong>Some information could not be loaded</strong><p>@warning</p></div></div>
+}
+
+<div class="stat-grid">
+    <div class="stat-card amber"><div class="stat-top"><span>Application fee</span><svg class="icon"><use href="/icons.svg#file-text"></use></svg></div><strong>@(application?.FeeStatus ?? "—")</strong><div class="stat-note">@(application?.No ?? "no application")</div></div>
+    <div class="stat-card green"><div class="stat-top"><span>Amount recorded</span><svg class="icon"><use href="/icons.svg#circle-dollar-sign"></use></svg></div><strong style="font-size:20px">@Display.Money(application?.PaymentAmount)</strong><div class="stat-note">@(string.IsNullOrWhiteSpace(application?.PaymentDate) ? "no payment recorded" : "recorded " + Display.Date(application.PaymentDate))</div></div>
+    <div class="stat-card purple"><div class="stat-top"><span>Charges raised</span><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg></div><strong>@overview.Invoices.Count</strong><div class="stat-note">@Display.Money(billed)</div></div>
+</div>
+
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h3>Charges raised</h3><p class="muted">One row per charge on each invoice</p></div></div>
+    @if (overview.Invoices.Count == 0)
+    {
+        <div class="table-empty">No invoices have been raised against your student account yet.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Invoice</th><th>Charge</th><th>Semester</th><th>Date</th><th>Amount</th><th>Credit note</th></tr></thead>
+                <tbody>
+                    @foreach (var invoice in overview.Invoices)
+                    {
+                        <tr>
+                            <td><strong>@invoice.InvoiceNo</strong></td>
+                            <td>@invoice.ChargeCode</td>
+                            <td>@invoice.SemesterCode</td>
+                            <td>@Display.Date(invoice.InvoiceDate)</td>
+                            <td>@Display.Money(invoice.Amount)</td>
+                            <td>@(invoice.Credited ? "Credited" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<div class="panel info-panel" style="margin-top:18px">
+    <svg class="icon"><use href="/icons.svg#alert-circle"></use></svg>
+    <div>
+        <strong>These are charges, not a statement of payments</strong>
+        <p>The portal lists what Business Central has billed to your account. Payments and the running balance are recorded by the finance office; a ledger balance is not exposed here, so none is shown rather than an estimate.</p>
+    </div>
+</div>

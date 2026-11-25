@@ -1,0 +1,306 @@
+@model StudentApplicationForm
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Student Application";
+    ViewData["Wide"] = true;
+    var programmes = ViewBag.Programmes as List<ProgrammeInfo> ?? new List<ProgrammeInfo>();
+    var years = ViewBag.AcademicYears as List<AcademicYearInfo> ?? new List<AcademicYearInfo>();
+}
+<h1 class="auth-title">Student Application</h1>
+<p class="auth-subtitle">Apply for admission to Chuka University — one guided form, no duplicate entry after sign-in.</p>
+
+@if (ViewBag.CatalogError is string catalogError)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:12px">@catalogError</div>
+}
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:12px">
+        @foreach (var error in ViewData.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct())
+        {
+            <div>@error</div>
+        }
+    </div>
+}
+<div class="form-error-banner" id="wizard-error" role="alert" hidden style="margin-bottom:12px"></div>
+
+<div class="wizard-progress"><div class="wizard-progress-fill" id="wizard-progress" style="width:16.67%"></div></div>
+<ul class="wizard-steps" id="wizard-steps">
+    <li class="current"><span class="wizard-step-dot">1</span><span class="wizard-step-title">Account</span></li>
+    <li><span class="wizard-step-dot">2</span><span class="wizard-step-title">Personal</span></li>
+    <li><span class="wizard-step-dot">3</span><span class="wizard-step-title">Contact</span></li>
+    <li><span class="wizard-step-dot">4</span><span class="wizard-step-title">Programme</span></li>
+    <li><span class="wizard-step-dot">5</span><span class="wizard-step-title">Documents</span></li>
+    <li><span class="wizard-step-dot">6</span><span class="wizard-step-title">Review</span></li>
+</ul>
+
+<form method="post" asp-action="Register" id="application-form" novalidate>
+    @Html.AntiForgeryToken()
+
+    <section class="wizard-panel" data-step="0">
+        <h3>Create your account</h3>
+        <p class="muted">Choose the password you will use to sign in and track your application.</p>
+        <div class="form-grid two">
+            <label class="form-field">Full Name *
+                <input asp-for="FullName" required placeholder="e.g. Amina Wanjiku Mumo" autocomplete="name" />
+                <span asp-validation-for="FullName" class="field-error"></span>
+            </label>
+            <label class="form-field">Email Address *
+                <input type="email" asp-for="Email" required placeholder="you@chuka.ac.ke" autocomplete="email" />
+                <span asp-validation-for="Email" class="field-error"></span>
+            </label>
+            <label class="form-field">Password *
+                <input type="password" asp-for="Password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" />
+                <span asp-validation-for="Password" class="field-error"></span>
+            </label>
+            <label class="form-field">Confirm password *
+                <input type="password" asp-for="ConfirmPassword" required placeholder="Repeat your password" autocomplete="new-password" />
+                <span asp-validation-for="ConfirmPassword" class="field-error"></span>
+            </label>
+        </div>
+    </section>
+
+    <section class="wizard-panel" data-step="1" hidden>
+        <h3>Personal information</h3>
+        <p class="muted">Legal details as they appear on official documents.</p>
+        <div class="form-grid three">
+            <label class="form-field">First name *
+                <input asp-for="FirstName" required placeholder="Enter first name" />
+                <span asp-validation-for="FirstName" class="field-error"></span>
+            </label>
+            <label class="form-field">Middle name
+                <input asp-for="MiddleName" placeholder="Enter middle name" />
+            </label>
+            <label class="form-field">Last name *
+                <input asp-for="LastName" required placeholder="Enter last name" />
+                <span asp-validation-for="LastName" class="field-error"></span>
+            </label>
+            <label class="form-field">Date of birth *
+                <input type="date" asp-for="DateOfBirth" required />
+                <span asp-validation-for="DateOfBirth" class="field-error"></span>
+            </label>
+            <label class="form-field">Gender *
+                <select asp-for="Gender" required>
+                    <option value="">Select gender</option>
+                    <option>Female</option>
+                    <option>Male</option>
+                    <option>Other</option>
+                </select>
+                <span asp-validation-for="Gender" class="field-error"></span>
+            </label>
+            <label class="form-field">Nationality *
+                <select asp-for="Nationality" required>
+                    <option value="">Select nationality</option>
+                    <option>Kenyan</option>
+                    <option>Ugandan</option>
+                    <option>Tanzanian</option>
+                    <option>Other</option>
+                </select>
+                <span asp-validation-for="Nationality" class="field-error"></span>
+            </label>
+            <label class="form-field wide">National ID / Passport *
+                <input asp-for="NationalIdNo" required placeholder="Enter ID number" />
+                <span asp-validation-for="NationalIdNo" class="field-error"></span>
+            </label>
+        </div>
+    </section>
+
+    <section class="wizard-panel" data-step="2" hidden>
+        <h3>Contact details</h3>
+        <p class="muted">The account email is reused here — no need to type it again.</p>
+        <div class="form-grid two">
+            <label class="form-field">Email address (account email)
+                <input value="@Model.Email" readonly disabled />
+            </label>
+            <label class="form-field">Phone number *
+                <input asp-for="PhoneNo" required placeholder="+254 700 000 000" autocomplete="tel" />
+                <span asp-validation-for="PhoneNo" class="field-error"></span>
+            </label>
+            <label class="form-field wide">Physical address *
+                <textarea asp-for="Address" required rows="3" placeholder="Enter residential address"></textarea>
+                <span asp-validation-for="Address" class="field-error"></span>
+            </label>
+            <label class="form-field">Next of kin name *
+                <input asp-for="NextOfKinName" required placeholder="Full name" />
+                <span asp-validation-for="NextOfKinName" class="field-error"></span>
+            </label>
+            <label class="form-field">Next of kin phone *
+                <input asp-for="NextOfKinPhone" required placeholder="+254 700 000 000" autocomplete="tel" />
+                <span asp-validation-for="NextOfKinPhone" class="field-error"></span>
+            </label>
+        </div>
+    </section>
+
+    <section class="wizard-panel" data-step="3" hidden>
+        <h3>Programme selection</h3>
+        <p class="muted">Pick the programme and intake you are applying for. Programmes come from Business Central.</p>
+        <div class="form-grid three">
+            <label class="form-field">Programme *
+                <select asp-for="ProgrammeCode" required>
+                    <option value="">@(programmes.Count == 0 ? "No programmes available" : "Select a programme")</option>
+                    @foreach (var programme in programmes)
+                    {
+                        <option value="@programme.Code">@programme.Name (@programme.Code)</option>
+                    }
+                </select>
+                <span asp-validation-for="ProgrammeCode" class="field-error"></span>
+            </label>
+            <label class="form-field">Intake *
+                <select asp-for="Intake" required>
+                    <option value="">Select intake</option>
+                    <option>September 2026</option>
+                    <option>January 2027</option>
+                </select>
+                <span asp-validation-for="Intake" class="field-error"></span>
+            </label>
+            <label class="form-field">Academic year *
+                <select asp-for="AcademicYearCode" required>
+                    <option value="">@(years.Count == 0 ? "No academic years available" : "Select year")</option>
+                    @foreach (var year in years)
+                    {
+                        <option value="@year.Code">@(string.IsNullOrWhiteSpace(year.Description) ? year.Code : year.Description)</option>
+                    }
+                </select>
+                <span asp-validation-for="AcademicYearCode" class="field-error"></span>
+            </label>
+        </div>
+    </section>
+
+    <section class="wizard-panel" data-step="4" hidden>
+        <h3>Supporting documents</h3>
+        <p class="muted">Upload clear PDF or image copies for verification. Documents are checked by the admissions office.</p>
+        <label class="upload-box" for="supporting-documents">
+            <svg class="icon"><use href="/icons.svg#file-text"></use></svg><strong>Select files to upload</strong><small>PDF, JPG or PNG · maximum 5MB per document</small>
+            <input id="supporting-documents" type="file" accept="application/pdf,image/jpeg,image/png" multiple />
+        </label>
+        <p class="muted" id="document-names">No documents selected. You can continue and verify them later.</p>
+    </section>
+
+    <section class="wizard-panel" data-step="5" hidden>
+        <h3>Review your application</h3>
+        <p class="muted">Verify your details before submitting. Use Previous to make corrections.</p>
+        <div class="review-group">
+            <div class="review-group-head"><strong>Account</strong><button type="button" class="link-button review-edit" data-edit="0">Edit</button></div>
+            <div class="detail-list review-list">
+                <div><span>Full name</span><strong data-review="FullName"></strong></div>
+                <div><span>Email address</span><strong data-review="Email"></strong></div>
+            </div>
+        </div>
+        <div class="review-group">
+            <div class="review-group-head"><strong>Personal information</strong><button type="button" class="link-button review-edit" data-edit="1">Edit</button></div>
+            <div class="detail-list review-list">
+                <div><span>First name</span><strong data-review="FirstName"></strong></div>
+                <div><span>Middle name</span><strong data-review="MiddleName"></strong></div>
+                <div><span>Last name</span><strong data-review="LastName"></strong></div>
+                <div><span>Date of birth</span><strong data-review="DateOfBirth"></strong></div>
+                <div><span>Gender</span><strong data-review="Gender"></strong></div>
+                <div><span>Nationality</span><strong data-review="Nationality"></strong></div>
+                <div><span>National ID / Passport</span><strong data-review="NationalIdNo"></strong></div>
+            </div>
+        </div>
+        <div class="review-group">
+            <div class="review-group-head"><strong>Contact details</strong><button type="button" class="link-button review-edit" data-edit="2">Edit</button></div>
+            <div class="detail-list review-list">
+                <div><span>Phone number</span><strong data-review="PhoneNo"></strong></div>
+                <div><span>Physical address</span><strong data-review="Address"></strong></div>
+                <div><span>Next of kin</span><strong data-review="NextOfKinName"></strong></div>
+                <div><span>Next of kin phone</span><strong data-review="NextOfKinPhone"></strong></div>
+            </div>
+        </div>
+        <div class="review-group">
+            <div class="review-group-head"><strong>Programme selection</strong><button type="button" class="link-button review-edit" data-edit="3">Edit</button></div>
+            <div class="detail-list review-list">
+                <div><span>Programme</span><strong data-review="ProgrammeCode"></strong></div>
+                <div><span>Intake</span><strong data-review="Intake"></strong></div>
+                <div><span>Academic year</span><strong data-review="AcademicYearCode"></strong></div>
+            </div>
+        </div>
+    </section>
+
+    <div class="wizard-nav">
+        <button type="button" class="button outline" id="wizard-back" disabled>Previous</button>
+        <button type="button" class="button primary" id="wizard-next">Next</button>
+        <button type="submit" class="button primary" id="wizard-submit" hidden><svg class="icon"><use href="/icons.svg#check-circle-2"></use></svg> Submit</button>
+    </div>
+</form>
+
+<p class="auth-alt">Already registered? <a href="@Url.Action("Login", "Account")">Sign in</a></p>
+
+<script>
+(function () {
+    var form = document.getElementById('application-form');
+    var panels = Array.prototype.slice.call(form.querySelectorAll('.wizard-panel'));
+    var steps = Array.prototype.slice.call(document.querySelectorAll('#wizard-steps li'));
+    var progress = document.getElementById('wizard-progress');
+    var back = document.getElementById('wizard-back');
+    var next = document.getElementById('wizard-next');
+    var submit = document.getElementById('wizard-submit');
+    var error = document.getElementById('wizard-error');
+    var current = 0;
+
+    function showError(message) {
+        error.textContent = message || '';
+        error.hidden = !message;
+    }
+    function validatePanel(panel) {
+        var ok = true;
+        Array.prototype.forEach.call(panel.querySelectorAll('input[required], select[required], textarea[required]'), function (input) {
+            if (!input.checkValidity()) { ok = false; input.classList.add('invalid'); } else { input.classList.remove('invalid'); }
+        });
+        return ok;
+    }
+    function refresh() {
+        panels.forEach(function (panel, index) { panel.hidden = index !== current; });
+        steps.forEach(function (step, index) {
+            step.classList.toggle('current', index === current);
+            step.classList.toggle('done', index < current);
+            step.querySelector('.wizard-step-dot').innerHTML = index < current ? '✓' : String(index + 1);
+        });
+        progress.style.width = ((current + 1) / panels.length * 100) + '%';
+        back.disabled = current === 0;
+        next.hidden = current === panels.length - 1;
+        submit.hidden = current !== panels.length - 1;
+        if (current === panels.length - 1) populateReview();
+        showError('');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function value(name) {
+        var field = form.elements[name];
+        if (!field) return '';
+        if (field.tagName === 'SELECT' && field.selectedIndex >= 0) return field.options[field.selectedIndex].text;
+        return field.value;
+    }
+    function populateReview() {
+        form.querySelectorAll('[data-review]').forEach(function (target) {
+            var name = target.getAttribute('data-review');
+            target.textContent = value(name) || 'Not provided';
+        });
+    }
+    next.addEventListener('click', function () {
+        if (!validatePanel(panels[current])) { showError('Please complete the highlighted fields before continuing.'); return; }
+        current = Math.min(current + 1, panels.length - 1);
+        refresh();
+    });
+    back.addEventListener('click', function () { current = Math.max(0, current - 1); refresh(); });
+    document.querySelectorAll('.review-edit').forEach(function (button) {
+        button.addEventListener('click', function () { current = Number(button.getAttribute('data-edit')); refresh(); });
+    });
+    form.addEventListener('submit', function (event) {
+        for (var i = 0; i < panels.length - 1; i += 1) {
+            if (!validatePanel(panels[i])) {
+                event.preventDefault();
+                current = i;
+                refresh();
+                showError('Please complete the highlighted fields before submitting.');
+                return;
+            }
+        }
+    });
+    var documents = document.getElementById('supporting-documents');
+    if (documents) documents.addEventListener('change', function () {
+        var names = Array.prototype.map.call(documents.files, function (file) { return file.name; });
+        document.getElementById('document-names').textContent = names.length ? 'Selected: ' + names.join(', ') : 'No documents selected. You can continue and verify them later.';
+    });
+    refresh();
+})();
+</script>

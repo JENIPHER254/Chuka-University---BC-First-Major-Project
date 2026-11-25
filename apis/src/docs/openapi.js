@@ -2053,6 +2053,66 @@ export function buildOpenApiSpec({ config }) {
       },
     },
 
+    '/api/v1/portal/me': {
+      get: {
+        tags: [STUDENTS_TAG],
+        summary: "Get the signed-in student's portal overview",
+        description:
+          'Student accounts only. Returns the applications whose email matches the signed-in account, the admission record when one exists, the fee invoices and the semester registrations. Everything is scoped by the token\'s email: there is no identifier in the URL, so a student cannot read another applicant\'s file. Optional sections (fees, registrations) degrade to `meta.warnings` rather than failing the whole overview.',
+        responses: {
+          200: {
+            description: 'Portal overview retrieved',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    success: { type: 'boolean', enum: [true] },
+                    data: {
+                      type: 'object',
+                      properties: {
+                        account: {
+                          type: 'object',
+                          properties: {
+                            email: { type: 'string', format: 'email' },
+                            name: { type: 'string' },
+                            customerNo: { type: 'string', nullable: true },
+                          },
+                        },
+                        applications: { type: 'array', items: { type: 'object' } },
+                        admission: { type: 'object', nullable: true },
+                        fees: { type: 'object' },
+                        registrations: { type: 'array', items: { type: 'object' } },
+                      },
+                    },
+                    meta: {
+                      type: 'object',
+                      properties: {
+                        warnings: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            properties: {
+                              code: { type: 'string' },
+                              message: { type: 'string' },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    message: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          401: errorResponses[401],
+          403: errorResponses[403],
+          503: errorResponses[503],
+        },
+      },
+    },
+
     '/api/v1/public/programmes': {
       get: {
         tags: [ADMISSIONS_TAG],

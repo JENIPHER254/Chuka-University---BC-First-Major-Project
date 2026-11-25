@@ -1,0 +1,39 @@
+@model RegistrationReceived
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "Application received";
+}
+<div class="reg-confirmation">
+    <div class="empty-icon pending-icon"><svg class="icon"><use href="/icons.svg#check-circle-2"></use></svg></div>
+    <h1 class="auth-title">Application received</h1>
+    <p class="auth-subtitle" style="margin:6px 0 0">
+        Thanks, @Model.FirstName — application <strong>@Model.ApplicationNo</strong> was created in
+        Business Central and is <strong>pending fee payment and admissions review</strong>.
+    </p>
+    <div class="status-banner pending standalone">
+        <svg class="icon"><use href="/icons.svg#clock-3"></use></svg>
+        <div>
+            <strong>Pending approval</strong>
+            <p>
+                @Model.ProgrammeCode · @Model.AcademicYearCode.
+                @if (!string.IsNullOrWhiteSpace(Model.CustomerNo))
+                {
+                    <text>Your Business Central Customer number is <strong>@Model.CustomerNo</strong>.</text>
+                }
+                @if (string.IsNullOrWhiteSpace(Model.AccountError))
+                {
+                    <text>Your portal account is ready — sign in at @Model.Email to track this application.</text>
+                }
+                else
+                {
+                    <text>Check the notice below for the status of your portal account setup.</text>
+                }
+            </p>
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.AccountError))
+    {
+        <div class="form-error-banner" role="alert">@Model.AccountError</div>
+    }
+    <a href="@Url.Action("Login", "Account")" class="button primary auth-submit">Back to Sign In</a>
+</div>

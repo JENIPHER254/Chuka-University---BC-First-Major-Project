@@ -1,0 +1,12 @@
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Access Denied";
+}
+<section class="panel">
+    <div class="form-error-banner" role="alert">
+        This page is only available to signed-in student accounts.
+    </div>
+    <div class="status-actions">
+        <a class="button outline" href="@Url.Action("Login", "Account")">Sign in</a>
+    </div>
+</section>

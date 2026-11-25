@@ -1,0 +1,149 @@
+@model StudentHomeViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var overview = Model.Overview;
+    var application = overview.Application;
+    var admission = overview.Admission;
+    var firstName = (overview.Account?.Name ?? User.Identity?.Name ?? "Student").Split(' ').FirstOrDefault() ?? "Student";
+    var steps = new List<(string Title, string Note, bool Done)>();
+    if (application is not null)
+    {
+        steps.Add(("Application created", Display.Date(application.ApplicationDate), true));
+        steps.Add((application.FeeCleared ? "Application fee recorded" : "Application fee outstanding", application.FeeCleared ? application.FeeStatus : "The finance office records your payment before review can start.", application.FeeCleared));
+        steps.Add(("Submitted for review", application.Status == "Draft" ? "Waiting for the admissions office" : "Received by the admissions office", application.Status != "Draft"));
+        if (application.Status == "Rejected")
+        {
+            steps.Add(("Application rejected", Display.Date(application.ApplicationDate) + " · " + application.RejectionReason, true));
+        }
+        else
+        {
+            steps.Add(("Head of Department review", application.Status is "HOD Approved" or "Approved" ? "Approved by the HOD" : "Pending", application.Status is "HOD Approved" or "Approved"));
+            steps.Add(("Dean approval", application.Status == "Approved" ? "Final approval recorded" : "Pending", application.Status == "Approved"));
+            steps.Add(("Admission letter issued", application.LetterIssued ? Display.Date(application.LetterIssuedDate) : "Pending", application.LetterIssued));
+            steps.Add(("Admission letter signed", application.LetterSigned ? Display.Date(application.LetterSignedDate) : "Pending", application.LetterSigned));
+        }
+    }
+    var currentIndex = steps.FindIndex(step => !step.Done);
+    var nextTitle = "Start your application";
+    var nextBody = "No application is linked to this email yet. Create one to begin the admissions process.";
+    if (application is not null)
+    {
+        if (application.Status == "Rejected") { nextTitle = "Your application was not successful"; nextBody = string.IsNullOrWhiteSpace(application.RejectionReason) ? "Contact the admissions office for advice." : "Reason given: " + application.RejectionReason; }
+        else if (!application.FeeCleared) { nextTitle = "Pay the application fee"; nextBody = "Once the finance office records your payment, the admissions office can submit your application for review."; }
+        else if (application.Status == "Draft") { nextTitle = "Waiting for submission"; nextBody = "Your fee is recorded. The admissions office now submits your application to the Head of Department."; }
+        else if (application.Status == "Submitted") { nextTitle = "With the Head of Department"; nextBody = "Your application is waiting for HOD review. This page updates when the decision is recorded."; }
+        else if (application.Status == "HOD Approved") { nextTitle = "With the Dean"; nextBody = "The HOD approved your application. It is now waiting for the Dean's final decision."; }
+        else if (!application.LetterIssued) { nextTitle = "Approved — letter being prepared"; nextBody = "Your application is approved. The admissions office is preparing your admission letter."; }
+        else if (!application.LetterSigned) { nextTitle = "Letter issued — awaiting signature"; nextBody = "Your admission letter has been issued and is waiting for the Vice-Chancellor's signature."; }
+        else { nextTitle = "Admission complete"; nextBody = "Your admission letter is signed. Check your email for the letter and any registration instructions."; }
+    }
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h2>Welcome, @firstName</h2>
+        <p class="muted">Track your application, admission and fees.</p>
+    </div>
+    @if (application is not null)
+    {
+        <a class="button primary" href="@Url.Action("Index", "Application")"><svg class="icon"><use href="/icons.svg#file-text"></use></svg> View application</a>
+    }
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+@foreach (var warning in overview.Warnings)
+{
+    <div class="panel info-panel" style="margin-bottom:12px" role="status">
+        <svg class="icon"><use href="/icons.svg#alert-circle"></use></svg>
+        <div><strong>Some information could not be loaded</strong><p>@warning</p></div>
+    </div>
+}
+
+@if (application is null)
+{
+    <section class="panel">
+        <div class="empty-state">
+            <div class="empty-icon"><svg class="icon"><use href="/icons.svg#file-text"></use></svg></div>
+            <h3>No application for this email</h3>
+            <p class="muted">We could not find an application linked to your account. If you applied with a different email, contact the admissions office.</p>
+        </div>
+    </section>
+}
+else
+{
+    <div class="status-banner @(application.Status == "Rejected" ? "rejected" : application.Status == "Approved" ? "approved" : "pending") standalone">
+        <svg class="icon"><use href="/icons.svg#@(application.Status == "Approved" ? "check" : application.Status == "Rejected" ? "alert-circle" : "calendar-days")"></use></svg>
+        <div>
+            <strong>
+                @if (application.Status == "Rejected")
+                {
+                    <text>Application @application.No was not successful</text>
+                }
+                else if (application.Status == "Approved")
+                {
+                    <text>Application @application.No approved</text>
+                }
+                else if (application.Status == "HOD Approved")
+                {
+                    <text>Application @application.No approved by the HOD</text>
+                }
+                else if (application.Status == "Submitted")
+                {
+                    <text>Application @application.No is under review</text>
+                }
+                else
+                {
+                    <text>Application @application.No is not submitted yet</text>
+                }
+            </strong>
+            <p>@application.FullName · @application.ProgrammeCode · @application.AcademicYearCode</p>
+        </div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card green"><div class="stat-top"><span>Application</span><svg class="icon"><use href="/icons.svg#file-text"></use></svg></div><strong>@application.Status</strong><div class="stat-note">@application.No</div></div>
+        <div class="stat-card amber"><div class="stat-top"><span>Application fee</span><svg class="icon"><use href="/icons.svg#circle-dollar-sign"></use></svg></div><strong>@application.FeeStatus</strong><div class="stat-note">@(string.IsNullOrWhiteSpace(application.PaymentDate) ? "no payment recorded" : "recorded " + Display.Date(application.PaymentDate))</div></div>
+        <div class="stat-card purple"><div class="stat-top"><span>Admission</span><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg></div><strong>@(admission is null ? "Not yet" : "Admitted")</strong><div class="stat-note">@(admission?.No ?? "no student record yet")</div></div>
+        <div class="stat-card green"><div class="stat-top"><span>Programme</span><svg class="icon"><use href="/icons.svg#book-open"></use></svg></div><strong style="font-size:18px">@application.ProgrammeCode</strong><div class="stat-note">academic year @application.AcademicYearCode</div></div>
+    </div>
+
+    <div class="content-grid bottom-grid">
+        <section class="panel">
+            <div class="panel-heading">
+                <div><h3>Application progress</h3><p class="muted">@application.FullName · @application.No</p></div>
+                <span class="badge badge-@Display.StatusTone(application.Status)">@application.Status</span>
+            </div>
+            <div class="timeline">
+                @for (var i = 0; i < steps.Count; i++)
+                {
+                    var step = steps[i];
+                    <div class="timeline-item @(step.Done ? "done" : "")">
+                        <span>@(step.Done ? "✓" : (i + 1).ToString())</span>
+                        <div><strong>@step.Title</strong><small>@step.Note</small>@if (i == currentIndex) { <p>This is the current stage.</p> }</div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <div class="student-side">
+            <section class="panel">
+                <div class="panel-heading"><div><h3>What happens next</h3><p class="muted">Your current action</p></div></div>
+                <div class="status-summary">
+                    <div><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg><strong>@nextTitle</strong><span>@nextBody</span></div>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-heading"><div><h3>Your details</h3><p class="muted">As stored in Business Central</p></div></div>
+                <div class="detail-list">
+                    <div><span>Full name</span><strong>@(overview.Account?.Name ?? application.FullName)</strong></div>
+                    <div><span>Email</span><strong>@(overview.Account?.Email ?? application.Email)</strong></div>
+                    <div><span>Phone</span><strong>@(string.IsNullOrWhiteSpace(application.PhoneNo) ? "—" : application.PhoneNo)</strong></div>
+                    <div><span>Customer No.</span><strong>@(overview.Account?.CustomerNo ?? (string.IsNullOrWhiteSpace(Model.Overview.Admission?.No) ? "—" : Model.Overview.Admission!.No))</strong></div>
+                </div>
+            </section>
+        </div>
+    </div>
+}

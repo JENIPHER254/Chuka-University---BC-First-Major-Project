@@ -1,0 +1,135 @@
+@model StudentHomeViewModel
+@{
+    ViewData["Title"] = "Registration";
+    var overview = Model.Overview;
+    var admission = overview.Admission;
+}
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Student Portal</p>
+        <h2>Semester registration</h2>
+        <p class="muted">Registrations and units recorded in Business Central.</p>
+    </div>
+    <a class="button outline" href="@Url.Action("Index", "Home")">Back to dashboard</a>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="form-error-banner" role="alert" style="margin-bottom:16px">@Model.Error</div>
+}
+@foreach (var warning in overview.Warnings)
+{
+    <div class="panel info-panel" style="margin-bottom:12px" role="status"><svg class="icon"><use href="/icons.svg#alert-circle"></use></svg><div><strong>Some information could not be loaded</strong><p>@warning</p></div></div>
+}
+
+@if (admission is null)
+{
+    <section class="panel">
+        <div class="empty-state">
+            <div class="empty-icon"><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg></div>
+            <h3>Registration opens after admission</h3>
+            <p class="muted">A student record is created when your application is approved. Semester registration appears here after that.</p>
+        </div>
+    </section>
+}
+else
+{
+    <div class="panel info-panel" style="margin-bottom:18px">
+        <svg class="icon"><use href="/icons.svg#user-circle"></use></svg>
+        <div>
+            <strong>@admission.No</strong>
+            <p>@admission.ProgrammeCode · @admission.AcademicYearCode · @(admission.Blocked ? "account blocked" : "account not blocked")</p>
+        </div>
+    </div>
+
+    @if (overview.Semesters.Count > 0)
+    {
+        <section class="panel" style="margin-bottom:18px">
+            <div class="panel-heading"><div><h3>Open a semester registration</h3><p class="muted">Registration numbers are issued by Business Central.</p></div></div>
+            <form method="post" asp-action="Create">
+                @Html.AntiForgeryToken()
+                <div class="form-grid two">
+                    <label>Semester
+                        <select name="SemesterCode" required>
+                            <option value="">Select a semester</option>
+                            @foreach (var semester in overview.Semesters)
+                            {
+                                <option value="@semester.Code">@semester.Code · @semester.Description</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <div class="status-actions"><button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#plus"></use></svg> Open registration</button></div>
+            </form>
+        </section>
+    }
+
+    @if (overview.Registrations.Count == 0)
+    {
+        <section class="panel">
+            <div class="empty-state">
+                <div class="empty-icon"><svg class="icon"><use href="/icons.svg#clipboard-check"></use></svg></div>
+                <h3>No semester registration yet</h3>
+                <p class="muted">Open a registration above once the semester is available.</p>
+            </div>
+        </section>
+    }
+    else
+    {
+        @foreach (var registration in overview.Registrations)
+        {
+            <section class="panel table-panel" style="margin-bottom:18px">
+                <div class="panel-heading">
+                    <div>
+                        <h3>@registration.SemesterCode</h3>
+                        <p class="muted">@registration.No · registered @Display.Date(registration.RegistrationDate)</p>
+                    </div>
+                    <span class="badge badge-@(registration.Status == "Registered" ? "green" : registration.Status == "Cancelled" ? "red" : "amber")">@registration.Status</span>
+                </div>
+                @if (registration.Units.Count == 0)
+                {
+                    <div class="table-empty">No unit lines recorded for this registration.</div>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                        <table>
+                            <thead><tr><th>Unit</th><th>Stage</th><th>Type</th><th>Status</th></tr></thead>
+                            <tbody>
+                                @foreach (var unit in registration.Units.OrderBy(u => u.LineNo))
+                                {
+                                    <tr><td><strong>@unit.UnitCode</strong></td><td>@unit.Stage</td><td>@(unit.Mandatory ? "Mandatory" : "Elective")</td><td>@unit.Status</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (registration.Status == "Open")
+                {
+                    <div style="padding:16px 20px;border-top:1px solid var(--line)">
+                        <form method="post" asp-action="RegisterUnit" class="form-grid three">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="RegistrationNo" value="@registration.No" />
+                            <label>Unit
+                                <select name="UnitCode" required>
+                                    <option value="">Select a unit</option>
+                                    @foreach (var unit in overview.Units)
+                                    {
+                                        <option value="@unit.Code">@unit.Code · @unit.Name</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>Stage<input type="number" name="Stage" value="1" min="1" max="3" required /></label>
+                            <div style="display:flex;align-items:flex-end"><button class="button primary" type="submit" style="width:100%">Add unit</button></div>
+                        </form>
+                        <form method="post" asp-action="Commit" asp-route-id="@registration.No" style="margin-top:12px">
+                            @Html.AntiForgeryToken()
+                            <button class="button primary" type="submit"><svg class="icon"><use href="/icons.svg#check"></use></svg> Commit registration</button>
+                        </form>
+                    </div>
+                }
+            </section>
+        }
+    }
+}
