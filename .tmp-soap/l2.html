@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign In · Chuka University</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="/css/site.css?v=Ff8-iK_PiZBUefr5BV_rojLXQCX3dKBM8oZKceWAuFY" />
+</head>
+<body>
+    <div class="auth-page">
+        <main class="auth-form-panel">
+            <div class="brand auth-brand">
+                <div class="brand-mark"><svg class="icon"><use href="/icons.svg#graduation-cap"></use></svg></div>
+                <div><strong>Chuka University</strong><span>Student Admissions &amp; Registration</span></div>
+            </div>
+            <h1 class="auth-title">University Portal</h1>
+<p class="auth-subtitle">Sign in to manage applications, approvals, student registration and fee records for Chuka University.</p>
+
+<form class="auth-form" method="post" novalidate action="/Account/Login">
+    
+    <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="" />
+
+    <label class="field">
+        <span class="field-label">Email Address</span>
+        <input type="email" placeholder="you@university.edu" autocomplete="email" class="" data-val="true" data-val-email="Enter a valid email address." data-val-required="Email address is required." id="Email" name="Email" value="" />
+        <span class="field-error field-validation-valid" data-valmsg-for="Email" data-valmsg-replace="true"></span>
+    </label>
+
+    <label class="field">
+        <span class="field-label">Password</span>
+        <input type="password" placeholder="••••••••" autocomplete="current-password" class="" data-val="true" data-val-required="Password is required." id="Password" name="Password" />
+        <span class="field-error field-validation-valid" data-valmsg-for="Password" data-valmsg-replace="true"></span>
+    </label>
+
+    <div class="auth-row">
+        <label class="checkbox">
+            <input type="checkbox" data-val="true" data-val-required="The RememberMe field is required." id="RememberMe" name="RememberMe" value="true" />
+            Remember me
+        </label>
+        <a class="muted" href="mailto:registry@chuka.ac.ke">Forgot your password?</a>
+    </div>
+
+    <button type="submit" class="button primary auth-submit">Sign In</button>
+<input name="__RequestVerificationToken" type="hidden" value="CfDJ8PBM0jouJFJAocwJcn_1O1bzq0RVbt74EWLsNyjGGEjISg9njU6xER6t8h7OVmr0bJWeEsMRjgC7CVv3vItK9njSRkYUa3Pu9bBCROFi0Hs2EliBOQzs6vZ7VNd-PyhRLXZZP1cC9hGwQ9vv8dm1qqU" /><input name="RememberMe" type="hidden" value="false" /></form>
+
+<p class="auth-alt">
+    New to the portal? <a href="http://localhost:5032/Account/Register">Student Application</a>
+</p>
+
+        </main>
+        <aside class="auth-visual" aria-hidden="true">
+            <div class="auth-visual-body">
+                <h2>Chuka Registration Hub</h2>
+                <p>Manage student applications, approvals, semester registration and fee balances in one secure workspace.</p>
+                <ul class="auth-highlights">
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Real-time application approvals</li>
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Semester registration &amp; fee tracking</li>
+                    <li><span class="auth-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5" /></svg></span>Role-based access control</li>
+                </ul>
+                <div class="auth-divider"></div>
+                <div class="auth-stats">
+                    <div><strong>2026/27</strong><span>Academic Year</span></div>
+                    <div><strong>5</strong><span>Approval Stages</span></div>
+                    <div><strong>100%</strong><span>Audit Ready</span></div>
+                </div>
+            </div>
+            <p class="auth-visual-footer">Trusted across Chuka University's registry, faculty, finance and administration teams</p>
+        </aside>
+    </div>
+</body>
+</html>

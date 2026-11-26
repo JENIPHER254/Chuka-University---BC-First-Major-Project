@@ -111,6 +111,32 @@ test('calls an ODataV4 action and returns the value the procedure produces', asy
   assert.deepEqual(JSON.parse(calls[0].options.body), { studentNo: 'S0001', semesterCode: '2026S1' });
 });
 
+test('calls an action through SOAP when SOAP is configured', async () => {
+  const soapResponse =
+    '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>' +
+    '<CreateSemesterRegistration_Result xmlns="urn:microsoft-dynamics-schemas/codeunit/admissionActions">' +
+    '<return_value>REG0001</return_value>' +
+    '</CreateSemesterRegistration_Result></soap:Body></soap:Envelope>';
+  const { client, calls } = makeClient(
+    () => new Response(soapResponse, { status: 200, headers: { 'content-type': 'text/xml' } }),
+    { overrides: { actionProtocol: 'soap' } },
+  );
+
+  const result = await client.postAction('CreateSemesterRegistration', {
+    studentNo: 'S0001',
+    semesterCode: '2026S1',
+  });
+
+  assert.equal(result.value, 'REG0001');
+  assert.equal(calls[0].url, 'http://localhost:7047/BC260/WS/Chuka%20University/Codeunit/admissionActions');
+  assert.equal(calls[0].options.headers['content-type'], 'text/xml; charset=utf-8');
+  assert.equal(
+    calls[0].options.headers.SOAPAction,
+    '"urn:microsoft-dynamics-schemas/codeunit/admissionActions:CreateSemesterRegistration"',
+  );
+  assert.match(calls[0].options.body, /<studentNo[^>]*>S0001<\/studentNo>/);
+});
+
 test('handles void actions that answer 204 with no body', async () => {
   const { client } = makeClient(() => emptyResponse());
 

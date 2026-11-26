@@ -12,6 +12,8 @@ export const TEST_ACCESS_KEY = 'test-access-key-should-never-be-logged';
 export function createTestBcConfig(overrides = {}) {
   return {
     baseUrl: 'http://localhost:7048/BC260',
+    soapUrl: 'http://localhost:7047/BC260/WS',
+    actionProtocol: 'odata',
     companyId: TEST_COMPANY_ID,
     companyName: 'Chuka University',
     authMode: 'basic',

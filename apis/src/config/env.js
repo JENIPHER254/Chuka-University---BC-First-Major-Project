@@ -71,6 +71,8 @@ const envSchema = z.object({
   LOG_LEVEL: withDefault(z.enum(LOG_LEVELS), 'info'),
 
   BC_BASE_URL: optionalHttpUrl,
+  BC_SOAP_URL: optionalHttpUrl,
+  BC_ACTION_PROTOCOL: withDefault(z.enum(['odata', 'soap']), 'odata'),
   BC_COMPANY_ID: optionalString,
   BC_COMPANY_NAME: optionalString,
   // basic = web service access key (HTTP Basic); ntlm = Windows authentication.
@@ -163,6 +165,8 @@ export function parseEnv(source = process.env) {
 
   const bc = {
     baseUrl: env.BC_BASE_URL,
+    soapUrl: env.BC_SOAP_URL,
+    actionProtocol: env.BC_ACTION_PROTOCOL,
     companyId: env.BC_COMPANY_ID,
     companyName: env.BC_COMPANY_NAME,
     authMode: env.BC_AUTH_MODE,
@@ -187,6 +191,7 @@ export function parseEnv(source = process.env) {
   // the auth mode: an access key for basic, a password for NTLM.
   const missing = [];
   if (!bc.baseUrl) missing.push('BC_BASE_URL');
+  if (bc.actionProtocol === 'soap' && !bc.soapUrl) missing.push('BC_SOAP_URL');
   if (!bc.companyId) missing.push('BC_COMPANY_ID');
   if (!bc.companyName) missing.push('BC_COMPANY_NAME');
   if (!bc.username) missing.push('BC_USERNAME');

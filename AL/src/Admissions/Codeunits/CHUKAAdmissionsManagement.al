@@ -958,6 +958,379 @@ codeunit 50122 "CHUKA Admissions Management"
 
     #endregion
 
+    #region SOAP read surface
+
+    /// <summary>
+    /// JSON list for one portal read entity, served over the SOAP codeunit
+    /// service. Field names match API pages 50183-50192 so the portal models are
+    /// unchanged after the move from OData to SOAP. Filtering is single-field
+    /// equality on the fields the portal filters on; ordering and paging happen
+    /// in the client, which is where they happened for the lists that never used
+    /// a server-side filter before.
+    /// </summary>
+    [ServiceEnabled]
+    procedure ReadRecords(EntityName: Text; FilterField: Text; FilterValue: Text): Text
+    var
+        Result: JsonArray;
+        ResultText: Text;
+    begin
+        case LowerCase(EntityName.Trim()) of
+            'studentapplications':
+                Result := ReadApplications(FilterField, FilterValue);
+            'students':
+                Result := ReadStudents(FilterField, FilterValue);
+            'programmes':
+                Result := ReadProgrammes(FilterField, FilterValue);
+            'academicyears':
+                Result := ReadAcademicYears();
+            'semesters':
+                Result := ReadSemesters();
+            'units':
+                Result := ReadUnits(FilterField, FilterValue);
+            'semesterregistrations':
+                Result := ReadRegistrations(FilterField, FilterValue);
+            'unitregistrations':
+                Result := ReadUnitRegistrations(FilterField, FilterValue);
+            'studentcharges':
+                Result := ReadCharges();
+            'invoicelinks':
+                Result := ReadInvoiceLinks();
+            'portalusers':
+                Result := ReadPortalUsers(FilterField, FilterValue);
+            else
+                Error('%1 is not a portal read entity.', EntityName);
+        end;
+
+        Result.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    local procedure ReadApplications(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        Application: Record "CHU Application";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'applicationNo' then
+            Application.SetRange("Application No.", FilterValue);
+
+        if Application.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('applicationNo', Format(Application."Application No."));
+                Item.Add('firstName', Application."First Name");
+                Item.Add('middleName', Application."Middle Name");
+                Item.Add('lastName', Application."Last Name");
+                Item.Add('dateOfBirth', IsoDate(Application."Date of Birth"));
+                Item.Add('gender', Format(Application.Gender));
+                Item.Add('nationalIdNo', Application."National ID No.");
+                Item.Add('passportNo', Application."Passport No.");
+                Item.Add('email', Application.Email);
+                Item.Add('phoneNo', Application."Phone No.");
+                Item.Add('parentGuardianName', Application."Parent/Guardian Name");
+                Item.Add('parentGuardianPhone', Application."Parent/Guardian Phone");
+                Item.Add('programmeCode', Format(Application."Programme Code"));
+                Item.Add('academicYearCode', Format(Application."Academic Year Code"));
+                Item.Add('applicationDate', IsoDate(Application."Application Date"));
+                Item.Add('applicationFeeStatus', Format(Application."Application Fee Status"));
+                Item.Add('paymentCode', Format(Application."Payment Code"));
+                Item.Add('paymentDate', IsoDate(Application."Payment Date"));
+                Item.Add('paymentAmount', Application."Payment Amount");
+                Item.Add('status', Format(Application.Status));
+                Item.Add('hodApprovedBy', Format(Application."HOD Approved By"));
+                Item.Add('hodApprovalDate', IsoDate(Application."HOD Approval Date"));
+                Item.Add('hodComments', Application."HOD Comments");
+                Item.Add('deanApprovedBy', Format(Application."Dean Approved By"));
+                Item.Add('deanApprovalDate', IsoDate(Application."Dean Approval Date"));
+                Item.Add('deanComments', Application."Dean Comments");
+                Item.Add('rejectionReason', Application."Rejection Reason");
+                Item.Add('admissionLetterIssued', Application."Admission Letter Issued");
+                Item.Add('admissionLetterIssuedDate', IsoDate(Application."Admission Letter Issued Date"));
+                Item.Add('admissionLetterSigned', Application."Admission Letter Signed");
+                Item.Add('admissionLetterSignedDate', IsoDate(Application."Admission Letter Signed Date"));
+                Result.Add(Item);
+            until Application.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadStudents(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        Customer: Record Customer;
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        // Mirrors API page 50188: only customers that came through admissions
+        // and are no longer "Not Admitted" are students.
+        Customer.SetFilter("CHU Application No.", '<>%1', '');
+        Customer.SetFilter("CHU Admission Status", '<>%1', 'Not Admitted');
+        if FilterField = 'no' then
+            Customer.SetRange("No.", FilterValue);
+
+        if Customer.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('no', Format(Customer."No."));
+                Item.Add('firstName', Customer."CHU First Name");
+                Item.Add('middleName', Customer."CHU Middle Name");
+                Item.Add('lastName', Customer."CHU Last Name");
+                Item.Add('gender', Format(Customer."CHU Gender"));
+                Item.Add('nationalIdNo', Customer."CHU National ID No.");
+                Item.Add('email', Customer."E-Mail");
+                Item.Add('phoneNo', Customer."Phone No.");
+                Item.Add('programmeCode', Format(Customer."CHU Programme Code"));
+                Item.Add('academicYearCode', Format(Customer."CHU Academic Year Code"));
+                Item.Add('applicationNo', Format(Customer."CHU Application No."));
+                Item.Add('admissionDate', IsoDate(Customer."CHU Admission Date"));
+                Item.Add('blocked', Customer."CHU Student Blocked");
+                Item.Add('admissionStatus', Format(Customer."CHU Admission Status"));
+                Result.Add(Item);
+            until Customer.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadProgrammes(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        Programme: Record "CHU Programme";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'code' then
+            Programme.SetRange(Code, FilterValue);
+
+        if Programme.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('code', Format(Programme.Code));
+                Item.Add('name', Programme.Name);
+                Item.Add('qualificationLevel', Format(Programme."Qualification Level"));
+                Item.Add('blocked', Programme.Blocked);
+                Result.Add(Item);
+            until Programme.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadAcademicYears(): JsonArray
+    var
+        AcademicYear: Record "CHU Academic Year";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if AcademicYear.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('code', Format(AcademicYear.Code));
+                Item.Add('description', AcademicYear.Description);
+                Item.Add('startDate', IsoDate(AcademicYear."Start Date"));
+                Item.Add('endDate', IsoDate(AcademicYear."End Date"));
+                Result.Add(Item);
+            until AcademicYear.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadSemesters(): JsonArray
+    var
+        Semester: Record "CHU Semester";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if Semester.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('code', Format(Semester.Code));
+                Item.Add('description', Semester.Description);
+                Item.Add('academicYearCode', Format(Semester."Academic Year Code"));
+                Item.Add('startDate', IsoDate(Semester."Start Date"));
+                Item.Add('endDate', IsoDate(Semester."End Date"));
+                Result.Add(Item);
+            until Semester.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadUnits(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        Unit: Record "CHU Unit";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'code' then
+            Unit.SetRange(Code, FilterValue);
+
+        if Unit.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('code', Format(Unit.Code));
+                Item.Add('name', Unit.Name);
+                Item.Add('creditHours', Unit."Credit Hours");
+                Item.Add('blocked', Unit.Blocked);
+                Result.Add(Item);
+            until Unit.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadRegistrations(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        Registration: Record "CHU Student Registration";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'registrationNo' then
+            Registration.SetRange("Registration No.", FilterValue);
+        if FilterField = 'studentNo' then
+            Registration.SetRange("Student No.", FilterValue);
+
+        if Registration.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('registrationNo', Format(Registration."Registration No."));
+                Item.Add('studentNo', Format(Registration."Student No."));
+                Item.Add('programmeCode', Format(Registration."Programme Code"));
+                Item.Add('semesterCode', Format(Registration."Semester Code"));
+                Item.Add('registrationDate', IsoDate(Registration."Registration Date"));
+                Item.Add('status', Format(Registration.Status));
+                Result.Add(Item);
+            until Registration.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadUnitRegistrations(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        UnitRegistration: Record "CHU Registered Unit";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'registrationNo' then
+            UnitRegistration.SetRange("Registration No.", FilterValue);
+
+        if UnitRegistration.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('registrationNo', Format(UnitRegistration."Registration No."));
+                Item.Add('lineNo', UnitRegistration."Line No.");
+                Item.Add('unitCode', Format(UnitRegistration."Unit Code"));
+                Item.Add('stage', UnitRegistration.Stage);
+                Item.Add('mandatory', UnitRegistration.Mandatory);
+                Item.Add('status', Format(UnitRegistration.Status));
+                Result.Add(Item);
+            until UnitRegistration.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadCharges(): JsonArray
+    var
+        Charge: Record "CHU Charge";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if Charge.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('chargeCode', Format(Charge."Charge Code"));
+                Item.Add('description', Charge.Description);
+                Item.Add('amount', Charge.Amount);
+                Item.Add('programmeCode', Format(Charge."Programme Code"));
+                Item.Add('stage', Charge.Stage);
+                Item.Add('semesterCode', Format(Charge."Semester Code"));
+                Item.Add('mandatory', Charge.Mandatory);
+                Result.Add(Item);
+            until Charge.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadInvoiceLinks(): JsonArray
+    var
+        InvoiceLink: Record "CHU Invoice Link";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if InvoiceLink.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('studentNo', Format(InvoiceLink."Student No."));
+                Item.Add('chargeCode', Format(InvoiceLink."Charge Code"));
+                Item.Add('semesterCode', Format(InvoiceLink."Semester Code"));
+                Item.Add('invoiceNo', Format(InvoiceLink."Invoice No."));
+                Item.Add('amount', InvoiceLink.Amount);
+                Item.Add('invoiceDate', IsoDate(InvoiceLink."Invoice Date"));
+                Item.Add('credited', InvoiceLink.Credited);
+                Result.Add(Item);
+            until InvoiceLink.Next() = 0;
+
+        exit(Result);
+    end;
+
+    local procedure ReadPortalUsers(FilterField: Text; FilterValue: Text): JsonArray
+    var
+        PortalUser: Record "CHU Portal User";
+        Item: JsonObject;
+        Result: JsonArray;
+    begin
+        if FilterField = 'email' then
+            PortalUser.SetRange(Email, LowerCase(FilterValue));
+
+        if PortalUser.FindSet() then
+            repeat
+                Clear(Item);
+                Item.Add('email', PortalUser.Email);
+                Item.Add('name', PortalUser.Name);
+                Item.Add('role', PortalRoleName(PortalUser.Role));
+                Item.Add('department', PortalUser.Department);
+                Item.Add('faculty', PortalUser.Faculty);
+                Item.Add('phoneNo', PortalUser."Phone No.");
+                Item.Add('active', PortalUser.Active);
+                Item.Add('customerNo', Format(PortalUser."Customer No."));
+                Result.Add(Item);
+            until PortalUser.Next() = 0;
+
+        exit(Result);
+    end;
+
+    /// <summary>
+    /// The enum *name*, not Format()'s caption: the portal stores and checks the
+    /// role codes (ADMIN, HOD, ...) and "Administrator" would not match.
+    /// </summary>
+    local procedure PortalRoleName(Role: Enum "CHU Portal Role"): Text
+    begin
+        case Role of
+            Role::ADMIN:
+                exit('ADMIN');
+            Role::ADMISSIONS_OFFICER:
+                exit('ADMISSIONS_OFFICER');
+            Role::HOD:
+                exit('HOD');
+            Role::DEAN:
+                exit('DEAN');
+            Role::REGISTRAR:
+                exit('REGISTRAR');
+            Role::FINANCE:
+                exit('FINANCE');
+            Role::STUDENT:
+                exit('STUDENT');
+            Role::LECTURER:
+                exit('LECTURER');
+            Role::VICE_CHANCELLOR:
+                exit('VICE_CHANCELLOR');
+        end;
+    end;
+
+    /// <summary>ISO date for the JSON contract; empty for the undefined date.</summary>
+    local procedure IsoDate(Value: Date): Text
+    begin
+        if Value = 0D then
+            exit('');
+        exit(Format(Value, 0, '<Year4>-<Month,2>-<Day,2>'));
+    end;
+
+    #endregion
+
     var
         InternalErr: Label 'Unsupported identifier field in duplicate check.', Comment = 'Internal safeguard, should never surface to users.';
 }

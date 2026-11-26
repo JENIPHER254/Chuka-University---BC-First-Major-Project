@@ -42,6 +42,15 @@ test('builds ODataV4 unbound action URLs with an encoded company name', () => {
   );
 });
 
+test('builds SOAP codeunit URLs with an encoded company name and service', () => {
+  const urls = createUrlBuilder(createTestBcConfig());
+
+  assert.equal(
+    urls.soapActionUrl('ChukaAdmissionsManagement'),
+    'http://localhost:7047/BC260/WS/Chuka%20University/Codeunit/ChukaAdmissionsManagement',
+  );
+});
+
 test('normalises a trailing slash on the base URL', () => {
   const urls = createUrlBuilder(
     createTestBcConfig({ baseUrl: 'http://localhost:7048/BC260/' }),

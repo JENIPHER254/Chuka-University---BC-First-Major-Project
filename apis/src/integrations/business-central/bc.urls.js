@@ -30,6 +30,7 @@ export function appendQuery(url, query) {
  */
 export function createUrlBuilder(bcConfig) {
   const baseUrl = trimTrailingSlashes(bcConfig.baseUrl ?? '');
+  const soapUrl = trimTrailingSlashes(bcConfig.soapUrl ?? '');
   const { publisher, group, version } = bcConfig.api;
   const apiRoot = `${baseUrl}/api/${publisher}/${group}/${version}`;
   const odataRoot = `${baseUrl}/ODataV4`;
@@ -105,6 +106,21 @@ export function createUrlBuilder(bcConfig) {
     )}`;
   }
 
+  /**
+   * A published SOAP codeunit web service.
+   *
+   * `{SOAP root}/{company}/Codeunit/{service}`
+   */
+  function soapActionUrl(service) {
+    if (!service) {
+      throw new Error('A Business Central SOAP service name is required');
+    }
+    if (!soapUrl) {
+      throw new Error('BC_SOAP_URL is not configured, cannot build a SOAP action URL');
+    }
+    return `${soapUrl}/${encodeURIComponent(requireCompanyName())}/Codeunit/${encodeURIComponent(service)}`;
+  }
+
   /** Action on the business-operations codeunit (`BC_ACTION_SERVICE`). */
   function actionUrl(procedure) {
     if (!bcConfig.actionService) {
@@ -135,6 +151,7 @@ export function createUrlBuilder(bcConfig) {
     apiPageUrl,
     actionUrl,
     actionUrlFor,
+    soapActionUrl,
     standardApiUrl,
   };
 }

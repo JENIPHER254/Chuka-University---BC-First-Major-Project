@@ -7,6 +7,7 @@ import {
   unexpectedResponse,
 } from './bc.errors.js';
 import { followPages } from './bc.pagination.js';
+import { buildSoapEnvelope, extractSoapFault, extractSoapResult } from './bc.soap.js';
 
 const WRITABLE_MASTER_DATA = new Set([
   'programmes',
@@ -57,6 +58,7 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
   function missingSettings() {
     const missing = [];
     if (!bc.baseUrl) missing.push('BC_BASE_URL');
+    if (bc.actionProtocol === 'soap' && !bc.soapUrl) missing.push('BC_SOAP_URL');
     if (!bc.companyId) missing.push('BC_COMPANY_ID');
     if (!bc.companyName) missing.push('BC_COMPANY_NAME');
     if (!bc.username) missing.push('BC_USERNAME');
@@ -322,6 +324,59 @@ export function createBcClient({ bc, logger, transport, fetchImpl }) {
    */
   async function postActionFor(service, procedure, payload = {}, { requestId, timeoutMs } = {}) {
     assertConfigured();
+    if (bc.actionProtocol === 'soap') {
+      const url = urls.soapActionUrl(service);
+      const envelope = buildSoapEnvelope(service, procedure, payload);
+      const namespace = `urn:microsoft-dynamics-schemas/codeunit/${service}`;
+      const startedAt = process.hrtime.bigint();
+
+      let response;
+      try {
+        response = await channel.send({
+          method: 'POST',
+          url,
+          headers: {
+            'content-type': 'text/xml; charset=utf-8',
+            accept: 'text/xml',
+            SOAPAction: `"${namespace}:${procedure}"`,
+          },
+          body: envelope,
+          timeoutMs: timeoutMs ?? bc.timeoutMs,
+        });
+      } catch (error) {
+        throw mapBcTransportError(error, {
+          method: 'POST',
+          url: pathOf(url),
+          timeoutMs: timeoutMs ?? bc.timeoutMs,
+        });
+      }
+
+      const durationMs = Math.round(Number(process.hrtime.bigint() - startedAt) / 1e6);
+      if (response.status < 200 || response.status >= 300) {
+        const soapFault = extractSoapFault(response.bodyText);
+        throw mapBcError({
+          status: response.status,
+          method: 'POST',
+          url: pathOf(url),
+          body: soapFault ? { message: soapFault } : response.bodyText,
+          resourceType: 'action',
+        });
+      }
+
+      logger.debug('business central SOAP request', {
+        requestId,
+        method: 'POST',
+        path: pathOf(url),
+        status: response.status,
+        durationMs,
+      });
+      return {
+        status: response.status,
+        value: extractSoapResult(response.bodyText, procedure),
+        headers: response.headers,
+      };
+    }
+
     const url = urls.actionUrlFor(service, procedure);
     const { status, body, headers: responseHeaders } = await request({
       method: 'POST',

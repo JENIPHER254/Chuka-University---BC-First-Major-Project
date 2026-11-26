@@ -14,10 +14,10 @@ the URL ended up in `apis/.env`, what the API sends instead, the evidence from
 the live server, and the SOAP request to use if the SOAP endpoint is ever
 enabled.
 
-Short version: **the `/WS/` SOAP endpoint on this deployment answers `503`, so
-nothing consumes a SOAP URL.** The same codeunit procedures are reachable on the
-same instance as OData V4 unbound actions at `/ODataV4/{service}_{procedure}`,
-and that is the surface `apis/` uses.
+Short version: **the `/WS/` SOAP endpoint on this deployment answers `503`**, so
+it cannot be used until the SOAP listener is enabled and restarted. The API now
+supports either protocol: set `BC_ACTION_PROTOCOL=soap` to send codeunit actions
+over SOAP, or keep `BC_ACTION_PROTOCOL=odata` for OData V4 unbound actions.
 
 ---
 
