@@ -4,7 +4,7 @@ node_modules/
 # Environment: real credentials never leave the machine
 # .env is already tracked in this repository's history; adding it here stops new
 # copies from being committed and is a reminder to remove it from the index.
-# .env
+.env
 # .env.*
 # .env.example
 # .env.local
