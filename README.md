@@ -15,6 +15,21 @@ the .NET portals connect to Business Central directly.
 | `.NET/university_portal/` | ASP.NET Core MVC, C#, .NET 10 | http://localhost:5030 |
 | `.NET/student_portal/` | ASP.NET Core MVC, C#, .NET 10 | http://localhost:5032 |
 
+## Portal screenshots
+
+### Student portal
+
+![Student portal sign-in screen](docs/img/student%20portal.PNG)
+
+### Management / University portal
+
+![Management / University portal sign-in screen](docs/img/management%20portal.PNG)
+
+## Requirements source
+
+This project uses the [Functional Requirements Document (FRD) — Student
+Admission & Registration System](docs/FRD%20%E2%80%93%20Student%20Admission%20%26%20Registration%20System.pdf).
+
 ## Launch
 
 ### Business Central extension
@@ -44,8 +59,8 @@ Requires Node.js and pnpm. Start the API first, then configure the API URL:
 ```powershell
 cd frontend
 Copy-Item .env.example .env.local
-pnpm install
-pnpm dev
+npm install
+npm run dev
 ```
 
 ### Student Next.js portal
